@@ -10,11 +10,14 @@ const text = (value) => String(value?.['#text'] ?? value ?? '')
     const cp = number[0].toLowerCase() === 'x' ? parseInt(number.slice(1),16) : Number(number);
     return cp <= 0x10ffff ? String.fromCodePoint(cp) : original;
   }).replace(/\s+/g,' ').trim();
-const value = (url, kind = 'json') => async () => {
+const validators=new Map();
+const value = (url, kind = 'json', conditional=false) => async () => {
+  const previous=conditional?validators.get(url):null;
   const response = await fetch(url, {
     signal: AbortSignal.timeout(16_000), redirect: 'follow',
-    headers: {'User-Agent':'GlobalPulse/0.1 (personal source monitor)', Accept:'*/*'}
+    headers: {'User-Agent':'GlobalPulse/0.1.5 (personal source monitor)', Accept:'*/*',...previous}
   });
+  if (response.status===304 && previous) return null;
   if (!response.ok) {
     const error = new Error('HTTP ' + response.status);
     const retry = response.headers.get('retry-after');
@@ -29,13 +32,18 @@ const value = (url, kind = 'json') => async () => {
     chunks.push(chunk);
   }
   const body = Buffer.concat(chunks).toString('utf8');
+  if (conditional&&/<(?:rss|feed|(?:rdf:)?RDF)(?: |>|\r|\n)/i.test(body)) {
+    const etag=response.headers.get('etag'), modified=response.headers.get('last-modified');
+    if (etag||modified) validators.set(url,{...(etag?{'If-None-Match':etag}:{}),...(modified?{'If-Modified-Since':modified}:{})});
+  }
   if (kind === 'xml') {
-    if (/<!DOCTYPE/i.test(body)) throw new Error('Niedozwolony typ XML');
+    if (/<!DOCTYPE[^>]*\[/i.test(body)) throw new Error('Niedozwolona deklaracja encji XML');
     return xml.parse(body);
   }
   return kind === 'text' ? body : JSON.parse(body);
 };
 const classify = (title, fallback) => {
+  if (/^(health|climate|aviation|maritime|energy|cyber|science|space|ai|trade|finance|transport|humanitarian)$/.test(fallback)) return fallback;
   if (/ceasefire|military|missile|invasion|armed conflict|zawieszenie broni|wojsk|rakiet|wojna/i.test(title)) return 'conflict';
   if (/sanction|diploma|nato|united nations|election|sankcj|dyploma|wybor|wybór/i.test(title)) return 'geo';
   if (/cyber|ransomware|data breach/i.test(title)) return 'security';
@@ -43,12 +51,17 @@ const classify = (title, fallback) => {
   if (/econom|stock market|inflation|gospodar|inflacj|giełd/i.test(title)) return 'economy';
   return fallback;
 };
-const rss = (url, fallback) => async () => {
-  const data = await value(url,'xml')();
-  if (!data.rss?.channel) throw new Error('Nieprawidłowy RSS');
-  return {events: array(data.rss.channel.item).slice(0,100).map(item => {
+const rss = (url, fallback, meta={}) => async () => {
+  const data = await value(url,'xml',true)();
+  if (data===null) return {unchanged:true};
+  const channel=data.rss?.channel||data.feed||data['rdf:RDF'];
+  if (!channel) throw new Error('Nieprawidłowy RSS/Atom');
+  return {events: array(channel.item||channel.entry).slice(0,120).map(item => {
     const title = text(item.title);
-    return {title, url:text(item.link), ts:Date.parse(text(item.pubDate)), summary:text(item.description), cat:classify(title,fallback)};
+    const link=array(item.link).find(x=>(!x?.['@_rel']||x['@_rel']==='alternate')&&x?.['@_href'])?.['@_href']||text(array(item.link)[0]);
+    const published=Date.parse(text(item.pubDate||item.published||item.updated||item['dc:date']));
+    return {title, url:link, ts:published, published, summary:text(item.description||item.summary),
+      cat:classify(title,fallback), news:true, verification:'media', ...meta};
   })};
 };
 const featureFeed = (url) => value(url);
@@ -61,7 +74,7 @@ const earthquakes = async () => {
   }))};
 };
 const natural = ['earthquake','fire','flood','volcano','storm','disaster'];
-const eonetCats = {wildfires:'fire',floods:'flood',volcanoes:'volcano',severeStorms:'storm',earthquakes:'earthquake'};
+const eonetCats = {wildfires:'fire',floods:'flood',volcanoes:'volcano',severeStorms:'storm',earthquakes:'earthquake',landslides:'landslide',drought:'drought',snow:'snow',seaLakeIce:'snow'};
 const eonet = async () => {
   const data=await value('https://eonet.gsfc.nasa.gov/api/v3/events?days=30&limit=250')();
   return {events:data.events.map(event => {
@@ -78,7 +91,7 @@ const gdacs = async () => {
   if (!data.rss?.channel) throw new Error('Nieprawidłowy GDACS RSS');
   return {events:array(data.rss.channel.item).map(item=>{
     const point=text(item['georss:point']).split(/\s+/).map(Number);
-    const cat={EQ:'earthquake',WF:'fire',FL:'flood',VO:'volcano',TC:'storm',DR:'disaster'}[text(item['gdacs:eventtype'])] || 'disaster';
+    const cat={EQ:'earthquake',WF:'fire',FL:'flood',VO:'volcano',TC:'cyclone',DR:'drought'}[text(item['gdacs:eventtype'])] || 'disaster';
     return {id:text(item['gdacs:eventid']) ? cat+':'+text(item['gdacs:eventid']) : undefined,
       title:text(item.title),summary:text(item.description),url:text(item.link),ts:Date.parse(text(item.pubDate)),
       cat,location:text(item['gdacs:country']),high:/^(Red|Orange)$/i.test(text(item['gdacs:alertlevel'])),
@@ -93,21 +106,21 @@ const gdelt = async () => {
     cat:classify(a.title,'geo'),detail:a.domain}))};
 };
 const nbp = (symbol) => async () => {
-  const data=await value('https://api.nbp.pl/api/exchangerates/rates/a/'+symbol.toLowerCase()+'/last/30/?format=json')();
+  const data=await value('https://api.nbp.pl/api/exchangerates/rates/a/'+symbol.toLowerCase()+'/last/252/?format=json')();
   return {quotes:data.rates.map(r=>({symbol:symbol+'/PLN',ts:Date.parse(r.effectiveDate),value:r.mid}))};
 };
 const ecb = async () => {
   const data=await value('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml','xml')();
   return {quotes:array(data['gesmes:Envelope']?.Cube?.Cube).flatMap(day=>array(day.Cube)
-    .filter(r=>r['@_currency']==='USD').map(r=>({symbol:'EUR/USD',ts:Date.parse(day['@_time']),value:Number(r['@_rate'])})))};
+    .filter(r=>['USD','GBP','CHF','JPY','CNY','SEK','NOK','CZK','HUF','AUD','CAD','KRW','INR','ZAR','BRL','MXN'].includes(r['@_currency'])).map(r=>({symbol:'EUR/'+r['@_currency'],ts:Date.parse(day['@_time']),value:Number(r['@_rate'])})))};
 };
-const coinbase = async () => {
+const coinbase = (asset) => async () => {
   const end=new Date(),start=new Date(end.getTime()-32*86400_000);
-  const rows=await value('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400&start='+start.toISOString()+'&end='+end.toISOString())();
-  return {quotes:rows.filter(r=>r[0]*1000+86400_000 <= Date.now()).map(r=>({symbol:'BTC/USD',ts:r[0]*1000,value:r[4]}))};
+  const rows=await value('https://api.exchange.coinbase.com/products/'+asset+'-USD/candles?granularity=86400&start='+start.toISOString()+'&end='+end.toISOString())();
+  return {quotes:rows.filter(r=>r[0]*1000+86400_000 <= Date.now()).map(r=>({symbol:asset+'/USD',ts:r[0]*1000,value:r[4]}))};
 };
 const fred = (series,symbol) => async () => {
-  const start=new Date(Date.now()-45*86400_000).toISOString().slice(0,10);
+  const start=new Date(Date.now()-365*86400_000).toISOString().slice(0,10);
   const body=await value('https://fred.stlouisfed.org/graph/fredgraph.csv?id='+series+'&cosd='+start,'text')();
   const [header,...lines]=body.trim().split(/\r?\n/);
   if (header.split(',')[1]!==series) throw new Error('Nieprawidłowy CSV FRED');
@@ -141,8 +154,8 @@ const openMeteo = async () => {
       url:'https://open-meteo.com/'}];
   })};
 };
-export { natural };
-export const sources = [
+export { natural,value,array,text,rss,fred,nbp,coinbase };
+const base = [
   ['usgs','USGS',5,earthquakes],['eonet','NASA EONET',20,eonet],['gdacs','GDACS',15,gdacs],
   ['bbc','BBC World',8,rss('https://feeds.bbci.co.uk/news/world/rss.xml','world')],
   ['bbceu','BBC Europe',10,rss('https://feeds.bbci.co.uk/news/world/europe/rss.xml','europe')],
@@ -153,6 +166,21 @@ export const sources = [
   ['nbp-usd','NBP · USD',60,nbp('USD')],['nbp-eur','NBP · EUR',60,nbp('EUR')],['ecb','ECB',60,ecb],
   ['fred-sp','FRED · S&P 500',120,fred('SP500','S&P 500')],
   ['fred-nasdaq','FRED · Nasdaq',120,fred('NASDAQCOM','Nasdaq Composite')],
-  ['fred-brent','FRED · Brent',120,fred('DCOILBRENTEU','Brent USD')],['bitcoin','Coinbase Exchange',60,coinbase],
+  ['fred-brent','FRED · Brent',120,fred('DCOILBRENTEU','Brent USD')],['bitcoin','Coinbase · BTC',60,coinbase('BTC')],
   ['hn','Hacker News',30,hn],['github','GitHub',60,github]
 ].map(([id,name,interval,load])=>({id,name,interval:interval*minute,load}));
+
+import { readFileSync } from 'node:fs';
+import { countries } from './reference.mjs';
+import { expansion } from './expansion.mjs';
+const seedFeeds=new Set(['bbc','bbceu','rmf','un','nasa']);
+const regionalFeeds=readFileSync(new URL('../data/feeds.txt',import.meta.url),'utf8').trim().split('\n').filter(Boolean).map(line=>{
+  const [id,name,country,cat,language,url]=line.split('|');
+  const interval=(cat==='tech'||cat==='science'?15:12)*minute;
+  return {id,name,interval,url,kind:'rss',country,cat,language,region:countries.get(country)?.region||'',load:rss(url,cat,{publisherCountry:country,language})};
+});
+export const sources=[
+  ...base.map(s=>({...s,kind:seedFeeds.has(s.id)?'rss':'periodic'})),
+  ...expansion({value,array,text,fred,nbp,coinbase}).map(s=>({...s,interval:s.interval*minute})),
+  ...regionalFeeds
+];

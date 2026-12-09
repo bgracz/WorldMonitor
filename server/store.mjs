@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { natural } from './sources.mjs';
+import { countries, countryAt } from './reference.mjs';
 
 export const DAY = 86_400_000;
 const digest = (s) => createHash('sha256').update(s).digest('hex');
@@ -24,14 +24,14 @@ function safeUrl(link) {
 }
 
 export function openStore(path) {
-  const retention=setting('GP_RETENTION_DAYS',30,1,30);
+  const retention=setting('GP_RETENTION_DAYS',90,1,90);
   const aggregates=setting('GP_AGGREGATE_DAYS',365,retention,730);
-  const limit=setting('GP_EVENT_LIMIT',60_000,100,100_000);
-  const minFree=setting('GP_MIN_FREE_MB',200,50,1000)*1024*1024;
+  const limit=setting('GP_EVENT_LIMIT',350_000,100,600_000);
+  const minFree=setting('GP_MIN_FREE_MB',750,200,3000)*1024*1024;
   const db=new DatabaseSync(path);
   db.exec(`PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2500;
-    PRAGMA cache_size=-8192; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=1048576;
-    PRAGMA max_page_count=57344;
+    PRAGMA cache_size=-16000; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=1048576;
+    PRAGMA max_page_count=216000;
     CREATE TABLE IF NOT EXISTS events (
       key TEXT PRIMARY KEY, source TEXT NOT NULL, ref TEXT, ts INTEGER NOT NULL, fetched INTEGER NOT NULL,
       cat TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, summary TEXT NOT NULL,
@@ -44,10 +44,45 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS quotes(symbol TEXT,source TEXT,ts INTEGER,value REAL,fetched INTEGER,PRIMARY KEY(symbol,ts));
     CREATE TABLE IF NOT EXISTS status(id TEXT PRIMARY KEY,last INTEGER,attempt INTEGER,count INTEGER DEFAULT 0,error TEXT,next INTEGER,failures INTEGER DEFAULT 0);
   `);
-  const insert=db.prepare(`INSERT INTO events VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+  // Additive migration from v0.1.0, preserving the existing event keys and rows.
+  const columns=new Set(db.prepare('PRAGMA table_info(events)').all().map(row=>row.name));
+  const additions={country:"TEXT NOT NULL DEFAULT ''",region:"TEXT NOT NULL DEFAULT ''",
+    language:"TEXT NOT NULL DEFAULT ''",publisher:"TEXT NOT NULL DEFAULT ''",subcategory:"TEXT NOT NULL DEFAULT ''",
+    verification:"TEXT NOT NULL DEFAULT 'reported'",published:"INTEGER"};
+  for (const [field,type] of Object.entries(additions)) if (!columns.has(field)) db.exec('ALTER TABLE events ADD COLUMN '+field+' '+type);
+  db.exec(`CREATE INDEX IF NOT EXISTS event_country_time ON events(country,ts DESC);
+    CREATE INDEX IF NOT EXISTS event_region_time ON events(region,ts DESC);
+    CREATE INDEX IF NOT EXISTS event_lat_lon ON events(lat,lon) WHERE lat IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS event_url ON events(url);
+    CREATE TABLE IF NOT EXISTS event_sources(key TEXT NOT NULL,source TEXT NOT NULL,url TEXT NOT NULL,publisher TEXT NOT NULL,
+      language TEXT NOT NULL,published INTEGER,PRIMARY KEY(key,source,url),FOREIGN KEY(key) REFERENCES events(key) ON DELETE CASCADE);
+    CREATE INDEX IF NOT EXISTS event_origin ON event_sources(source,key);
+    CREATE INDEX IF NOT EXISTS event_publisher ON event_sources(publisher,key);
+    CREATE TABLE IF NOT EXISTS news_keys(signature TEXT NOT NULL,key TEXT PRIMARY KEY,FOREIGN KEY(key) REFERENCES events(key) ON DELETE CASCADE);
+    CREATE INDEX IF NOT EXISTS news_signature ON news_keys(signature);
+    CREATE TABLE IF NOT EXISTS source_control(id TEXT PRIMARY KEY, disabled INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS source_hour(hour INTEGER,source TEXT,received INTEGER,added INTEGER,duplicates INTEGER,PRIMARY KEY(hour,source));
+    CREATE TABLE IF NOT EXISTS snapshots(layer TEXT,source TEXT,key TEXT,title TEXT,country TEXT,ts INTEGER,lat REAL,lon REAL,value REAL,detail TEXT,url TEXT,expires INTEGER,PRIMARY KEY(layer,source,key));
+    CREATE INDEX IF NOT EXISTS snapshots_expiry ON snapshots(expires);
+    CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(title,summary,location,detail,content='events',content_rowid='rowid',tokenize='unicode61 remove_diacritics 2');
+    CREATE TRIGGER IF NOT EXISTS event_fts_insert AFTER INSERT ON events BEGIN
+      INSERT INTO search(rowid,title,summary,location,detail) VALUES (new.rowid,new.title,new.summary,new.location,new.detail); END;
+    CREATE TRIGGER IF NOT EXISTS event_fts_delete AFTER DELETE ON events BEGIN
+      INSERT INTO search(search,rowid,title,summary,location,detail) VALUES ('delete',old.rowid,old.title,old.summary,old.location,old.detail); END;
+    CREATE TRIGGER IF NOT EXISTS event_fts_update AFTER UPDATE OF title,summary,location,detail ON events
+      WHEN old.title<>new.title OR old.summary<>new.summary OR old.location<>new.location OR old.detail<>new.detail BEGIN
+      INSERT INTO search(search,rowid,title,summary,location,detail) VALUES ('delete',old.rowid,old.title,old.summary,old.location,old.detail);
+      INSERT INTO search(rowid,title,summary,location,detail) VALUES (new.rowid,new.title,new.summary,new.location,new.detail); END;
+    PRAGMA foreign_keys=ON;`);
+  if (!db.prepare("SELECT value FROM limits WHERE name='fts-ready'").get()) {
+    db.exec("BEGIN; INSERT INTO search(search) VALUES('rebuild'); INSERT INTO limits VALUES('fts-ready',1); COMMIT;");
+  }
+  const insert=db.prepare(`INSERT INTO events(key,source,ref,ts,fetched,cat,title,url,summary,location,lat,lon,accuracy,detail,high,
+      country,region,language,publisher,subcategory,verification,published) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(key) DO UPDATE SET ts=MAX(ts,excluded.ts), fetched=excluded.fetched,
       title=excluded.title, url=excluded.url, location=excluded.location, lat=excluded.lat, lon=excluded.lon,
-      accuracy=excluded.accuracy, detail=excluded.detail, high=excluded.high
+      accuracy=excluded.accuracy, detail=excluded.detail, high=excluded.high,
+      country=excluded.country,region=excluded.region,subcategory=excluded.subcategory,verification=excluded.verification
     WHERE source=excluded.source AND cat=excluded.cat AND (events.lat IS NOT NULL OR excluded.lat IS NOT NULL)
     RETURNING key`);
   const exists=db.prepare('SELECT ts,cat,high FROM events WHERE key=?');
@@ -66,22 +101,57 @@ export function openStore(path) {
     return info.bavail*info.bsize;
   };
   const effective = () => free()<minFree*2 ? Math.min(retention,7) : retention;
-  const record = (id,{events=[],quotes=[]},now=Date.now()) => {
+  const originMatch=db.prepare('SELECT key FROM events WHERE url=? AND ts>=? AND cat=? LIMIT 1');
+  const groupMatch=db.prepare('SELECT e.key,e.title FROM news_keys n JOIN events e ON e.key=n.key WHERE n.signature=? AND e.ts>=? ORDER BY e.ts DESC LIMIT 20');
+  const putOrigin=db.prepare('INSERT OR IGNORE INTO event_sources VALUES(?,?,?,?,?,?)');
+  const putSignature=db.prepare('INSERT OR IGNORE INTO news_keys VALUES(?,?)');
+  const putSnapshot=db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+  const putMetric=db.prepare(`INSERT INTO source_hour VALUES(?,?,?,?,?) ON CONFLICT(hour,source) DO UPDATE SET
+    received=received+excluded.received,added=added+excluded.added,duplicates=duplicates+excluded.duplicates`);
+  const keywords=s=>new Set(normalize(s).split(' ').filter(x=>x.length>3));
+  const record = (id,{events=[],quotes=[],snapshots=[]},now=Date.now()) => {
     if (free()<minFree) throw new Error('Zapis wstrzymany · wolne miejsce');
     const cutoff=Math.max(now-effective()*DAY,(db.prepare("SELECT value FROM limits WHERE name='event_floor'").get()?.value??0)+1);
+    if (!events.length&&!quotes.length&&!snapshots.length) return 0;
     return transaction(()=>{
-      let count=0;
+      let count=0,added=0,duplicates=0;
       for (const event of events.slice(0,8000)) {
         const {ts,cat}=event;
         const url=safeUrl(event.url),title=trim(event.title,340),ref=trim(event.id,200);
         if (!url || !title || !bounded(ts,cutoff,now+300_000) || !/^[a-z]{2,20}$/.test(cat)) continue;
-        const isNatural=natural.includes(cat), identity=isNatural && ref ? id+':'+ref : normalize(title)||url;
-        const key=digest(identity);
+        const stable=Boolean(ref)&&(!event.news);
+        const identity=stable?id+':'+ref:normalize(title)||url;
+        let key=digest(identity);
+        const words=event.news?keywords(title):new Set();
+        const signature=[...words].sort().slice(0,2).join(' ');
+        if (event.news) {
+          const recent=now-3*DAY;
+          const urlMatch=originMatch.get(url,recent,cat);
+          if (urlMatch) key=urlMatch.key;
+          else if (words.size>=5&&!exists.get(key)) {
+            const near=groupMatch.all(signature,recent).find(x=>{
+              const candidate=keywords(x.title);
+              const common=[...words].filter(word=>candidate.has(word)).length;
+              return common/(words.size+candidate.size-common)>=.82;
+            });
+            if (near) key=near.key;
+          }
+        }
         const point=bounded(event.lat,-90,90)&&bounded(event.lon,-180,180)&&Boolean(event.accuracy);
         const high=Number(Boolean(event.high));
         const old=exists.get(key);
+        const country=(/^[A-Z]{2}$/.test(event.country)?event.country:'')||(point?countryAt(event.lon,event.lat):'');
+        const published=Number.isFinite(event.published)?event.published:null;
         const result=insert.get(key,id,ref,ts,now,cat,title,url,trim(event.summary,640),trim(event.location,140),
-          point?event.lat:null,point?event.lon:null,point?trim(event.accuracy,130):'',trim(event.detail,140),high);
+          point?event.lat:null,point?event.lon:null,point?trim(event.accuracy,130):'',trim(event.detail,140),high,
+          country,countries.get(country)?.region||'',trim(event.language,12),trim(event.publisherCountry,2),trim(event.subcategory,44),
+          trim(event.verification||(event.news?'media':event.accuracy?'official':'reported'),22),published);
+        if (old) duplicates++;
+        else if (result) added++;
+        if (event.news && (old||result)) {
+          putOrigin.run(key,id,url,trim(event.publisherCountry,2),trim(event.language,12),published);
+          if (signature) putSignature.run(signature,key);
+        }
         if (!result) continue;
         const day=Math.floor(Math.max(ts,old?.ts??ts)/DAY);
         if (!old) aggregate.run(day,cat,1,high);
@@ -91,10 +161,20 @@ export function openStore(path) {
         }
         count++;
       }
-      for (const q of quotes.slice(0,1000)) {
+      for (const q of quotes.slice(0,6500)) {
         if (!q.symbol || !bounded(q.ts,now-aggregates*DAY,now) || !Number.isFinite(q.value)) continue;
         count+=Number(addQuote.run(trim(q.symbol,40),id,q.ts,q.value,now).changes);
       }
+      for (const x of snapshots.slice(0,3000)) {
+        if (!/^[a-z0-9-]{2,30}$/.test(x.layer)||!Number.isFinite(x.value)) continue;
+        const timestamp=x.ts??now;
+        const latitude=bounded(x.lat,-90,90)?x.lat:null,longitude=bounded(x.lon,-180,180)?x.lon:null;
+        const key=digest(x.title+':'+(x.merge?[latitude,longitude].join(','):x.country||''));
+        putSnapshot.run(x.layer,id,key,trim(x.title,160),trim(x.country,2),timestamp,latitude,longitude,x.value,
+          trim(x.detail,200),safeUrl(x.url)||'',now+(x.expires??(x.layer==='population'?7*DAY:6*60*60_000)));
+        count++;
+      }
+      putMetric.run(Math.floor(now/3_600_000),id,events.length+quotes.length+snapshots.length,added,duplicates);
       return count;
     });
   };
@@ -110,6 +190,8 @@ export function openStore(path) {
       }
       db.prepare('DELETE FROM daily WHERE day<? OR total<=0').run(Math.floor(now/DAY)-aggregates+1);
       db.prepare('DELETE FROM quotes WHERE ts<?').run(now-aggregates*DAY);
+      db.prepare('DELETE FROM snapshots WHERE expires<?').run(now);
+      db.prepare('DELETE FROM source_hour WHERE hour<?').run(Math.floor((now-90*DAY)/3_600_000));
     });
     db.exec('PRAGMA incremental_vacuum(128); PRAGMA wal_checkpoint(TRUNCATE)');
     return true;
@@ -123,17 +205,69 @@ export function openStore(path) {
         error=excluded.error,next=excluded.next,failures=CASE WHEN excluded.error IS NULL THEN 0 ELSE status.failures+1 END`)
       .run(id,error?null:now,now,count,error,next,error?1:0);
   };
-  const events = ({since,cat,search,mode,limit:pageLimit,offset}) => {
-    const clauses=['ts>=?'],args=[since];
-    if (mode==='map') clauses.push('lat IS NOT NULL');
+  const disabled=()=>new Set(db.prepare('SELECT id FROM source_control WHERE disabled=1').all().map(x=>x.id));
+  const toggle=(id,value)=>transaction(()=>{
+    db.prepare('INSERT OR REPLACE INTO source_control VALUES(?,?)').run(id,value?1:0);
+    if (!value) db.prepare('UPDATE status SET next=0 WHERE id=?').run(id);
+  });
+  const events = ({since,until,cat,search,mode,limit:pageLimit,offset,country,publisher,region,source,bbox,sort}) => {
+    const clauses=['e.ts>=?'],args=[since];
+    if (until) {clauses.push('e.ts<=?');args.push(until);}
+    if (mode==='map') clauses.push('e.lat IS NOT NULL');
+    if (bbox) {
+      const [west,south,east,north]=bbox;
+      clauses.push('e.lat BETWEEN ? AND ?');
+      args.push(south,north);
+      clauses.push(west<=east?'e.lon BETWEEN ? AND ?':'(e.lon>=? OR e.lon<=?)');
+      args.push(west,east);
+    }
+    if (country) {clauses.push('e.country=?');args.push(country);}
+    if (region) {clauses.push('e.region=?');args.push(region);}
+    if (source) {
+      clauses.push('(e.source=? OR EXISTS (SELECT 1 FROM event_sources o WHERE o.key=e.key AND o.source=?))');
+      args.push(source,source);
+    }
+    if (publisher) {
+      clauses.push('(e.publisher=? OR EXISTS (SELECT 1 FROM event_sources o WHERE o.key=e.key AND o.publisher=?))');
+      args.push(publisher,publisher);
+    }
     if (cat.length) {
-      clauses.push('cat IN ('+cat.map(()=>'?').join(',')+')');
+      clauses.push('e.cat IN ('+cat.map(()=>'?').join(',')+')');
       args.push(...cat);
     }
-    if (search) { clauses.push("instr(lower(title||' '||summary||' '||location||' '||detail),lower(?))>0"); args.push(search); }
-    return db.prepare('SELECT key,source,ts,cat,title,url,summary,location,lat,lon,accuracy,detail,high FROM events WHERE '+
-      clauses.join(' AND ')+' ORDER BY ts DESC LIMIT ? OFFSET ?').all(...args,pageLimit,offset);
+    if (search) {
+      const terms=search.normalize('NFKC').match(/[\p{L}\p{N}]+/gu)?.slice(0,9);
+      if (terms?.length) {clauses.push('e.rowid IN (SELECT rowid FROM search WHERE search MATCH ?)');args.push(terms.map(x=>'"'+x+'"*').join(' AND '));}
+    }
+    const order=sort==='old'?'e.ts ASC':sort==='priority'?'e.high DESC,e.ts DESC':'e.ts DESC';
+    return db.prepare(`SELECT e.key,e.source,e.ts,e.cat,e.title,e.url,e.summary,e.location,e.lat,e.lon,e.accuracy,e.detail,e.high,
+      e.country,e.region,e.language,e.publisher,e.verification,e.subcategory,e.published,e.ref,e.fetched,
+      max(1,(SELECT count(DISTINCT source) FROM event_sources o WHERE o.key=e.key)) sourceCount FROM events e WHERE `+
+      clauses.join(' AND ')+' ORDER BY '+order+',e.key LIMIT ? OFFSET ?').all(...args,pageLimit,offset);
   };
+  const snapshots=(layer)=>db.prepare('SELECT * FROM snapshots WHERE layer=? AND expires>? ORDER BY ts DESC LIMIT 500').all(layer,Date.now());
+  const coverage=(now)=> {
+    const bounds=db.prepare("SELECT count(*) total,coalesce(sum(lat IS NOT NULL),0) located,count(DISTINCT nullif(country,'')) countries FROM events").get();
+    const hour=Math.floor(now/3_600_000);
+    const series=db.prepare('SELECT hour,sum(received) received,sum(added) added,sum(duplicates) duplicates FROM source_hour WHERE hour>=? GROUP BY hour ORDER BY hour').all(hour-23);
+    const bySource=new Map(db.prepare('SELECT source,count(*) stored,sum(length(title)+length(summary)+length(url)+length(detail)+length(location)) bytes FROM events GROUP BY source').all().map(x=>[x.source,x]));
+    const ingested=db.prepare('SELECT coalesce(sum(received),0) received,coalesce(sum(duplicates),0) duplicates FROM source_hour').get();
+    return {...bounds,series,bySource,ingested,receivedHour:series.at(-1)?.hour===hour?series.at(-1).received:0,
+      receivedDay:series.reduce((n,x)=>n+x.received,0)};
+  };
+  const layerStats=(since)=>{
+    const eventCounts=db.prepare('SELECT cat id,count(*) n,max(fetched) updated FROM events WHERE lat IS NOT NULL AND ts>=? GROUP BY cat').all(since);
+    const current=db.prepare('SELECT layer id,count(*) n,max(ts) updated FROM snapshots WHERE expires>? AND lat IS NOT NULL GROUP BY layer').all(Date.now());
+    return [...eventCounts,...current];
+  };
+  const countryStats=(code,now)=>({
+    counts:db.prepare('SELECT coalesce(sum(ts>=?),0) day,coalesce(sum(ts>=?),0) week,coalesce(sum(ts>=?),0) month FROM events WHERE country=? AND ts>=?').get(now-DAY,now-7*DAY,now-30*DAY,code,now-30*DAY),
+    categories:db.prepare('SELECT cat,count(*) n FROM events WHERE country=? AND ts>=? GROUP BY cat ORDER BY n DESC').all(code,now-30*DAY),
+    sources:db.prepare('SELECT source,count(*) n FROM events WHERE country=? AND ts>=? GROUP BY source ORDER BY n DESC LIMIT 8').all(code,now-30*DAY),
+    daily:db.prepare('SELECT CAST(ts/86400000 AS INT) day,count(*) n FROM events WHERE country=? AND ts>=? GROUP BY 1 ORDER BY 1').all(code,now-30*DAY),
+    population:db.prepare("SELECT value,detail year FROM snapshots WHERE layer='population' AND title=?").get(code)
+  });
+  const market=symbol=>db.prepare('SELECT ts,value FROM quotes WHERE symbol=? ORDER BY ts LIMIT 1200').all(symbol);
   const dashboard = (now) => {
     const window=now-DAY;
     const counts=db.prepare(`SELECT count(*) n,coalesce(sum(high),0) high FROM events WHERE ts>=?`).get(window);
@@ -141,14 +275,14 @@ export function openStore(path) {
     const categories=db.prepare('SELECT cat,count(*) n FROM events WHERE ts>=? GROUP BY cat ORDER BY n DESC').all(window);
     const regions=db.prepare("SELECT location,count(*) n FROM events WHERE ts>=? AND location!='' AND source!='usgs' GROUP BY location ORDER BY n DESC LIMIT 8").all(window);
     const hourly=db.prepare('SELECT CAST(ts/3600000 AS INTEGER) hour,count(*) n FROM events WHERE ts>=? GROUP BY hour').all(window);
-    const daily=db.prepare('SELECT day,sum(total) n,sum(high) high FROM daily GROUP BY day ORDER BY day DESC LIMIT 30').all().reverse();
-    const rows=db.prepare('SELECT symbol,source,ts,value,fetched FROM quotes WHERE ts>=? ORDER BY ts ASC').all(now-45*DAY);
+    const daily=db.prepare('SELECT day,sum(total) n,sum(high) high FROM daily GROUP BY day ORDER BY day DESC LIMIT 90').all().reverse();
+    const rows=db.prepare('SELECT symbol,source,ts,value,fetched FROM quotes WHERE ts>=? ORDER BY ts ASC').all(now-365*DAY);
     const markets=Object.values(Object.groupBy(rows,q=>q.symbol)).map(series=>{
       const last=series.at(-1),previous=series.at(-2);
-      return {...last,change:previous?.value ? (last.value/previous.value-1)*100:null,stale:now-last.ts>4*DAY,
+      return {...last,change:previous?.value ? (last.value/previous.value-1)*100:null,stale:now-last.ts>(series.length<20?80:4)*DAY,
         history:series.slice(-30).map(({ts,value})=>({ts,value}))};
     });
     return {counts,previous,categories,regions,hourly,daily,markets,retention:effective(),diskLow:free()<minFree};
   };
-  return {record,maintain,status,report,events,dashboard,close:()=>db.close()};
+  return {record,maintain,status,report,events,dashboard,market,disabled,toggle,snapshots,coverage,layerStats,countryStats,close:()=>db.close()};
 }

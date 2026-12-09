@@ -3,6 +3,7 @@ import { sources } from './sources.mjs';
 export function schedule(store) {
   const deadlines=new Map();
   let active=false,stopped=false,lastManual=0,lastRetention=0;
+  let priority=false;
   async function tick(force=false) {
     if (active||stopped) return;
     active=true;
@@ -12,33 +13,47 @@ export function schedule(store) {
         store.maintain(now);
         lastRetention=now;
       }
+      const disabled=store.disabled();
       const pending=sources.filter(source=>{
+        if (disabled.has(source.id)) return false;
         const state=store.status(source.id);
         const next=deadlines.get(source.id)??state?.next??0;
         return next<=now || (force && !state?.error && now-(state?.attempt??0)>=120_000);
       });
+      const hosts=new Set();
+      const hostOf=source=>source.url?new URL(source.url).hostname:source.provider||source.id;
       const work=async()=>{
-        for (let source; !stopped && (source=pending.shift());) {
-          const attempt=Date.now(),state=store.status(source.id);
+        while (!stopped && pending.length) {
+          const index=pending.findIndex(x=>!hosts.has(hostOf(x)));
+          if (index===-1) {await new Promise(r=>setTimeout(r,200));continue;}
+          const [source]=pending.splice(index,1);
+          const host=hostOf(source),attempt=Date.now(),state=store.status(source.id);
+          hosts.add(host);
           let error=null,count=0,delay=source.interval;
           try {
-            count=store.record(source.id,await source.load());
+            const result=await source.load();
+            count=result.unchanged?0:store.record(source.id,result);
+            if (source.kind==='rss'&&!count) delay*=1.3;
           } catch (reason) {
             error=reason instanceof SyntaxError?'Nieprawidłowa odpowiedź':String(reason.message).slice(0,130);
             delay=Math.max(Math.min(source.interval*2**Math.min((state?.failures??0)+1,4),21_600_000),reason.retryAfter||0);
+          } finally {
+            hosts.delete(host);
           }
+          delay+=Math.floor(Math.random()*35_000);
           deadlines.set(source.id,Date.now()+delay);
           store.report(source.id,attempt,Date.now()+delay,count,error);
         }
       };
-      await Promise.all([work(),work(),work()]);
-    } finally { active=false; }
+      await Promise.all(Array.from({length:6},()=>work()));
+    } finally {active=false;if (priority) {priority=false;run(false);}}
   }
   const run = (force) => void tick(force).catch(error=>console.error('Scheduler:',error.code||error.name));
-  const timer=setInterval(()=>run(false),30_000);
+  const timer=setInterval(()=>run(false),25_000);
   const start=setTimeout(()=>run(false),500);
   return {
     active:()=>active,lastManual:()=>lastManual,
+    changed(id) {deadlines.delete(id); if (active) priority=true; else run(false);},
     refresh() {
       if (active||Date.now()-lastManual<120_000) return false;
       lastManual=Date.now();

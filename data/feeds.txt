@@ -1,0 +1,148 @@
+bbcuk|BBC UK|GB|europe|en|https://feeds.bbci.co.uk/news/uk/rss.xml
+bbcbiz|BBC Business|GB|economy|en|https://feeds.bbci.co.uk/news/business/rss.xml
+bbctech|BBC Technology|GB|tech|en|https://feeds.bbci.co.uk/news/technology/rss.xml
+bbcscience|BBC Science|GB|science|en|https://feeds.bbci.co.uk/news/science_and_environment/rss.xml
+bbchealth|BBC Health|GB|health|en|https://feeds.bbci.co.uk/news/health/rss.xml
+bbcafrica|BBC Africa|GB|world|en|https://feeds.bbci.co.uk/news/world/africa/rss.xml
+bbcasia|BBC Asia|GB|world|en|https://feeds.bbci.co.uk/news/world/asia/rss.xml
+bbcmideast|BBC Middle East|GB|geo|en|https://feeds.bbci.co.uk/news/world/middle_east/rss.xml
+bbclatam|BBC Latin America|GB|world|en|https://feeds.bbci.co.uk/news/world/latin_america/rss.xml
+bbcna|BBC US & Canada|GB|world|en|https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml
+bbces|BBC Mundo|GB|world|es|https://feeds.bbci.co.uk/mundo/rss.xml
+bbcpt|BBC Brasil|GB|world|pt|https://feeds.bbci.co.uk/portuguese/rss.xml
+bbcar|BBC Arabic|GB|world|ar|https://feeds.bbci.co.uk/arabic/rss.xml
+bbchi|BBC Hindi|GB|world|hi|https://feeds.bbci.co.uk/hindi/rss.xml
+bbcua|BBC Україна|GB|europe|uk|https://feeds.bbci.co.uk/ukrainian/rss.xml
+bbcafrique|BBC Afrique|GB|world|fr|https://feeds.bbci.co.uk/afrique/rss.xml
+guardianworld|Guardian World|GB|world|en|https://www.theguardian.com/world/rss
+guardianeurope|Guardian Europe|GB|europe|en|https://www.theguardian.com/world/europe-news/rss
+guardianusa|Guardian US|GB|world|en|https://www.theguardian.com/us-news/rss
+guardianaus|Guardian Australia|GB|world|en|https://www.theguardian.com/australia-news/rss
+guardianclimate|Guardian Environment|GB|climate|en|https://www.theguardian.com/environment/rss
+guardianbiz|Guardian Business|GB|economy|en|https://www.theguardian.com/business/rss
+guardiantech|Guardian Technology|GB|tech|en|https://www.theguardian.com/technology/rss
+guardianscience|Guardian Science|GB|science|en|https://www.theguardian.com/science/rss
+guardiantrade|Guardian Trade|GB|trade|en|https://www.theguardian.com/business/internationaltrade/rss
+guardianenergy|Guardian Energy|GB|energy|en|https://www.theguardian.com/environment/energy/rss
+aljazeera|Al Jazeera|QA|world|en|https://www.aljazeera.com/xml/rss/all.xml
+france24en|France 24 English|FR|world|en|https://www.france24.com/en/rss
+france24fr|France 24 Français|FR|europe|fr|https://www.france24.com/fr/rss
+france24es|France 24 Español|FR|world|es|https://www.france24.com/es/rss
+france24ar|France 24 عربي|FR|world|ar|https://www.france24.com/ar/rss
+rfi|RFI Afrique|FR|world|fr|https://www.rfi.fr/fr/afrique/rss
+rfiuk|RFI Українською|FR|europe|uk|https://www.rfi.fr/uk/rss
+dw|DW English|DE|world|en|https://rss.dw.com/rdf/rss-en-all
+dwde|DW Deutsch|DE|europe|de|https://rss.dw.com/rdf/rss-de-all
+dwar|DW عربي|DE|world|ar|https://rss.dw.com/rdf/rss-ar-all
+dwes|DW Español|DE|world|es|https://rss.dw.com/rdf/rss-sp-all
+tagesschau|Tagesschau|DE|europe|de|https://www.tagesschau.de/xml/rss2/
+lemonde|Le Monde|FR|europe|fr|https://www.lemonde.fr/rss/une.xml
+lemondemond|Le Monde International|FR|world|fr|https://www.lemonde.fr/international/rss_full.xml
+elpais|El País Internacional|ES|world|es|https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/internacional/portada
+ansa|ANSA Ultima Ora|IT|europe|it|https://www.ansa.it/sito/ansait_rss.xml
+euronews|Euronews|FR|europe|en|https://www.euronews.com/rss
+politico|Politico Europe|BE|politics|en|https://www.politico.eu/feed/
+ct24|ČT24|CZ|europe|cs|https://ct24.ceskatelevize.cz/rss/hlavni-zpravy
+dennik|Denník N|SK|europe|sk|https://dennikn.sk/feed/
+telex|Telex|HU|europe|hu|https://telex.hu/rss
+baltic|Baltic News Network|LV|europe|en|https://bnn-news.com/feed
+ukrpravda|Ukrainska Pravda|UA|geo|en|https://www.pravda.com.ua/eng/rss/
+err|ERR Estonia|EE|europe|en|https://news.err.ee/rss
+rmfworld|RMF24 Świat|PL|world|pl|https://www.rmf24.pl/fakty/swiat/feed
+rmfbiz|RMF24 Ekonomia|PL|economy|pl|https://www.rmf24.pl/ekonomia/feed
+gazeta|Gazeta.pl Wiadomości|PL|poland|pl|https://wiadomosci.gazeta.pl/pub/rss/wiadomosci.htm
+interia|Interia Wydarzenia|PL|poland|pl|https://wydarzenia.interia.pl/feed
+onet|Onet Wiadomości|PL|poland|pl|https://wiadomosci.onet.pl/.feed
+wp|WP Wiadomości|PL|poland|pl|https://wiadomosci.wp.pl/rss.xml
+bankier|Bankier|PL|finance|pl|https://www.bankier.pl/rss/wiadomosci.xml
+niebezpiecznik|Niebezpiecznik|PL|cyber|pl|https://niebezpiecznik.pl/feed/
+defence24|Defence24|PL|security|pl|https://defence24.pl/rss
+npr|NPR World|US|world|en|https://feeds.npr.org/1004/rss.xml
+nprbiz|NPR Business|US|economy|en|https://feeds.npr.org/1006/rss.xml
+nprhealth|NPR Health|US|health|en|https://feeds.npr.org/1128/rss.xml
+pbs|PBS NewsHour|US|world|en|https://www.pbs.org/newshour/feeds/rss/headlines
+nytworld|New York Times World|US|world|en|https://rss.nytimes.com/services/xml/rss/nyt/World.xml
+nytbiz|New York Times Business|US|finance|en|https://rss.nytimes.com/services/xml/rss/nyt/Business.xml
+nythealth|New York Times Health|US|health|en|https://rss.nytimes.com/services/xml/rss/nyt/Health.xml
+nytscience|New York Times Science|US|science|en|https://rss.nytimes.com/services/xml/rss/nyt/Science.xml
+cbc|CBC World|CA|world|en|https://www.cbc.ca/webfeed/rss/rss-world
+cbccanada|CBC Canada|CA|world|en|https://www.cbc.ca/webfeed/rss/rss-canada
+globalnews|Global News Canada|CA|world|en|https://globalnews.ca/feed/
+mexnews|Mexico News Daily|MX|world|en|https://mexiconewsdaily.com/feed/
+mercopress|MercoPress|UY|world|en|https://en.mercopress.com/rss/
+agbrasil|Agência Brasil|BR|world|pt|https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml
+lanacion|La Nación|AR|world|es|https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml
+latercera|La Tercera|CL|world|es|https://www.latercera.com/arc/outboundfeeds/rss/?outputType=xml
+elcomercio|El Comercio Perú|PE|world|es|https://elcomercio.pe/arcio/rss/
+jpost|Jerusalem Post|IL|geo|en|https://www.jpost.com/rss/rssfeedsheadlines.aspx
+arabnews|Arab News|SA|world|en|https://www.arabnews.com/rss.xml
+dailynews|Daily News Egypt|EG|world|en|https://www.dailynewsegypt.com/feed/
+almonitor|Al-Monitor|US|geo|en|https://www.al-monitor.com/rss
+africanews|Africanews|CG|world|en|https://www.africanews.com/feed/rss
+allafrica|AllAfrica|ZA|world|en|https://allafrica.com/tools/headlines/rdf/latest/headlines.rdf
+dailytrust|Daily Trust|NG|world|en|https://dailytrust.com/feed/
+premiumtimes|Premium Times|NG|world|en|https://www.premiumtimesng.com/feed
+nationkenya|Nation Africa|KE|world|en|https://nation.africa/kenya/rss.xml
+dailymav|Daily Maverick|ZA|world|en|https://www.dailymaverick.co.za/dmrss/
+astanatimes|Astana Times|KZ|world|en|https://astanatimes.com/feed/
+thediplomat|The Diplomat|US|geo|en|https://thediplomat.com/feed/
+timescentral|Times of Central Asia|KZ|world|en|https://timesca.com/feed/
+hindustan|Hindustan Times|IN|world|en|https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml
+indianexpress|Indian Express|IN|world|en|https://indianexpress.com/feed/
+timesindia|Times of India|IN|world|en|https://timesofindia.indiatimes.com/rssfeedstopstories.cms
+ndtv|NDTV India|IN|world|en|https://feeds.feedburner.com/ndtvnews-india-news
+dawn|Dawn|PK|world|en|https://www.dawn.com/feeds/home
+japantimes|Japan Times|JP|world|en|https://www.japantimes.co.jp/feed/
+nhk|NHK World|JP|world|en|https://www3.nhk.or.jp/rss/news/cat0.xml
+yonhap|Yonhap|KR|world|en|https://en.yna.co.kr/RSS/news.xml
+scmp|South China Morning Post|HK|world|en|https://www.scmp.com/rss/91/feed
+channelnewsasia|CNA|SG|world|en|https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml
+straitstimes|Straits Times Asia|SG|world|en|https://www.straitstimes.com/news/asia/rss.xml
+rappler|Rappler|PH|world|en|https://www.rappler.com/feed/
+abcau|ABC Australia|AU|world|en|https://www.abc.net.au/news/feed/51120/rss.xml
+rnz|Radio New Zealand|NZ|world|en|https://www.rnz.co.nz/rss/news.xml
+rnzpac|RNZ Pacific|NZ|world|en|https://www.rnz.co.nz/rss/pacific.xml
+stuff|Stuff New Zealand|NZ|world|en|https://www.stuff.co.nz/rss
+unafrica|UN News Africa|US|geo|en|https://news.un.org/feed/subscribe/en/news/region/africa/feed/rss.xml
+who|WHO News|CH|health|en|https://www.who.int/rss-feeds/news-english.xml
+carbonbrief|Carbon Brief|GB|climate|en|https://www.carbonbrief.org/feed/
+climatehome|Climate Home News|GB|climate|en|https://www.climatechangenews.com/feed/
+mongabay|Mongabay|US|climate|en|https://news.mongabay.com/feed/
+eia|EIA Today in Energy|US|energy|en|https://www.eia.gov/rss/todayinenergy.xml
+energymonitor|Energy Monitor|GB|energy|en|https://www.energymonitor.ai/feed/
+pv-magazine|PV Magazine|DE|energy|en|https://www.pv-magazine.com/feed/
+gcaptain|gCaptain|US|maritime|en|https://gcaptain.com/feed/
+splash247|Splash247|SG|maritime|en|https://splash247.com/feed/
+electrek|Electrek|US|transport|en|https://electrek.co/feed/
+techcrunch|TechCrunch|US|tech|en|https://techcrunch.com/feed/
+arst|Ars Technica|US|tech|en|https://feeds.arstechnica.com/arstechnica/index
+wired|Wired|US|tech|en|https://www.wired.com/feed/rss
+mittech|MIT Technology Review|US|tech|en|https://www.technologyreview.com/feed/
+theregister|The Register|GB|tech|en|https://www.theregister.com/headlines.atom
+githubblog|GitHub Blog|US|tech|en|https://github.blog/feed/
+kubernetes|Kubernetes Blog|US|tech|en|https://kubernetes.io/feed.xml
+cloudflareblog|Cloudflare Blog|US|cyber|en|https://blog.cloudflare.com/rss/
+bleeping|BleepingComputer|US|cyber|en|https://www.bleepingcomputer.com/feed/
+krebs|KrebsOnSecurity|US|cyber|en|https://krebsonsecurity.com/feed/
+hackernewsfeed|The Hacker News|US|cyber|en|https://feeds.feedburner.com/TheHackersNews
+sansisc|SANS ISC|US|cyber|en|https://isc.sans.edu/rssfeed.xml
+securityweek|SecurityWeek|US|cyber|en|https://www.securityweek.com/feed/
+hface|Hugging Face Blog|US|ai|en|https://huggingface.co/blog/feed.xml
+openai|OpenAI News|US|ai|en|https://openai.com/news/rss.xml
+arxivai|arXiv AI|US|ai|en|https://rss.arxiv.org/rss/cs.AI
+arxivml|arXiv ML|US|science|en|https://rss.arxiv.org/rss/cs.LG
+nature|Nature|GB|science|en|https://www.nature.com/nature.rss
+physorg|Phys.org|GB|science|en|https://phys.org/rss-feed/
+sciencedaily|ScienceDaily|US|science|en|https://www.sciencedaily.com/rss/all.xml
+spacenews|SpaceNews|US|space|en|https://spacenews.com/feed/
+spacecom|Space.com|US|space|en|https://www.space.com/feeds/all
+universetoday|Universe Today|CA|space|en|https://www.universetoday.com/feed/
+federalreserve|Federal Reserve|US|finance|en|https://www.federalreserve.gov/feeds/press_all.xml
+ecbnews|ECB Press|DE|finance|en|https://www.ecb.europa.eu/rss/press.html
+ustr|USTR|US|trade|en|https://ustr.gov/rss.xml
+fcdonews|UK FCDO News|GB|geo|en|https://www.gov.uk/government/organisations/foreign-commonwealth-development-office.atom
+iaea|IAEA News|AT|energy|en|https://www.iaea.org/feeds/topnews
+reutersinst|Reuters Institute|GB|world|en|https://reutersinstitute.politics.ox.ac.uk/rss.xml
+oecdb|OECD Blog|FR|economy|en|https://oecdecoscope.blog/feed/
+globalvoices|Global Voices|US|world|en|https://globalvoices.org/feed/
+restworld|Rest of World|US|tech|en|https://restofworld.org/feed/latest/

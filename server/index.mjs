@@ -5,7 +5,9 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { DAY, openStore } from './store.mjs';
 import { schedule } from './scheduler.mjs';
-import { sources } from './sources.mjs';
+import { sources,value } from './sources.mjs';
+import { countries, countryInfrastructure, findPlaces, reference, world, layerFeatures, within } from './reference.mjs';
+import { countryEconomy } from './expansion.mjs';
 
 const origin=new URL(process.env.GP_ORIGIN||'http://127.0.0.1:8793');
 if (origin.protocol!=='https:' && origin.hostname!=='127.0.0.1') throw Error('GP_ORIGIN requires HTTPS');
@@ -30,7 +32,7 @@ const headers=(req,res,next)=>{
   res.set({
     'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
     'X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()',
-    'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'"
   });
   if (secure) res.set('Strict-Transport-Security','max-age=31536000');
   next();
@@ -73,30 +75,93 @@ app.post('/api/refresh',(req,res)=>{
   if (!scheduler?.refresh()) return res.status(429).json({error:'Aktualizacja trwa lub obowiązuje limit. Spróbuj za 2 minuty.'});
   res.status(202).json({ok:true});
 });
+const string=(v,n=100)=>typeof v==='string'?v.slice(0,n):'';
+const iso=v=>/^[A-Z]{2}$/.test(v||'')?v:'';
+function bbox(value) {
+  const box=string(value,160).split(',').map(Number);
+  return box.length===4&&box.every((v,i)=>Number.isFinite(v)&&Math.abs(v)<=(i%2?90:180))&&box[1]<=box[3]?box:undefined;
+}
+const allowedHours=[1,6,24,72,168,720,2160];
+function filters(query) {
+  const hours=allowedHours.includes(Number(query.hours))?Number(query.hours):24;
+  const from=Date.parse(string(query.from,24)), to=Date.parse(string(query.to,24));
+  return {
+    since:Number.isFinite(from)?Math.max(Date.now()-90*DAY,from):Date.now()-hours*DAY/24,
+    until:Number.isFinite(to)?to+DAY-1:undefined,cat:string(query.cat,500).split(',').filter(x=>/^[a-z]{2,20}$/.test(x)).slice(0,40),
+    search:string(query.q),mode:query.mode==='map'?'map':'list',bbox:bbox(query.bbox),country:iso(query.country),publisher:iso(query.publisher),
+    region:string(query.region,40),source:string(query.source,60),sort:string(query.sort,12),
+    offset:Math.min(350_000,Math.max(0,Math.floor(Number(query.offset)||0)))
+  };
+}
 app.get('/api/events',(req,res)=>{
-  const hours=Number(req.query.hours);
-  if (![1,6,24,72,168,720].includes(hours)) return res.status(400).json({error:'Nieobsługiwany okres.'});
-  const cat=String(req.query.cat||'').split(',').filter(x=>/^[a-z]{2,20}$/.test(x)).slice(0,16);
-  const search=String(req.query.q||'').trim().slice(0,100);
-  const mode=req.query.mode==='map'?'map':'list';
-  const pageLimit=mode==='map'?2000:51;
-  const offset=Math.min(10_000,Math.max(0,Math.floor(Number(req.query.offset)||0)));
-  const rows=store.events({since:Date.now()-hours*DAY/24,cat,search,mode,limit:pageLimit,offset});
-  res.json({items:mode==='map'?rows:rows.slice(0,50),more:rows.length===pageLimit});
+  const query=filters(req.query),limit=query.mode==='map'?801:51;
+  const rows=store.events({...query,limit});
+  res.json({items:rows.slice(0,limit-1),more:rows.length===limit});
+});
+app.get('/api/export',(req,res)=>{
+  const query=filters(req.query);
+  const rows=store.events({...query,offset:0,limit:1001}).slice(0,1000)
+    .map(({key,source,cat,subcategory,title,url,ts,country,region,language,verification,sourceCount})=>
+      ({key,source,cat,subcategory,title,url,date:new Date(ts).toISOString(),country,region,language,verification,sourceCount}));
+  const format=req.query.format==='csv'?'csv':'json';
+  res.attachment('globalpulse-events.'+format);
+  if (format==='json') return res.json(rows);
+  const fields=['key','source','cat','subcategory','title','url','date','country','region','language','verification','sourceCount'];
+  const cell=value=>{ const x=String(value??''); return '"'+(/^[\s]*[=+@-]/.test(x)?"'":"")+x.replaceAll('"','""')+'"'; };
+  res.type('text/csv').send([fields.join(','),...rows.map(row=>fields.map(k=>cell(row[k])).join(','))].join('\r\n'));
+});
+app.get('/api/catalog',(req,res)=>res.json({
+  ...reference,countries:[...countries.values()].map(({code,name,region,center})=>({code,name,region,center}))
+}));
+app.get('/api/layer-counts',(req,res)=>res.json(store.layerStats(filters(req.query).since)));
+app.get('/api/layers/:name',(req,res)=>{
+  const id=string(req.params.name,40),area=bbox(req.query.bbox);
+  const zoom=Math.max(1,Math.min(12,Number(req.query.zoom)||1));
+  if (reference.layers.some(x=>x.id===id)) return res.json({features:layerFeatures(id,area,zoom)});
+  res.json({snapshots:store.snapshots(id).filter(x=>x.lat!==null&&within([x.lon,x.lat,x.lon,x.lat],area))});
+});
+app.get('/api/places',(req,res)=>res.json(findPlaces(string(req.query.q,60))));
+app.get('/api/countries/:code',(req,res)=>{
+  const code=iso(req.params.code),country=countries.get(code);
+  if (!country) return res.sendStatus(404);
+  const now=Date.now();
+  res.json({country,...store.countryStats(code,now),infrastructure:countryInfrastructure(code),
+    events:store.events({country,since:now-30*DAY,cat:[],limit:20,offset:0})});
+});
+app.get('/api/countries/:code/economy',async(req,res)=>{
+  const code=iso(req.params.code);
+  if (!countries.has(code)) return res.sendStatus(404);
+  res.json(await countryEconomy(code,value));
+});
+app.get('/api/market',(req,res)=>res.json(store.market(string(req.query.symbol,90))));
+app.post('/api/sources/:id',(req,res)=>{
+  if (!sources.some(x=>x.id===req.params.id)||typeof req.body?.disabled!=='boolean') return res.sendStatus(400);
+  store.toggle(req.params.id,req.body.disabled);
+  scheduler?.changed(req.params.id);
+  res.json({ok:true});
 });
 app.get('/api/dashboard',(req,res)=>{
-  const now=Date.now();
-  const status=sources.map(({id,name,interval})=>{
+  const now=Date.now(),disabled=store.disabled();
+  const status=sources.map(({id,name,interval,kind,country,region,cat,provider})=>{
     const row=store.status(id);
-    return {id,name,last:row?.last??null,count:row?.count??0,error:row?.error??null,
-      state:!row?'pending':row.error?'error':now-row.last>interval*2.5?'stale':'ok'};
+    return {id,name,last:row?.last??null,count:row?.count??0,error:row?.error??null,interval,kind,country,region,cat,provider,
+      state:disabled.has(id)?'disabled':!row?'pending':row.error?'error':now-row.last>interval*2.5?'stale':'ok'};
   });
   res.json({...store.dashboard(now),status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
     version:process.env.GP_RELEASE||'dev'});
 });
+let cachedCoverage;
+app.get('/api/coverage',(req,res)=>{
+  const now=Date.now();
+  if (!cachedCoverage||now-cachedCoverage.at>25_000) {
+    const {bySource,...stats}=store.coverage(now);
+    cachedCoverage={at:now,data:{...stats,storedBySource:Object.fromEntries(bySource),staticCount:reference.layers.reduce((n,x)=>n+x.count,0)}};
+  }
+  res.json(cachedCoverage.data);
+});
 app.use('/api',(req,res)=>res.sendStatus(404));
 app.use('/assets',express.static(resolve('dist/assets'),{index:false,immutable:true,maxAge:'1y',setHeaders(res){res.setHeader('Cache-Control','public, max-age=31536000, immutable');}}));
-app.get('/world.geojson',(req,res)=>req.authorized?res.sendFile(resolve('dist/world.geojson')):res.sendStatus(401));
+app.get('/world.geojson',(req,res)=>req.authorized?(world?res.json(world):res.sendFile(resolve('dist/world.geojson'))):res.sendStatus(401));
 app.get('/',(req,res)=>res.sendFile(dashboard));
 app.use((req,res)=>res.sendStatus(404));
 app.use((error,req,res,next)=>{

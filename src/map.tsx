@@ -3,28 +3,47 @@ import L from 'leaflet';
 import 'leaflet.markercluster';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
-import { palette, type EventItem } from './model';
+import { api, number, palette, stamp, type EventItem } from './model';
+import type { Layer, LayerData, View } from './layers';
 
-export function WorldMap({items,selected,focus,onPick}:{items:EventItem[];selected:EventItem|null;focus:number;onPick:(event:EventItem)=>void}) {
+const popup=(text:string, source:string, url?:string)=>{
+  const div=document.createElement('div'), label=document.createElement('strong');
+  label.textContent=text;div.append(label,document.createElement('br'),document.createTextNode(source));
+  if (url&&/^https?:/.test(url)) {
+    const link=document.createElement('a');link.textContent='Źródło';link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+    div.append(document.createElement('br'),link);
+  }
+  return div;
+};
+type Props={items:EventItem[];selected:EventItem|null;focus:number;onPick:(event:EventItem)=>void;onCountry:(code:string)=>void;onView:(view:View)=>void;
+  view:View|null;overlays:Layer[];revision:number;target:{point:[number,number];label:string}|null};
+export function WorldMap({items,selected,focus,onPick,onCountry,onView,view,overlays,revision,target}:Props) {
   const host=useRef<HTMLDivElement>(null);
   const instance=useRef<L.Map|null>(null);
   const clusters=useRef<L.MarkerClusterGroup|null>(null);
   const selection=useRef<L.CircleMarker|null>(null);
-  const pick=useRef(onPick);
+  const callbacks=useRef({onPick,onCountry,onView});
+  const extras=useRef(new Map<string,L.Layer>());
   const [baseError,setBaseError]=useState(false);
-  pick.current=onPick;
+  callbacks.current={onPick,onCountry,onView};
   useEffect(()=>{
     if (!host.current) return;
-    const map=L.map(host.current,{minZoom:1,maxZoom:9,zoomControl:false,worldCopyJump:false,preferCanvas:true,
+    const map=L.map(host.current,{minZoom:1,maxZoom:10,zoomControl:false,worldCopyJump:false,preferCanvas:true,
       maxBounds:L.latLngBounds([-85,-205],[85,205]),maxBoundsViscosity:0.65,attributionControl:true});
     instance.current=map;
     map.attributionControl.setPrefix(false);
     map.attributionControl.addAttribution('<a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">Natural Earth</a>');
     L.control.zoom({position:'topright',zoomInTitle:'Przybliż',zoomOutTitle:'Oddal'}).addTo(map);
     map.setView([18,10],host.current.clientWidth>=650?2:1);
+    const update=()=>{
+      const b=map.getBounds();
+      const bounds=[Math.max(-180,b.getWest()),Math.max(-90,b.getSouth()),Math.min(180,b.getEast()),Math.min(90,b.getNorth())];
+      callbacks.current.onView({bbox:bounds.map(x=>x.toFixed(2)).join(','),zoom:map.getZoom()});
+    };
+    map.on('moveend',update);update();
     const group=L.markerClusterGroup({maxClusterRadius:42,showCoverageOnHover:false,chunkedLoading:false,
       iconCreateFunction(cluster){
-        const members=cluster.getAllChildMarkers(), severity=members.some(m=>m.options.alt==='Wysoki priorytet');
+        const severity=cluster.getAllChildMarkers().some(m=>m.options.alt==='Wysoki priorytet');
         return L.divIcon({className:severity?'cluster critical':'cluster',html:String(cluster.getChildCount()),iconSize:[32,32]});
       }});
     clusters.current=group.addTo(map);
@@ -33,34 +52,77 @@ export function WorldMap({items,selected,focus,onPick}:{items:EventItem[];select
       if (!response.ok) throw Error();
       return response.json();
     }).then(data=>{
-      if (!controller.signal.aborted) L.geoJSON(data,{interactive:false,style:{fillColor:'#142637',fillOpacity:1,color:'#2a455a',opacity:1,weight:.65}}).addTo(map);
+      if (controller.signal.aborted) return;
+      L.geoJSON(data,{style:{fillColor:'#142637',fillOpacity:1,color:'#2a455a',opacity:1,weight:.65},onEachFeature(feature,layer) {
+        const {country,name}=feature.properties;
+        const label=document.createElement('span');
+        label.textContent=name||'';
+        layer.bindTooltip(label,{sticky:true,direction:'top'});
+        if (country) layer.on('click',()=>callbacks.current.onCountry(country));
+      }}).addTo(map).bringToBack();
     }).catch(()=>{if (!controller.signal.aborted) setBaseError(true);});
     const observer=new ResizeObserver(()=>map.invalidateSize());
     observer.observe(host.current);
-    return ()=>{observer.disconnect();controller.abort();map.remove();instance.current=null;clusters.current=null;selection.current=null;};
+    const overlayCache=extras.current;
+    return ()=>{observer.disconnect();controller.abort();map.remove();overlayCache.clear();instance.current=null;clusters.current=null;selection.current=null;};
   },[]);
   useEffect(()=>{
     const group=clusters.current;
     if (!group) return;
     group.clearLayers();
-    const markers=items.flatMap(item=>{
+    group.addLayers(items.flatMap(item=>{
       if (item.lat===null||item.lon===null) return [];
       const marker=L.marker([item.lat,item.lon],{alt:item.high?'Wysoki priorytet':'Wydarzenie',title:item.title,
         icon:L.divIcon({className:'marker'+(item.high?' critical':''),iconSize:[14,14],html:'<span style="--event-color:'+palette(item.cat)[1]+'"></span>'})});
-      marker.on('click',()=>pick.current(item));
+      marker.on('click',()=>callbacks.current.onPick(item));
       return [marker];
-    });
-    group.addLayers(markers);
+    }));
   },[items]);
   useEffect(()=>{
     const map=instance.current;
+    if (!map||!view) return;
+    const cache=extras.current, active=new Set(overlays.map(x=>x.id));
+    for (const [id,layer] of cache) if (!active.has(id)) {layer.remove();cache.delete(id);}
+    const controller=new AbortController();
+    for (const item of overlays) {
+      const current=cache.get(item.id);
+      if (current && item.kind==='static') {current.remove();cache.delete(item.id);}
+      if ((item.zoom||1)>view.zoom) continue;
+      const params=new URLSearchParams({bbox:view.bbox,zoom:String(view.zoom)});
+      api<LayerData>('/api/layers/'+item.id+'?'+params,controller.signal).then(result=>{
+        if (controller.signal.aborted) return;
+        const previous=cache.get(item.id);
+        previous?.remove();
+        const group=L.layerGroup();
+        if (result.features) L.geoJSON(result.features,{
+          style:{color:item.color,weight:1.2,opacity:.75,fillOpacity:.14},
+          pointToLayer:(_,point)=>L.circleMarker(point,{radius:view.zoom>=5?5:3.5,color:item.color,weight:1,fillOpacity:.75}),
+          onEachFeature(f,layer){layer.bindPopup(popup(f.properties.name,[f.properties.detail,item.title].filter(Boolean).join(' · ')));}
+        }).addTo(group);
+        const bands=item.id==='temp'?[-10,5,20,30,40]:item.id==='pressure'?[940,960,980,1000,1030]:item.id==='cloud'?[0,25,50,75,100]:[0,5,15,30,60];
+        for (const x of result.snapshots||[]) {
+          const weather=['temp','rain','windfield','cloud','pressure','pm25'].includes(item.id);
+          const level=bands.filter(b=>x.value>=b).length;
+          const color=weather?['#587ef0','#5ba8e9','#76d6c8','#f1d17c','#fd976f','#f56f7a'][level]:item.color;
+          L.circleMarker([x.lat,x.lon],{radius:weather?12:item.id==='flightdensity'?Math.min(22,4+x.value*2):7,color,weight:1,fillOpacity:weather?.52:.7})
+            .bindPopup(popup(x.title+' · '+number.format(x.value),x.detail+' · '+stamp.format(x.ts),x.url)).addTo(group);
+        }
+        cache.set(item.id,group.addTo(map));
+      }).catch(e=>{if(e.name!=='AbortError'&&current){current.remove();cache.delete(item.id);}});
+    }
+    return ()=>controller.abort();
+  },[view,overlays,revision]);
+  useEffect(()=>{
+    const map=instance.current;
     if (!map) return;
-    selection.current?.remove();
-    selection.current=null;
+    selection.current?.remove();selection.current=null;
     if (!selected || selected.lat===null||selected.lon===null) return;
     const point:L.LatLngTuple=[selected.lat,selected.lon];
     selection.current=L.circleMarker(point,{radius:13,color:'#e8fbff',weight:2,fill:false,interactive:false}).addTo(map);
     if (focus) map.flyTo(point,Math.max(map.getZoom(),4),{duration:.5});
   },[selected,focus]);
+  useEffect(()=>{
+    if (target&&instance.current) instance.current.flyTo(target.point,Math.max(4,instance.current.getZoom()),{duration:.5});
+  },[target]);
   return <div className="map-host"><div className="worldmap" ref={host} aria-label="Interaktywna mapa świata"/>{baseError&&<span className="map-error">Granice państw są chwilowo niedostępne.</span>}</div>;
 }

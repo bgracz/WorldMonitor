@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, ArrowDown, ArrowUpRight, CircleAlert, Crosshair, Database, Globe2, Layers3, LockKeyhole, LogOut, Radio, RefreshCw, Search, Signal, X } from 'lucide-react';
-import { api, categories, clock, day, layers, number, palette, periods, sections, stamp, type Category, type Dashboard, type EventItem, type Market } from './model';
+import { Activity, ArrowDown, ArrowUpRight, CircleAlert, Crosshair, Globe2, Layers3, LockKeyhole, LogOut, Radio, RefreshCw, Search, Signal, X, Maximize, Minimize } from 'lucide-react';
+import { api, categories, clock, day, number, palette, periods, sections, stamp, type Category, type Dashboard, type EventItem, type Market } from './model';
 import { WorldMap } from './map';
+import { CountryExplorer, DataExplorer, LiveNews, SourcesCenter } from './explorers';
+import { dynamicLayers, groupNames, presets, saved, type Catalog, type Layer, type LayerCount, type View } from './layers';
 import './style.css';
 
-const tabs={news:'Wiadomości',geo:'Geopolityka',natural:'Zjawiska',tech:'Technologia'};
+const tabs={news:'Wiadomości',geo:'Geopolityka',natural:'Zjawiska',tech:'Technologia',cyber:'Cyber',energy:'Energia'};
 type Feed=keyof typeof tabs;
 
 function Brand() {
@@ -30,13 +32,13 @@ function Login({onLogin}:{onLogin:()=>void}) {
     <button className="primary" disabled={busy}><LockKeyhole size={15}/>{busy?'Logowanie…':'Otwórz dashboard'}</button>
   </form></main>;
 }
-function useEvents(hours:number,cats:readonly string[],query:string,mode:'list'|'map',offset:number,revision:number) {
+function useEvents(hours:number,cats:readonly string[],query:string,mode:'list'|'map',offset:number,revision:number,bbox='',publisher='') {
   const [result,setResult]=useState<{items:EventItem[];more:boolean}>({items:[],more:false});
   const [status,setStatus]=useState('loading');
   const filter=cats.join(',');
   useEffect(()=>{
     const controller=new AbortController();
-    const params=new URLSearchParams({hours:String(hours),cat:filter,q:query,mode,offset:String(offset)});
+    const params=new URLSearchParams({hours:String(hours),cat:filter,q:query,mode,offset:String(offset),bbox,publisher});
     if (mode==='map'&&!filter) {setResult({items:[],more:false});setStatus('');return;}
     const task=setTimeout(()=>{
       api<typeof result>('/api/events?'+params,controller.signal).then(data=>{
@@ -44,7 +46,7 @@ function useEvents(hours:number,cats:readonly string[],query:string,mode:'list'|
       }).catch(e=>{if(e.name!=='AbortError')setStatus(e.message);});
     },query?250:0);
     return ()=>{clearTimeout(task);controller.abort();};
-  },[hours,filter,query,mode,offset,revision]);
+  },[hours,filter,query,mode,offset,revision,bbox,publisher]);
   return {...result,status};
 }
 function PanelTitle({icon,title,children}:{icon:ReactNode;title:string;children?:ReactNode}) {
@@ -59,7 +61,7 @@ function EventRows({items,status,onPick,names,compact=false}:{items:EventItem[];
     return <li key={e.key}><button className="event-main" onClick={()=>onPick(e)}>
       <span className="event-meta"><span style={{color}}><i style={{background:color}}/>{label}</span>{e.high===1&&<b className="high-label">Wysoki</b>}<time>{stamp.format(e.ts)}</time></span>
       <strong>{e.title}</strong>
-      <span className="event-footer">{names[e.source]||e.source}{e.location?' · '+e.location:''}{e.detail?' · '+e.detail:''}{e.lat!==null&&<Crosshair size={12}/>}</span>
+      <span className="event-footer">{names[e.source]||e.source}{e.sourceCount>1?' · '+e.sourceCount+' źr.':''}{e.location?' · '+e.location:''}{e.detail?' · '+e.detail:''}{e.lat!==null&&<Crosshair size={12}/>}</span>
     </button><a className="event-link" href={e.url} target="_blank" rel="noopener noreferrer" aria-label="Otwórz oryginalne źródło"><ArrowUpRight size={14}/></a></li>;
   })}</ul>;
 }
@@ -78,16 +80,33 @@ function Spark({history,change}:{history:Market['history'];change:number|null}) 
   },[history,change]);
   return history.length>1 ? <canvas ref={ref} width={148} height={48} aria-label="Historia odczytów"/> : <small>Brak historii</small>;
 }
-function Markets({data,names}:{data:Market[];names:Record<string,string>}) {
-  return <section className="panel markets" id="rynki">
-    <PanelTitle icon={<Signal size={17}/>} title="Monitor gospodarczy"><span className="muted small">Odczyty dzienne</span></PanelTitle>
-    {!data.length&&<p className="empty">Brak dostępnych odczytów.</p>}
-    <div className="market-grid">{data.map(m=><article key={m.symbol} className="market">
+function Markets({data,names,energy=false}:{data:Market[];names:Record<string,string>;energy?:boolean}) {
+  const [selected,setSelected]=useState('');
+  const [window,setWindow]=useState(90);
+  const [series,setSeries]=useState<Market['history']>([]);
+  useEffect(()=>{
+    if (!selected) return;
+    const controller=new AbortController();
+    api<Market['history']>('/api/market?symbol='+encodeURIComponent(selected),controller.signal).then(setSeries).catch(()=>{});
+    return ()=>controller.abort();
+  },[selected]);
+  const filter=(m:Market)=>/Brent|WTI|Henry Hub|energii|Miedź|Pszenica/.test(m.symbol);
+  const rows=energy?data.filter(filter):data.filter(m=>m.symbol!=='Indeks Kp');
+  const chart=series.filter(x=>x.ts>=Date.now()-window*86400000);
+  const periodChange=chart.length>1&&chart[0].value?(chart.at(-1)!.value/chart[0].value-1)*100:null;
+  return <section className="panel markets" id={energy?'energia':'rynki'}>
+    <PanelTitle icon={<Signal size={17}/>} title={energy?'Monitor energii i surowców':'Monitor gospodarczy'}><span className="muted small">{rows.length} wskaźników · odczyty okresowe</span></PanelTitle>
+    {!rows.length&&<p className="empty">Brak dostępnych odczytów.</p>}
+    {selected&&<div className="market-chart"><strong>{selected}</strong><div className="segments">
+      {[30,90,365].map(x=><button key={x} className={x===window?'active':''} onClick={()=>setWindow(x)}>{x} dni</button>)}
+      <button onClick={()=>setSelected('')} aria-label="Zamknij wykres"><X size={14}/></button></div>
+      <Spark history={chart} change={periodChange}/><small>{chart.length} odczytów{periodChange===null?'':' · Zmiana w okresie '+number.format(periodChange)+'%'}</small></div>}
+    <div className="market-grid">{rows.map(m=><button type="button" onClick={()=>{setSeries(m.history);setSelected(m.symbol);}} key={m.symbol} className="market">
       <div className="market-top"><strong>{m.symbol}</strong><span className={m.stale?'error':'muted'}>{m.stale?'Nieaktualne':'Opóźnione'}</span></div>
       <b>{number.format(m.value)}</b><Spark history={m.history} change={m.change}/>
       <div className="market-bottom"><span className={(m.change??0)<0?'error':'positive'}>{m.change===null?'—':(m.change>=0?'+':'')+number.format(m.change)+'%'}</span><span>{stamp.format(m.ts)}</span></div>
       <small>{names[m.source]||m.source}</small>
-    </article>)}</div>
+    </button>)}</div>
   </section>;
 }
 function ActivityPanel({data}:{data:Dashboard|null}) {
@@ -118,7 +137,21 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
   const [notice,setNotice]=useState('');
   const [revision,setRevision]=useState(0);
   const [hours,setHours]=useState(24);
-  const [enabled,setEnabled]=useState<Category[]>([...layers]);
+  const [enabled,setEnabled]=useState<string[]>(()=>saved('gp-layers',presets['Global Overview']));
+  const [catalog,setCatalog]=useState<Catalog|null>(null);
+  const [layerCounts,setLayerCounts]=useState<LayerCount[]>([]);
+  const [layerOpen,setLayerOpen]=useState(false);
+  const [layerQuery,setLayerQuery]=useState('');
+  const [full,setFull]=useState(false);
+  const [view,setView]=useState<View|null>(null);
+  const [country,setCountry]=useState('');
+  const [explorer,setExplorer]=useState(false);
+  const [startCountry,setStartCountry]=useState('');
+  const [publisher,setPublisher]=useState('');
+  const [placeQuery,setPlaceQuery]=useState('');
+  const [places,setPlaces]=useState<{name:string;country:string;point:[number,number]}[]>([]);
+  const [target,setTarget]=useState<{point:[number,number];label:string}|null>(null);
+  const [feedPage,setFeedPage]=useState(0);
   const [feed,setFeed]=useState<Feed>('news');
   const [feedCat,setFeedCat]=useState('');
   const [feedQuery,setFeedQuery]=useState('');
@@ -128,8 +161,11 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
   const [selected,setSelected]=useState<EventItem|null>(null);
   const [focus,setFocus]=useState(0);
   const [pending,setPending]=useState(false);
-  const map=useEvents(hours,enabled,'','map',0,revision);
-  const stream=useEvents(hours,feedCat?[feedCat]:sections[feed],feedQuery,'list',0,revision);
+  const layerList=useMemo<Layer[]>(()=>[...dynamicLayers,...(catalog?.layers||[]).map(l=>({...l,kind:'static' as const}))],[catalog]);
+  const overlayLayers=useMemo(()=>layerList.filter(x=>enabled.includes(x.id)&&x.kind!=='event'),[enabled,layerList]);
+  const spatial=enabled.filter(id=>dynamicLayers.some(x=>x.id===id&&x.kind==='event'));
+  const map=useEvents(hours,spatial,'','map',0,revision,view?.bbox);
+  const stream=useEvents(hours,feedCat?[feedCat]:sections[feed],feedQuery,'list',feedPage*50,revision,'',publisher);
   const timeline=useEvents(hours,timelineCat?[timelineCat]:[] ,timelineQuery,'list',page*50,revision);
   const names=Object.fromEntries((data?.status||[]).map(s=>[s.id,s.name]));
   const good=data?.status.filter(s=>s.state==='ok').length;
@@ -143,6 +179,39 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
     const time=setInterval(()=>setNow(Date.now()),1_000);
     return ()=>{controller.abort();clearInterval(timer);clearInterval(time);};
   },[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    api<Catalog>('/api/catalog',controller.signal).then(setCatalog).catch(()=>{});
+    return ()=>controller.abort();
+  },[]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    api<LayerCount[]>('/api/layer-counts?hours='+hours,controller.signal).then(setLayerCounts).catch(()=>{});
+    return ()=>controller.abort();
+  },[hours,revision]);
+  useEffect(()=>{localStorage.setItem('gp-layers',JSON.stringify(enabled));},[enabled]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>{
+      if(placeQuery.trim().length<2) {setPlaces([]);return;}
+      api<typeof places>('/api/places?q='+encodeURIComponent(placeQuery),controller.signal).then(setPlaces).catch(()=>{});
+    },220);
+    return ()=>{clearTimeout(timer);controller.abort();};
+  },[placeQuery]);
+  useEffect(()=>{
+    if (!full) return;
+    const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setFull(false);};
+    document.addEventListener('keydown',close);
+    return ()=>document.removeEventListener('keydown',close);
+  },[full]);
+  const refreshStatus=()=>api<Dashboard>('/api/dashboard').then(setData).catch(e=>setNotice(e.message));
+  function explore(code:string) {
+    setStartCountry(code);setExplorer(true);setFull(false);
+    setTimeout(()=>document.getElementById('dane')?.scrollIntoView({behavior:'smooth'}),30);
+  }
+  function toggleLayer(id:string) {
+    setEnabled(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);
+  }
   function pick(item:EventItem,scroll=false) {
     setSelected(item);
     if (scroll) {
@@ -153,7 +222,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
       document.getElementById('mapa')?.scrollIntoView({behavior:'smooth'});
     }
   }
-  function period(value:number){setHours(value);setPage(0);setSelected(null);}
+  function period(value:number){setHours(value);setPage(0);setFeedPage(0);setSelected(null);}
   async function refresh() {
     setPending(true);
     try {
@@ -168,7 +237,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
     catch(e){setNotice((e as Error).message);}
   }
   return <>
-    <header className="top"><div className="top-inner"><Brand/><nav aria-label="Sekcje dashboardu"><a href="#mapa">Mapa</a><a href="#rynki">Rynki</a><a href="#os">Oś czasu</a><a href="#zrodla">Źródła</a></nav>
+    <header className="top"><div className="top-inner"><Brand/><nav aria-label="Sekcje dashboardu"><a href="#mapa">Mapa</a><a href="#rynki">Rynki</a><a href="#os">Oś czasu</a><button onClick={()=>explore('')}>Dane</button><a href="#zrodla">Źródła</a></nav>
     <div className="header-controls"><time>{day.format(now)} <b>{clock.format(now)}</b></time><button aria-label="Wyloguj" title="Wyloguj" onClick={logout}><LogOut size={17}/></button></div></div></header>
     <main className="dashboard">
       <div className="overview"><div><div className="system"><i className={good?'online':''}/>{data?.diskLow?'Ograniczone zapisy':data?.busy?'Synchronizacja':good?'System aktywny':'Oczekiwanie na dane'}</div><h1>Monitoring globalny</h1></div>
@@ -177,13 +246,35 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
       </div>
       {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Zamknij komunikat"><X size={15}/></button></div>}
       <div className="top-grid">
-        <section className="panel map-panel" id="mapa">
+        <section className={'panel map-panel'+(full?' map-full':'')} id="mapa">
           <PanelTitle icon={<Globe2 size={17}/>} title="Mapa sytuacyjna"><div className="segments" aria-label="Okres mapy">{periods.map(([n,label])=><button key={n} className={hours===n?'active':''} onClick={()=>period(n)}>{label}</button>)}</div></PanelTitle>
-          <div className="map-tools"><Layers3 size={15}/>{layers.map(cat=><button key={cat} aria-pressed={enabled.includes(cat)} onClick={()=>setEnabled(old=>old.includes(cat)?old.filter(x=>x!==cat):[...old,cat])}><i style={{background:palette(cat)[1]}}/>{palette(cat)[0]}</button>)}</div>
-          <div className="map-body">
-            <WorldMap items={map.items} selected={selected} focus={focus} onPick={e=>{setFocus(0);pick(e);}}/>
-            <div className="map-count"><Crosshair size={14}/> {number.format(map.items.length)} punktów{map.more?' · limit 2000':''}{map.status&&map.status!=='loading'?' · błąd pobierania':''}</div>
+          <div className="map-tools map-controls">
+            <button onClick={()=>setLayerOpen(!layerOpen)} aria-expanded={layerOpen}><Layers3 size={15}/>Warstwy · {enabled.length}</button>
+            <select aria-label="Zestaw warstw" value="" onChange={e=>{if(e.target.value)setEnabled(presets[e.target.value]);}}><option value="">Zestawy warstw</option>{Object.keys(presets).map(n=><option key={n}>{n}</option>)}</select>
+            <label className="search"><Search size={14}/><input aria-label="Szukaj miejsca" placeholder="Państwo lub miasto…" value={placeQuery} onChange={e=>setPlaceQuery(e.target.value)}/></label>
+            <button onClick={()=>setFull(!full)} aria-label={full?'Zamknij pełny ekran':'Pełny ekran mapy'}>{full?<Minimize size={15}/>:<Maximize size={15}/>}</button>
           </div>
+          {placeQuery.length>=2&&<div className="place-results">
+            <div>{catalog?.countries.filter(x=>x.name.toLocaleLowerCase().includes(placeQuery.toLocaleLowerCase())||x.code.toLowerCase()===placeQuery.toLowerCase()).slice(0,5).map(x=><button key={x.code} className="outline" onClick={()=>{setCountry(x.code);setPlaceQuery('');if(x.center.length===2)setTarget({point:[x.center[0],x.center[1]],label:x.name});}}>{x.name} · {x.code}</button>)}
+            {places.slice(0,6).map((x,i)=><button key={x.name+i} className="outline" onClick={()=>{setTarget({point:[x.point[1],x.point[0]],label:x.name});setPlaceQuery('');}}>{x.name} {x.country}</button>)}</div>
+            <button className="outline" onClick={()=>{setFeedQuery(placeQuery);setFeedPage(0);setPlaceQuery('');document.getElementById('monitor')?.scrollIntoView({behavior:'smooth'});}}>Szukaj w wydarzeniach</button>
+          </div>}
+          {layerOpen&&<div className="layer-drawer"><label className="search"><Search size={14}/><input placeholder="Szukaj warstwy…" aria-label="Szukaj warstwy" value={layerQuery} onChange={e=>setLayerQuery(e.target.value)}/></label>
+            <div className="layer-groups">{Object.entries(groupNames).map(([id,label])=>{
+              const rows=layerList.filter(x=>x.group===id&&x.title.toLowerCase().includes(layerQuery.toLowerCase()));
+              return rows.length>0&&<div key={id}><h3>{label}</h3>{rows.map(x=>{
+                const stats=layerCounts.find(y=>y.id===x.id);
+                return <button key={x.id} aria-pressed={enabled.includes(x.id)} onClick={()=>toggleLayer(x.id)} title={x.kind==='static'?x.source:stats?.updated?stamp.format(stats.updated):'Brak odczytu w tym zakresie'}>
+                  <i style={{background:x.color}}/><span>{x.title}<small>{x.kind==='static'?'St. referencyjny':x.kind==='snapshot'?'Ostatni odczyt':stats?.updated?stamp.format(stats.updated):'Brak punktów'}{x.zoom&&view&&x.zoom>view.zoom?' · przybliż mapę':''}</small></span><b>{number.format(x.count??stats?.n??0)}</b></button>;
+              })}</div>;
+            })}</div></div>}
+          <div className="map-body">
+            <WorldMap items={map.items} selected={selected} focus={focus} onPick={e=>{setFocus(0);pick(e);}} onCountry={setCountry} onView={setView} view={view} overlays={overlayLayers} revision={revision} target={target}/>
+            <div className="map-count"><Crosshair size={14}/> {number.format(map.items.length)} zdarzeń w widoku{map.more?' · przybliż, by zobaczyć więcej':''}{map.status&&map.status!=='loading'?' · błąd pobierania':''}</div>
+          </div>
+          <div className="map-legend" aria-label="Legenda aktywnych warstw">{layerList.filter(x=>enabled.includes(x.id)).slice(0,14).map(x=><span key={x.id}><i style={{background:x.color}}/>{x.title}</span>)}</div>
+          {overlayLayers.some(x=>x.group==='climate'&&x.kind==='snapshot')&&<p className="map-disclaimer">Model dla wybranych miast · skala barw jest zależna od wskaźnika. Kliknij punkt, by odczytać wartość i jednostkę.</p>}
+          {country&&<CountryExplorer key={country} code={country} close={()=>setCountry('')} names={names} pick={e=>pick(e,true)} explore={explore}/>}
           {selected&&<div className="inspector"><div><span style={{color:palette(selected.cat)[1]}}>{palette(selected.cat)[0]} · {stamp.format(selected.ts)}{selected.high?' · wysoki priorytet':''}</span><h3>{selected.title}</h3>
             <p>{[selected.location,selected.detail,selected.accuracy||'Bez wiarygodnej lokalizacji',names[selected.source]||selected.source].filter(Boolean).join(' · ')}</p>
             {selected.summary&&<p>{selected.summary}</p>}<a href={selected.url} target="_blank" rel="noopener noreferrer">Oryginalne źródło <ArrowUpRight size={13}/></a></div>
@@ -191,13 +282,17 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
         </section>
         <section className="panel monitor" id="monitor">
           <PanelTitle icon={<Radio size={17}/>} title="Strumień wydarzeń"><span className="small muted">{periods.find(([n])=>n===hours)?.[1]}</span></PanelTitle>
-          <div className="tabs" aria-label="Rodzaj informacji">{Object.entries(tabs).map(([id,label])=><button key={id} className={id===feed?'active':''} onClick={()=>{setFeed(id as Feed);setFeedCat('');}}>{label}</button>)}</div>
-          <div className="filter"><label className="search"><Search size={15}/><input aria-label="Szukaj w strumieniu" placeholder="Szukaj wiadomości…" value={feedQuery} onChange={e=>setFeedQuery(e.target.value)}/></label>
-            <select value={feedCat} onChange={e=>setFeedCat(e.target.value)} aria-label="Kategoria strumienia"><option value="">Wszystkie</option>{sections[feed].map(x=><option key={x} value={x}>{palette(x as Category)[0]}</option>)}</select></div>
+          <div className="tabs" aria-label="Rodzaj informacji">{Object.entries(tabs).map(([id,label])=><button key={id} className={id===feed?'active':''} onClick={()=>{setFeed(id as Feed);setFeedCat('');setFeedPage(0);}}>{label}</button>)}</div>
+          <div className="filter"><label className="search"><Search size={15}/><input aria-label="Szukaj w strumieniu" placeholder="Szukaj wiadomości…" value={feedQuery} onChange={e=>{setFeedQuery(e.target.value);setFeedPage(0);}}/></label>
+            <select value={feedCat} onChange={e=>{setFeedCat(e.target.value);setFeedPage(0);}} aria-label="Kategoria strumienia"><option value="">Wszystkie</option>{sections[feed].map(x=><option key={x} value={x}>{palette(x as Category)[0]}</option>)}</select></div>
+          <div className="feed-country"><select aria-label="Kraj wydawcy" value={publisher} onChange={e=>{setPublisher(e.target.value);setFeedPage(0);}}><option value="">Wszystkie kraje wydawców</option>{catalog?.countries.map(x=><option key={x.code} value={x.code}>{x.name}</option>)}</select></div>
           <div className="monitor-scroll"><EventRows {...stream} onPick={e=>pick(e,true)} names={names} compact/></div>
+          <div className="pager"><button disabled={!feedPage} onClick={()=>setFeedPage(x=>x-1)}>Wstecz</button><span>Strona {feedPage+1}</span><button disabled={!stream.more} onClick={()=>setFeedPage(x=>x+1)}>Dalej</button></div>
         </section>
         <Markets data={data?.markets||[]} names={names}/>
         <ActivityPanel data={data}/>
+        <Markets data={data?.markets||[]} names={names} energy/>
+        <LiveNews/>
       </div>
       <div className="bottom-grid">
         <section className="panel timeline" id="os">
@@ -207,11 +302,11 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
           <div className="timeline-scroll"><EventRows {...timeline} names={names} onPick={e=>pick(e,true)}/></div>
           {(page>0||timeline.more)&&<div className="pager"><button disabled={page===0} onClick={()=>setPage(x=>x-1)}>Wstecz</button><span>Strona {page+1}</span><button disabled={!timeline.more} onClick={()=>setPage(x=>x+1)}>Dalej</button></div>}
         </section>
-        <section className="panel sources" id="zrodla"><PanelTitle icon={<Database size={17}/>} title="Źródła danych"><span className="small muted">{good??0} aktywnych</span></PanelTitle>
-          <div className="source-list">{data?.status.map(s=><div key={s.id} className="source-row"><i className={s.state}/><div><strong>{s.name}</strong><small>{s.error||({ok:'Aktualne',stale:'Nieaktualne',pending:'Oczekiwanie',error:'Błąd'}[s.state])}</small></div><div><time>{s.last?stamp.format(s.last):'—'}</time><small>{number.format(s.count)} rekordów</small></div></div>)||<p className="empty">Pobieranie statusu źródeł…</p>}</div>
-        </section>
+        <SourcesCenter sources={data?.status||[]} catalog={catalog} revision={revision} onChange={refreshStatus}/>
       </div>
-      <footer><span>GlobalPulse v0.1.0</span><span>Retencja szczegółów: {data?.retention??'—'} dni</span><span>Priorytet: USGS, GDACS i progi pogodowe</span></footer>
+      {explorer&&<DataExplorer key={startCountry} catalog={catalog} sources={data?.status||[]} pick={e=>pick(e,true)} startCountry={startCountry}
+        onOpenCountry={code=>{setCountry(code);document.getElementById('mapa')?.scrollIntoView({behavior:'smooth'});}}/>}
+      <footer><span>GlobalPulse v0.1.5</span><span>Retencja szczegółów: {data?.retention??'—'} dni</span><span>Priorytet: USGS, GDACS i progi pogodowe</span></footer>
     </main>
   </>;
 }

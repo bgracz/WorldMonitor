@@ -25,9 +25,9 @@ test('Retention removes details first and keeps daily counts until their own cut
   const store=openStore(':memory:');
   try {
     store.record('a',{events:[item]},now);
-    store.maintain(now+31*DAY);
+    store.maintain(now+91*DAY);
     assert.equal(store.events(filters).length,0);
-    assert.equal(store.dashboard(now+31*DAY).daily[0].n,1);
+    assert.equal(store.dashboard(now+91*DAY).daily[0].n,1);
     store.maintain(now+366*DAY);
     assert.deepEqual(store.dashboard(now+366*DAY).daily,[]);
   } finally {store.close();}
@@ -51,5 +51,35 @@ test('Source failure keeps the last successful read and counts',()=>{
     assert.equal(store.status('a').count,12);
     assert.equal(store.status('a').last,now);
     assert.equal(store.status('a').failures,1);
+  } finally {store.close();}
+});
+
+test('Search preserves original language and supports distinct publisher and country filters',()=>{
+  const store=openStore(':memory:');
+  try {
+    const report={...item,title:'Ważna decyzja dla gospodarki',news:true,language:'pl',publisherCountry:'PL'};
+    store.record('publisher-a',{events:[report]},now);
+    store.record('publisher-b',{events:[{...report,title:'Ważna decyzja dla gospodarki!',publisherCountry:'DE'}]},now);
+    assert.equal(store.events({...filters,search:'wazna gospod',publisher:'DE'})[0].sourceCount,2);
+    assert.equal(store.events({...filters,country:'PL'}).length,0);
+    assert.equal(store.events({...filters,source:'publisher-b'}).length,1);
+    store.toggle('publisher-b',true);
+    assert.equal(store.disabled().has('publisher-b'),true);
+    store.toggle('publisher-b',false);
+    assert.equal(store.disabled().has('publisher-b'),false);
+  } finally {store.close();}
+});
+
+test('Map bounds, snapshot expiry and source counters use recorded data',()=>{
+  const store=openStore(':memory:');
+  try {
+    store.record('alerts',{events:[{...item,id:'ab',lat:7,lon:179,accuracy:'Punkt źródłowy',country:'NZ'}],
+      snapshots:[{layer:'temp',title:'Miasto testowe',value:25,lat:12,lon:15,ts:now,expires:1000}]},now);
+    assert.equal(store.events({...filters,mode:'map',bbox:[160,0,-160,15]}).length,1);
+    assert.equal(store.events({...filters,mode:'map',bbox:[-20,0,20,15]}).length,0);
+    assert.equal(store.coverage(now).receivedHour,2);
+    assert.equal(store.countryStats('NZ',now).counts.day,1);
+    store.maintain(now+1500);
+    assert.equal(store.snapshots('temp').length,0);
   } finally {store.close();}
 });
