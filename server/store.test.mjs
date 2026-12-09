@@ -83,3 +83,13 @@ test('Map bounds, snapshot expiry and source counters use recorded data',()=>{
     assert.equal(store.snapshots('temp').length,0);
   } finally {store.close();}
 });
+
+test('Map density limits include multiple visible categories before filling with points from one category',()=>{
+  const store=openStore(':memory:');
+  try {
+    const pt={...item,lat:50,lon:20,accuracy:'Punkt źródłowy'};
+    store.record('quakes',{events:[1,2,3].map(id=>({...pt,id:String(id),ts:now-10*id,cat:'earthquake'}))},now);
+    store.record('storms',{events:[{...pt,id:'storm-1',ts:now-500,cat:'storm'}]},now);
+    assert.deepEqual(store.events({...filters,mode:'map',limit:2}).map(e=>e.cat),['earthquake','storm']);
+  } finally {store.close();}
+});

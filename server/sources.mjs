@@ -173,6 +173,7 @@ const base = [
 import { readFileSync } from 'node:fs';
 import { countries } from './reference.mjs';
 import { expansion } from './expansion.mjs';
+import { situational } from './situational.mjs';
 const seedFeeds=new Set(['bbc','bbceu','rmf','un','nasa']);
 const regionalFeeds=readFileSync(new URL('../data/feeds.txt',import.meta.url),'utf8').trim().split('\n').filter(Boolean).map(line=>{
   const [id,name,country,cat,language,url]=line.split('|');
@@ -181,6 +182,6 @@ const regionalFeeds=readFileSync(new URL('../data/feeds.txt',import.meta.url),'u
 });
 export const sources=[
   ...base.map(s=>({...s,kind:seedFeeds.has(s.id)?'rss':'periodic'})),
-  ...expansion({value,array,text,fred,nbp,coinbase}).map(s=>({...s,interval:s.interval*minute})),
+  ...[...expansion({value,array,text,fred,nbp,coinbase}),...situational({value,text})].map(s=>({...s,interval:s.interval*minute})),
   ...regionalFeeds
 ];

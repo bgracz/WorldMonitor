@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -8,6 +9,7 @@ import { schedule } from './scheduler.mjs';
 import { sources,value } from './sources.mjs';
 import { countries, countryInfrastructure, findPlaces, reference, world, layerFeatures, within } from './reference.mjs';
 import { countryEconomy } from './expansion.mjs';
+import { areaCounts, areaLayer, countryArea, aisData, aisEnabled } from './situational.mjs';
 
 const origin=new URL(process.env.GP_ORIGIN||'http://127.0.0.1:8793');
 if (origin.protocol!=='https:' && origin.hostname!=='127.0.0.1') throw Error('GP_ORIGIN requires HTTPS');
@@ -38,6 +40,7 @@ const headers=(req,res,next)=>{
   next();
 };
 app.use(headers);
+app.use(compression({threshold:2048}));
 app.use('/api',express.json({limit:'4kb',strict:true}));
 app.use((req,res,next)=>{
   if (req.method==='POST' && (req.get('origin')!==origin.origin || !req.is('application/json'))) return res.sendStatus(403);
@@ -94,7 +97,8 @@ function filters(query) {
   };
 }
 app.get('/api/events',(req,res)=>{
-  const query=filters(req.query),limit=query.mode==='map'?801:51;
+  const query=filters(req.query),zoom=Math.max(1,Math.min(10,Number(req.query.zoom)||2));
+  const limit=query.mode==='map'?(zoom>=5?1501:zoom>=3?1051:701):51;
   const rows=store.events({...query,limit});
   res.json({items:rows.slice(0,limit-1),more:rows.length===limit});
 });
@@ -113,19 +117,26 @@ app.get('/api/export',(req,res)=>{
 app.get('/api/catalog',(req,res)=>res.json({
   ...reference,countries:[...countries.values()].map(({code,name,region,center})=>({code,name,region,center}))
 }));
-app.get('/api/layer-counts',(req,res)=>res.json(store.layerStats(filters(req.query).since)));
+app.get('/api/layer-counts',(req,res)=>res.json([
+  ...store.layerStats(filters(req.query).since),
+  ...areaCounts(store),
+  {id:'ais',n:aisData().length,updated:Math.max(0,...aisData().map(x=>x.ts)),reason:aisEnabled?'Brak świeżego odczytu cywilnego':'Wymaga klucza AISStream'}
+]));
 app.get('/api/layers/:name',(req,res)=>{
   const id=string(req.params.name,40),area=bbox(req.query.bbox);
   const zoom=Math.max(1,Math.min(12,Number(req.query.zoom)||1));
+  const polygons=areaLayer(id,store,area);
+  if (polygons) return res.json({features:polygons});
+  if (id==='ais') return res.json({snapshots:aisData(area)});
   if (reference.layers.some(x=>x.id===id)) return res.json({features:layerFeatures(id,area,zoom)});
-  res.json({snapshots:store.snapshots(id).filter(x=>x.lat!==null&&within([x.lon,x.lat,x.lon,x.lat],area))});
+  res.json({snapshots:store.snapshots(id).filter(x=>x.lat!==null&&within([x.lon,x.lat,x.lon,x.lat],area)).slice(0,id==='port-activity'?1600:zoom<4?700:1500)});
 });
 app.get('/api/places',(req,res)=>res.json(findPlaces(string(req.query.q,60))));
 app.get('/api/countries/:code',(req,res)=>{
   const code=iso(req.params.code),country=countries.get(code);
   if (!country) return res.sendStatus(404);
   const now=Date.now();
-  res.json({country,...store.countryStats(code,now),infrastructure:countryInfrastructure(code),
+  res.json({country,...countryArea(code,store),...store.countryStats(code,now),infrastructure:countryInfrastructure(code),
     events:store.events({country:code,since:now-30*DAY,cat:[],limit:20,offset:0})});
 });
 app.get('/api/countries/:code/economy',async(req,res)=>{

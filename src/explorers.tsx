@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Database, Globe2, Search, X, Tv, Bookmark } from 'lucide-react';
 import { api, categories, number, palette, stamp, type EventItem, type Source } from './model';
 import { saved, type Catalog, type Country } from './layers';
+import { PanelControls } from './workspace';
 
 type EventList={items:EventItem[];more:boolean};
 const useFetch=<T,>(url:string,revision=0)=>{
@@ -74,6 +75,8 @@ type CountryData={
   country:Country&{capital:string[];currencies:string[];area:number;subregion:string};
   counts:{day:number;week:number;month:number}; population?:{value:number;year:string};
   categories:{cat:keyof typeof categories;n:number}[];sources:{source:string;n:number}[];daily:{day:number;n:number}[];
+  conflict?:{year:number;n:number;label?:string}[]; conflictSource?:string; conflictCitation?:string;
+  displacement?:{value:number;detail:string;url:string};
   infrastructure:{name:string;count:number;examples:string[]}[];events:EventItem[];
 };
 export function CountryExplorer({code,close,names,pick,explore}:{code:string;close:()=>void;names:Record<string,string>;pick:(e:EventItem)=>void;explore:(code:string)=>void}) {
@@ -92,6 +95,15 @@ export function CountryExplorer({code,close,names,pick,explore}:{code:string;clo
       <div className="country-facts"><span>{data.country.capital.join(', ')||'—'}</span><span>{data.country.subregion||data.country.region}</span><span>{data.country.area?number.format(data.country.area)+' km²':'—'}</span>
         {data.population&&<span>{number.format(data.population.value)} mieszk. · {data.population.year}</span>}
         {data.country.currencies.length>0&&<span>{data.country.currencies.join(', ')}</span>}{zone&&<span>Wybrana strefa · {zone}</span>}</div>
+      {(data.conflict?.length||data.displacement)&&<div className="country-context-data">
+        {data.conflict?.length&&<div><h3>Udokumentowana przemoc · UCDP GED</h3>
+          <div className="country-facts">{data.conflict.map(x=><span key={x.year} title={x.label}>{x.year} · {number.format(x.n)} zdarzeń</span>)}</div>
+          {data.conflict.at(-1)?.label&&<p>{data.conflict.at(-1)?.label}</p>}
+          <small>Agregat wg państwa. Przebieg konfliktu wewnątrz kraju jest nieokreślony.</small>
+          {data.conflictSource&&<a href={data.conflictSource} target="_blank" rel="noopener noreferrer" title={data.conflictCitation}>UCDP GED 26.1 <ArrowUpRight size={12}/></a>}
+        </div>}
+        {data.displacement&&<div><h3>Przesiedlenia wg kraju pochodzenia</h3><p>{data.displacement.detail}</p><a href={data.displacement.url} target="_blank" rel="noopener noreferrer">UNHCR <ArrowUpRight size={12}/></a></div>}
+      </div>}
       <div className="country-grid"><div><h3>Wydarzenia w kraju</h3><div className="country-facts"><span>{data.counts.day} · 24 h</span><span>{data.counts.week} · 7 dni</span><span>{data.counts.month} · 30 dni</span></div>
         {data.categories.slice(0,7).map(x=><p key={x.cat}>{palette(x.cat)[0]} <b>{x.n}</b></p>)}
         {data.sources.length>0&&<small>Źródła: {data.sources.slice(0,4).map(x=>names[x.source]||x.source).join(', ')}</small>}
@@ -121,7 +133,7 @@ export function SourcesCenter({sources,catalog,revision,onChange}:{sources:Sourc
   const metrics=[['Skonfigurowane',sources.length],['Aktywne',active],['Błąd lub nieaktualne',sources.filter(x=>['error','stale'].includes(x.state)).length],
     ['Pobrane · godz. UTC',data?.receivedHour],['Pobrane · 24 h',data?.receivedDay],['Zapisane wydarzenia',data?.total],
     ['Duplikaty w rejestrze',data?.ingested.duplicates],['Geolokalizowane',data?.located],['Kraje zdarzeń',data?.countries],['Obiekty referencyjne',data?.staticCount]];
-  return <section className="panel source-center" id="zrodla"><div className="panel-title"><h2><Database size={16}/>Centrum źródeł</h2><span className="small muted">{active}/{sources.length} aktywnych</span></div>
+  return <section className="panel source-center" id="zrodla"><div className="panel-title"><h2><Database size={16}/>Centrum źródeł</h2><span className="small muted">{active}/{sources.length} aktywnych</span><PanelControls/></div>
     <div className="coverage-grid">{metrics.map(([label,value])=><div key={label}><span>{label}</span><b>{value===undefined?'—':number.format(Number(value))}</b></div>)}</div>
     <div className="bars source-bars" aria-label="Liczba rekordów pobranych w czasie">{data?.series.map(x=><div key={x.hour} title={stamp.format(x.hour*3600000)+' · '+x.received+' pobranych / '+x.added+' nowych zdarzeń'} style={{height:Math.max(2,x.received/max*100)+'%'}}/>)}</div>
     <div className="filter"><label className="search"><Search size={14}/><input aria-label="Szukaj źródła" placeholder="Nazwa, kraj lub region…" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
@@ -134,13 +146,13 @@ export function SourcesCenter({sources,catalog,revision,onChange}:{sources:Sourc
     {catalog&&<div className="catalog-attribution">{Object.entries(catalog.providers).map(([id,[name,url,license]])=><a key={id} target="_blank" rel="noopener noreferrer" href={url}>{name} · {license} <ArrowUpRight size={11}/></a>)}</div>}
   </section>;
 }
-const broadcasts=[['Sky News','9Auq9mYxFEE','https://www.youtube.com/@SkyNews/live'],['Al Jazeera English','gCNeDWCI0vo','https://www.youtube.com/@aljazeeraenglish/live'],['France 24','Ap-UM1O9RBU','https://www.youtube.com/@FRANCE24English/live']] as const;
+const broadcasts=[['Sky News','','https://www.youtube.com/@SkyNews/live'],['Al Jazeera English','gCNeDWCI0vo','https://www.youtube.com/@aljazeeraenglish/live'],['France 24','Ap-UM1O9RBU','https://www.youtube.com/@FRANCE24English/live']] as const;
 export function LiveNews() {
   const [index,setIndex]=useState(0),[open,setOpen]=useState(false),[playing,setPlaying]=useState(false);
   const [name,id,source]=broadcasts[index];
-  return <section className="panel livenews"><div className="panel-title"><h2><Tv size={16}/>Transmisje informacyjne</h2><button className="outline" aria-expanded={open} onClick={()=>{setOpen(!open);setPlaying(false);}}>{open?'Zamknij':'Otwórz'}</button></div>
+  return <section className="panel livenews"><div className="panel-title"><h2><Tv size={16}/>Transmisje informacyjne</h2><button className="outline" aria-expanded={open} onClick={()=>{setOpen(!open);setPlaying(false);}}>{open?'Zamknij':'Otwórz'}</button><PanelControls/></div>
     {open&&<div className="live-body"><select aria-label="Stacja na żywo" value={index} onChange={e=>{setIndex(Number(e.target.value));setPlaying(false);}}>{broadcasts.map(([n],i)=><option value={i} key={n}>{n}</option>)}</select>
-      <button className="outline" onClick={()=>setPlaying(!playing)}>{playing?'Zatrzymaj':'Załaduj odtwarzacz'}</button><a href={source} target="_blank" rel="noopener noreferrer">Oficjalny kanał <ArrowUpRight size={13}/></a>
+      {id&&<button className="outline" onClick={()=>setPlaying(!playing)}>{playing?'Zatrzymaj':'Załaduj odtwarzacz'}</button>}<a href={source} target="_blank" rel="noopener noreferrer">Oficjalny kanał <ArrowUpRight size={13}/></a>
       {playing&&<iframe title={name} src={'https://www.youtube-nocookie.com/embed/'+id+'?autoplay=0'} referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>}</div>}
   </section>;
 }

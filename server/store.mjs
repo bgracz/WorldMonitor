@@ -239,13 +239,13 @@ export function openStore(path) {
       const terms=search.normalize('NFKC').match(/[\p{L}\p{N}]+/gu)?.slice(0,9);
       if (terms?.length) {clauses.push('e.rowid IN (SELECT rowid FROM search WHERE search MATCH ?)');args.push(terms.map(x=>'"'+x+'"*').join(' AND '));}
     }
-    const order=sort==='old'?'e.ts ASC':sort==='priority'?'e.high DESC,e.ts DESC':'e.ts DESC';
+    const order=mode==='map'?'e.high DESC, ROW_NUMBER() OVER (PARTITION BY e.cat ORDER BY e.high DESC,e.ts DESC),e.ts DESC':sort==='old'?'e.ts ASC':sort==='priority'?'e.high DESC,e.ts DESC':'e.ts DESC';
     return db.prepare(`SELECT e.key,e.source,e.ts,e.cat,e.title,e.url,e.summary,e.location,e.lat,e.lon,e.accuracy,e.detail,e.high,
       e.country,e.region,e.language,e.publisher,e.verification,e.subcategory,e.published,e.ref,e.fetched,
       max(1,(SELECT count(DISTINCT source) FROM event_sources o WHERE o.key=e.key)) sourceCount FROM events e WHERE `+
       clauses.join(' AND ')+' ORDER BY '+order+',e.key LIMIT ? OFFSET ?').all(...args,pageLimit,offset);
   };
-  const snapshots=(layer)=>db.prepare('SELECT * FROM snapshots WHERE layer=? AND expires>? ORDER BY ts DESC LIMIT 500').all(layer,Date.now());
+  const snapshots=(layer)=>db.prepare('SELECT * FROM snapshots WHERE layer=? AND expires>? ORDER BY ts DESC,value DESC LIMIT 1600').all(layer,Date.now());
   const coverage=(now)=> {
     const bounds=db.prepare("SELECT count(*) total,coalesce(sum(lat IS NOT NULL),0) located,count(DISTINCT nullif(country,'')) countries FROM events").get();
     const hour=Math.floor(now/3_600_000);
