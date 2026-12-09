@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.gp-data/
+.env
+.env.*
+*.sqlite*
+*.tgz

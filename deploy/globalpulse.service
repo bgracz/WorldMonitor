@@ -1,0 +1,29 @@
+[Unit]
+Description=GlobalPulse global monitoring
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=globalpulse
+StateDirectoryMode=0700
+WorkingDirectory=/opt/globalpulse/current
+EnvironmentFile=/etc/globalpulse/settings
+LoadCredential=login.json:/etc/globalpulse/login.json
+ExecStart=/usr/bin/node /opt/globalpulse/current/server/index.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+MemoryHigh=200M
+MemoryMax=270M
+CPUQuota=30%
+LogRateLimitIntervalSec=60s
+LogRateLimitBurst=20
+
+[Install]
+WantedBy=multi-user.target
