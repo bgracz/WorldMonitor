@@ -122,18 +122,18 @@ export function expansion({value,array,text,fred,nbp,coinbase}) {
     },'Hugging Face'),
     pair('spaceweather','NOAA SWPC · Pogoda kosmiczna',30,async()=>{
       const data=await value('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json')();
-      const last=data.at(-1),k=Number(last[1]),ts=Date.parse(last[0].replace(' ','T')+'Z');
-      return {quotes:data.slice(1).map(x=>({symbol:'Indeks Kp',ts:Date.parse(x[0].replace(' ','T')+'Z'),value:Number(x[1])})),
-        events:k>=5?[{id:last[0],title:'Burza geomagnetyczna · Kp '+k,cat:'space',ts,url:'https://www.swpc.noaa.gov/products/planetary-k-index',detail:'Obserwacja NOAA',high:k>=7}]:[]};
+      const quotes=data.flatMap(row=>{
+        const date=row.time_tag??row[0],value=Number(row.Kp??row[1]);
+        if (typeof date!=='string'||!Number.isFinite(value)) return [];
+        const ts=Date.parse(date.replace(' ','T')+(date.endsWith('Z')?'':'Z'));
+        return Number.isFinite(ts)?[{symbol:'Indeks Kp',ts,value}]:[];
+      }).sort((a,b)=>a.ts-b.ts);
+      if (!quotes.length) throw new Error('Brak prawidłowych obserwacji Kp');
+      return {quotes,events:quotes.filter(q=>q.value>=5).map(q=>({id:String(q.ts),title:'Burza geomagnetyczna · Kp '+q.value,
+        cat:'space',ts:q.ts,url:'https://www.swpc.noaa.gov/products/planetary-k-index',detail:'Obserwacja NOAA',high:q.value>=7}))};
     },'NOAA SWPC'),
-    pair('rocketlaunch','The Space Devs · Starty',120,async()=>{
-      const data=await value('https://ll.thespacedevs.com/2.3.0/launches/previous/?limit=18&mode=list')();
-      return {events:data.results.filter(x=>Number(x.mission?.orbit?.id)!==0&&!/military|NROL|classified|defence|defense|国防/i.test(x.name)).map(x=>({
-        id:x.id,cat:'space',subcategory:'launch',title:x.name,ts:Date.parse(x.net),location:x.pad?.location?.name,
-        url:'https://ll.thespacedevs.com/2.3.0/launches/'+x.id+'/',detail:x.status?.name,
-        country:iso3.get(x.pad?.country?.alpha_3_code),lat:num(x.pad?.latitude),lon:num(x.pad?.longitude),accuracy:'Stanowisko startowe wg The Space Devs'
-      }))};
-    },'The Space Devs'),
+    pair('rocketlaunch','The Space Devs · Ostatnie starty cywilne',180,()=>launches(value,false),'The Space Devs'),
+    pair('rocketnext','The Space Devs · Planowane starty cywilne',180,()=>launches(value,true),'The Space Devs','delayed'),
     pair('iss','CelesTrak · ISS',12,async()=>{
       const rows=await value('https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=JSON')();
       const x=rows[0], now=new Date();
@@ -266,11 +266,26 @@ async function portWatch(value) {
   ]);
   if (!chokes.features||!flows.features) throw new Error('Nieprawidłowy wynik PortWatch');
   const reports=Map.groupBy(flows.features.map(x=>x.attributes),x=>x.portid);
-  return {snapshots:chokes.features.map(({attributes:x})=>{
+  return {snapshots:chokes.features.flatMap(({attributes:x})=>{
     const report=reports.get(x.portid)?.[0];
-    return {layer:'chokepoints',title:x.portname,lat:x.lat,lon:x.lon,country:iso3.get(x.ISO3),
-      value:report?.n_total??0,ts:report?Date.parse(report.date):undefined,
-      detail:report?report.date+' · '+report.n_total+' przejść wg IMF PortWatch':'Punkt PortWatch · brak świeżego odczytu',
-      url:'https://portwatch.imf.org/',expires:3*day};
+    if (!report||!Number.isFinite(report.n_total)) return [];
+    return [{layer:'chokepoints',title:x.portname,lat:x.lat,lon:x.lon,country:iso3.get(x.ISO3),
+      value:report.n_total,ts:Date.parse(report.date),
+      detail:report.date+' · '+report.n_total+' przejść wg IMF PortWatch',
+      url:'https://portwatch.imf.org/',expires:3*day}];
   })};
+}
+
+
+async function launches(value,upcoming) {
+  const civil=new Set(['Communications','Earth Science','Human Exploration','Tourism','Astrophysics','Planetary Science','Resupply']);
+  const data=await value('https://ll.thespacedevs.com/2.3.0/launches/'+(upcoming?'upcoming':'previous')+'/?limit=18')();
+  const next=data.results.filter(x=>civil.has(x.mission?.type)&&!/military|NROL|classified|defence|defense|国防/i.test(x.name)).map(x=>({
+    id:x.id,cat:'space',subcategory:'launch',title:x.name,ts:Date.parse(x.net),location:x.pad?.location?.name,
+    url:'https://ll.thespacedevs.com/2.3.0/launches/'+x.id+'/',detail:x.status?.name,
+    country:iso3.get(x.pad?.country?.alpha_3_code),lat:num(x.pad?.latitude),lon:num(x.pad?.longitude),accuracy:'Stanowisko startowe wg The Space Devs'
+  }));
+  if (!upcoming) return {events:next};
+  return {snapshots:next.filter(x=>Number.isFinite(x.ts)).map(x=>({...x,layer:'space-next',value:Math.max(0,Math.round((x.ts-Date.now())/hour)),
+    detail:'godz. od pobrania do przewidywanego startu · '+new Date(x.ts).toISOString().slice(0,16)+' UTC · '+x.detail}))};
 }

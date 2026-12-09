@@ -115,7 +115,7 @@ const ecb = async () => {
     .filter(r=>['USD','GBP','CHF','JPY','CNY','SEK','NOK','CZK','HUF','AUD','CAD','KRW','INR','ZAR','BRL','MXN'].includes(r['@_currency'])).map(r=>({symbol:'EUR/'+r['@_currency'],ts:Date.parse(day['@_time']),value:Number(r['@_rate'])})))};
 };
 const coinbase = (asset) => async () => {
-  const end=new Date(),start=new Date(end.getTime()-32*86400_000);
+  const end=new Date(),start=new Date(end.getTime()-290*86400_000);
   const rows=await value('https://api.exchange.coinbase.com/products/'+asset+'-USD/candles?granularity=86400&start='+start.toISOString()+'&end='+end.toISOString())();
   return {quotes:rows.filter(r=>r[0]*1000+86400_000 <= Date.now()).map(r=>({symbol:asset+'/USD',ts:r[0]*1000,value:r[4]}))};
 };

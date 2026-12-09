@@ -24,6 +24,7 @@ export const dynamicLayers=[
   snapshot('cloud','Zachmurzenie · %','climate','Open-Meteo','#bbd3e1'),
   snapshot('pressure','Ciśnienie przy gruncie · hPa','climate','Open-Meteo','#b3acff'),
   snapshot('pm25','PM2,5 · µg/m³','climate','Copernicus CAMS / Open-Meteo','#d7a1db'),
+  snapshot('space-next','Planowane starty cywilne','space','The Space Devs','#efb3ff'),
   snapshot('iss','ISS · pozycja obliczona','space','CelesTrak','#b9acff')
 ];
 export const groupNames:Record<string,string>={geo:'Geopolityka i bezpieczeństwo',transport:'Transport i logistyka',energy:'Energetyka',climate:'Klimat i katastrofy',cyber:'Cyber i zdrowie',space:'Przestrzeń kosmiczna',geography:'Geografia'};
@@ -35,7 +36,7 @@ export const presets:Record<string,string[]> = {
   'Climate & Disasters':['earthquake','fire','flood','tsunami','cyclone','warning'],
   'Cyber & Technology':['cyber','capitals'],
   'Economy':['capitals','urban','chokepoints','ports'],
-  'Space':['space','iss']
+  'Space':['space','space-next','iss']
 };
 export function saved<T>(key:string,fallback:T):T {
   try {return JSON.parse(localStorage.getItem(key)||'null')??fallback;} catch {return fallback;}
