@@ -126,7 +126,7 @@ app.get('/api/countries/:code',(req,res)=>{
   if (!country) return res.sendStatus(404);
   const now=Date.now();
   res.json({country,...store.countryStats(code,now),infrastructure:countryInfrastructure(code),
-    events:store.events({country,since:now-30*DAY,cat:[],limit:20,offset:0})});
+    events:store.events({country:code,since:now-30*DAY,cat:[],limit:20,offset:0})});
 });
 app.get('/api/countries/:code/economy',async(req,res)=>{
   const code=iso(req.params.code);
