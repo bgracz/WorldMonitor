@@ -3,6 +3,7 @@ import { ArrowUpRight, Database, Globe2, Search, X, Tv, Bookmark } from 'lucide-
 import { api, categories, number, palette, stamp, type EventItem, type Source } from './model';
 import { saved, type Catalog, type Country } from './layers';
 import { PanelControls } from './workspace';
+import { IntelligenceCountry } from './intelligence';
 
 type EventList={items:EventItem[];more:boolean};
 const useFetch=<T,>(url:string,revision=0)=>{
@@ -112,6 +113,7 @@ export function CountryExplorer({code,close,names,pick,explore}:{code:string;clo
         {economy?.length?economy.map(x=><p key={x.name}><a href={x.url} target="_blank" rel="noopener noreferrer">{x.name} · {x.year}</a> <b>{number.format(x.value)}</b></p>):<small>{economy?'Brak dostępnych wskaźników.':'Pobieranie wskaźników…'}</small>}
       </div><div><h3>Infrastruktura referencyjna</h3>{data.infrastructure.length?data.infrastructure.map(x=><p key={x.name} title={x.examples.join(', ')}>{x.name} <b>{x.count}</b><small>{x.examples.slice(0,2).join(' · ')}</small></p>):<small>Brak obiektów w dostępnych zbiorach.</small>}</div></div>
       <button className="outline country-button" onClick={()=>explore(code)}>Cała historia kraju</button>
+      <IntelligenceCountry code={code} showMap={key=>void api<EventItem|null>('/api/intelligence/map-event/'+encodeURIComponent(key)).then(row=>{if(row)pick(row);}).catch(()=>{})}/>
       <div className="country-scroll"><CompactEvents items={data.events} names={names} pick={pick}/></div>
     </>}
   </section>;

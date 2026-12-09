@@ -24,7 +24,7 @@ const popup=(text:string,source:string,url?:string)=>{
   }
   return box;
 };
-function renderOverlay(item:Layer,result:LayerData,view:View,alpha:number,onCountry:(code:string)=>void) {
+function renderOverlay(item:Layer,result:LayerData,view:View,alpha:number,onCountry:(code:string)=>void,onIntel:(id:string)=>void) {
   const group=L.layerGroup(),regional=item.kind==='area';
   if (result.features) L.geoJSON(result.features,{
     style:f=>regional?{color:item.color,weight:1.2,opacity:.82*alpha,
@@ -58,23 +58,29 @@ function renderOverlay(item:Layer,result:LayerData,view:View,alpha:number,onCoun
     const marker=item.id==='ais'&&Number.isFinite(x.bearing)?L.marker([x.lat,x.lon],{
       icon:L.divIcon({className:'vessel-marker',iconSize:[15,15],html:'<i style="transform:rotate('+Number(x.bearing)+'deg);opacity:'+alpha+'"></i>'})}):
       L.circleMarker([x.lat,x.lon],{radius,color,weight:1.1,opacity:alpha,fillOpacity:(weather?.52:.75)*alpha});
-    const text=x.title+' · '+number.format(x.value);
-    marker.bindTooltip(label(text),{direction:'top'}).bindPopup(popup(text,x.detail+' · '+stamp.format(x.ts),x.url)).addTo(group);
+    const text=x.title+(x.groupId?'':' · '+number.format(x.value));
+    const details=popup(text,x.detail+' · '+stamp.format(x.ts),x.url);
+    if(x.groupId) {
+      const button=document.createElement('button');button.textContent='Analiza grupy';button.className='outline';
+      button.onclick=()=>onIntel(x.groupId!);
+      details.append(document.createElement('br'),button);
+    }
+    marker.bindTooltip(label(text),{direction:'top'}).bindPopup(details).addTo(group);
   }
   return group;
 }
 type Props={items:EventItem[];selected:EventItem|null;focus:number;onPick:(event:EventItem)=>void;onCountry:(code:string)=>void;onView:(view:View)=>void;
   view:View|null;overlays:Layer[];revision:number;target:{point:[number,number];label:string;zoom?:number}|null;
-  opacity:Record<string,number>;markers:'cluster'|'priority'|'points'};
-export function WorldMap({items,selected,focus,onPick,onCountry,onView,view,overlays,revision,target,opacity,markers}:Props) {
+  opacity:Record<string,number>;hours:number;onIntel:(id:string)=>void;markers:'cluster'|'priority'|'points'};
+export function WorldMap({items,selected,focus,onPick,onCountry,onView,view,overlays,revision,target,opacity,markers,hours,onIntel}:Props) {
   const host=useRef<HTMLDivElement>(null);
   const instance=useRef<L.Map|null>(null);
   const clusters=useRef<L.MarkerClusterGroup|null>(null);
   const selection=useRef<L.CircleMarker|null>(null);
-  const callbacks=useRef({onPick,onCountry,onView});
+  const callbacks=useRef({onPick,onCountry,onView,onIntel});
   const extras=useRef(new Map<string,{key:string;layer:L.Layer}>());
   const [baseError,setBaseError]=useState(false);
-  callbacks.current={onPick,onCountry,onView};
+  callbacks.current={onPick,onCountry,onView,onIntel};
   useEffect(()=>{
     if (!host.current) return;
     const map=L.map(host.current,{minZoom:.5,maxZoom:10,zoomSnap:.25,zoomDelta:1,zoomControl:false,worldCopyJump:false,preferCanvas:true,
@@ -108,7 +114,9 @@ export function WorldMap({items,selected,focus,onPick,onCountry,onView,view,over
         if (country) layer.on('click',()=>callbacks.current.onCountry(country));
       }}).addTo(map).bringToBack();
     }).catch(()=>{if (!controller.signal.aborted) setBaseError(true);});
-    const observer=new ResizeObserver(()=>map.invalidateSize());
+    const observer=new ResizeObserver(()=>{
+      if (instance.current===map&&host.current?.clientWidth&&host.current.clientHeight) map.invalidateSize();
+    });
     observer.observe(host.current);
     const cache=extras.current;
     return ()=>{observer.disconnect();controller.abort();map.remove();cache.clear();instance.current=null;clusters.current=null;selection.current=null;};
@@ -141,19 +149,19 @@ export function WorldMap({items,selected,focus,onPick,onCountry,onView,view,over
     const controller=new AbortController();
     for (const item of overlays) {
       if (!active.has(item.id)) continue;
-      const params=new URLSearchParams({bbox:view.bbox,zoom:String(view.zoom)});
+      const params=new URLSearchParams({bbox:view.bbox,zoom:String(view.zoom),...(item.id.startsWith('intel-')?{hours:String(hours)}:{})});
       const alpha=opacity[item.id]??1;
       const key=[params,alpha,item.kind==='static'||item.id==='conflict-areas'?0:revision].join('|');
       if (cache.get(item.id)?.key===key) continue;
       api<LayerData>('/api/layers/'+item.id+'?'+params,controller.signal).then(result=>{
         if (controller.signal.aborted) return;
         cache.get(item.id)?.layer.remove();
-        const layer=renderOverlay(item,result,view,alpha,code=>callbacks.current.onCountry(code)).addTo(map);
+        const layer=renderOverlay(item,result,view,alpha,code=>callbacks.current.onCountry(code),id=>callbacks.current.onIntel(id)).addTo(map);
         cache.set(item.id,{key,layer});
       }).catch(()=>{});
     }
     return ()=>controller.abort();
-  },[view,overlays,revision,opacity]);
+  },[view,overlays,revision,opacity,hours]);
   useEffect(()=>{
     const map=instance.current;
     if (!map) return;

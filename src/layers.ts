@@ -6,11 +6,13 @@ export type Country={code:string;name:string;region:string;center:number[]};
 export type Catalog={layers:Omit<Layer,'kind'>[];providers:Record<string,[string,string,string]>;countries:Country[]};
 export type LayerCount={id:string;n:number;updated:number;reason?:string};
 export type ReferenceFeatures=Feature<Geometry,{name:string;country:string;detail:string;rank:number;value?:number;ts?:number;source?:string;url?:string}>[];
-export type Snapshot={title:string;country:string;ts:number;lat:number;lon:number;value:number;detail:string;url:string;bearing?:number};
+export type Snapshot={title:string;country:string;ts:number;lat:number;lon:number;value:number;detail:string;url:string;bearing?:number;groupId?:string;eventKey?:string};
 export type LayerData={features?:ReferenceFeatures;snapshots?:Snapshot[]};
 const dynamic=(group:string,source:string,ids:Category[]):Layer[]=>ids.map(id=>({id,title:palette(id)[0],color:palette(id)[1],kind:'event',source,group}));
 const snapshot=(id:string,title:string,group:string,source:string,color:string,description:string,zoom=.5):Layer=>({id,title,group,source,color,description,kind:'snapshot',zoom});
 export const dynamicLayers:Layer[]=[
+  snapshot('intel-events','Ważne zdarzenia · Intelligence','intel','GlobalPulse Intelligence','#bcafff','Wybrane grupy z punktami opisanymi przez źródło.'),
+  snapshot('intel-alerts','Nieprzeczytane alerty analityczne','intel','GlobalPulse Intelligence','#ffb579','Priorytet z metadanych. Punkt pochodzi z wydarzenia źródłowego.'),
   ...dynamic('geo','UN News, FCDO, U.S. State Department',['geo','advisory']),
   ...dynamic('conflicts','Doniesienia geolokalizowane',['conflict','humanitarian']),
   {id:'conflict-areas',title:'Konflikty · obszary państw',group:'conflicts',source:'UCDP GED 26.1',color:'#e88179',kind:'area',
@@ -37,7 +39,7 @@ export const dynamicLayers:Layer[]=[
   snapshot('iss','ISS · pozycja obliczona','space','CelesTrak','#b9acff','Pozycja obliczona z elementów orbitalnych.')
 ];
 export const groupNames:Record<string,string>={geo:'Geopolityka i bezpieczeństwo',conflicts:'Konflikty i kryzysy',maritime:'Transport morski',
-  aviation:'Lotnictwo',infrastructure:'Infrastruktura',energy:'Energetyka',climate:'Pogoda i klimat',disasters:'Katastrofy naturalne',
+  aviation:'Lotnictwo',intel:'AI Intelligence',infrastructure:'Infrastruktura',energy:'Energetyka',climate:'Pogoda i klimat',disasters:'Katastrofy naturalne',
   cyber:'Cyberbezpieczeństwo',economy:'Gospodarka',space:'Przestrzeń kosmiczna',geography:'Pozostałe'};
 export function referenceGroup(layer:Catalog['layers'][number]) {
   const groups:Record<string,string>={ports:'maritime',straits:'maritime',airports:'aviation',regional:'aviation',

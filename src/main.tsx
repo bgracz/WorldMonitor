@@ -8,6 +8,7 @@ import { dynamicLayers, presets, referenceGroup, saved, type Catalog, type Layer
 import { LayerManager } from './layer-manager';
 import { defaultPrefs, defaultMarkets, PanelControls, PanelHost, PreferencesMenu, readPreferences, regions, type PanelId, type Region } from './workspace';
 import './style.css';
+import { IntelligencePulse, IntelligenceScreen, IntelEventButton, type IntelView } from './intelligence';
 import './terminal.css';
 
 const tabs={news:'Wiadomości',geo:'Geopolityka',natural:'Zjawiska',tech:'Technologia',cyber:'Cyber',energy:'Energia'};
@@ -188,6 +189,20 @@ function ActivityPanel({data}:{data:Dashboard|null}) {
   </section>;
 }
 function DashboardView({onLogout}:{onLogout:()=>void}) {
+  const [intelView,setIntelView]=useState<IntelView|null>(null);
+  const [intelSelection,setIntelSelection]=useState('');
+  function navigateIntel(view:IntelView,id='') {
+    setSettings(false);setFull(false);setLayerOpen(false);setIntelSelection(id);setIntelView(view);
+    window.scrollTo({top:0});
+  }
+  async function intelMap(key:string) {
+    try {
+      const row=await api<EventItem|null>('/api/intelligence/map-event/'+encodeURIComponent(key));
+      if(!row||row.lat===null) {setNotice('Źródłowy punkt nie jest dostępny na mapie.');return;}
+      setIntelView(null);pick(row,true);
+      setTimeout(()=>document.getElementById('mapa')?.scrollIntoView(),40);
+    }catch(e){setNotice((e as Error).message);}
+  }
   const [now,setNow]=useState(Date.now);
   const [data,setData]=useState<Dashboard|null>(null);
   const [notice,setNotice]=useState('');
@@ -287,7 +302,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
   },[full,layerOpen,settings]);
   const refreshStatus=()=>api<Dashboard>('/api/dashboard').then(setData).catch(e=>setNotice(e.message));
   function explore(code:string) {
-    setStartCountry(code);setExplorer(true);setFull(false);
+    setIntelView(null);setStartCountry(code);setExplorer(true);setFull(false);
     setTimeout(()=>document.getElementById('dane')?.scrollIntoView({behavior:'smooth'}),30);
   }
   function setRegion(region:Region) {
@@ -362,7 +377,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
   const panel=(id:PanelId)=><PanelHost key={id} id={id} closed={prefs.closed.includes(id)} onDrop={movePanel}
     toggle={()=>setPrefs(old=>({...old,closed:old.closed.includes(id)?old.closed.filter(x=>x!==id):[...old.closed,id]}))}>{allPanels[id]}</PanelHost>;
   return <div className={'terminal density-'+prefs.density.toLowerCase()}>
-    <header className="top"><div className="top-inner"><Brand/><nav aria-label="Sekcje dashboardu"><a href="#mapa">Mapa</a><a href="#rynki">Rynki</a><a href="#os">Oś czasu</a><button onClick={()=>explore('')}>Dane</button><a href="#zrodla">Źródła</a></nav>
+    <header className="top"><div className="top-inner"><Brand/><nav aria-label="Sekcje dashboardu"><a href="#mapa" onClick={()=>setIntelView(null)}>Mapa</a><a href="#rynki" onClick={()=>setIntelView(null)}>Rynki</a><a href="#os" onClick={()=>setIntelView(null)}>Oś czasu</a><button onClick={()=>explore('')}>Dane</button><a href="#zrodla">Źródła</a><button onClick={()=>navigateIntel('intelligence')}>AI</button></nav>
       <div className="header-controls"><time>{day.format(now)} <b>{clock.format(now)}</b></time><button aria-label="Ustawienia dashboardu" title="Ustawienia" aria-expanded={settings} onClick={()=>setSettings(!settings)}><Settings2 size={16}/></button><button aria-label="Wyloguj" title="Wyloguj" onClick={logout}><LogOut size={16}/></button></div>
     </div></header>
     {settings&&<><button className="settings-backdrop" aria-label="Zamknij menu ustawień" onClick={()=>setSettings(false)}/><PreferencesMenu prefs={prefs} set={value=>{
@@ -373,6 +388,9 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
       presetNames={[...Object.keys(presets),'Custom']} marketSymbols={(data?.markets||[]).filter(x=>x.symbol!=='Indeks Kp').map(x=>x.symbol)}
       showLayers={()=>{setLayerOpen(true);document.getElementById('mapa')?.scrollIntoView({behavior:'smooth'});}}/></>}
     <main className="dashboard">
+      {intelView&&<IntelligenceScreen view={intelView} selection={intelSelection} navigate={navigateIntel}
+        back={()=>setIntelView(null)} showMap={key=>void intelMap(key)}/>}
+      <div hidden={intelView!==null}>
       <div className="overview"><div className="overview-name"><h1>Monitoring globalny</h1><div className="system"><i className={good?'online':''}/>{data?.diskLow?'Ograniczone zapisy':data?.busy?'Synchronizacja':good?'System aktywny':'Oczekiwanie na dane'}</div></div>
         <div className="stats">{chips.map(([label,value],i)=><div key={label} className={'stat stat-'+i}><span>{label}</span><strong>{value==null?'—':number.format(Number(value))}</strong></div>)}
         <div className="sync"><span>Ostatni odczyt</span><strong>{last?stamp.format(last):'—'}</strong><button title="Odśwież źródła" aria-label="Odśwież źródła" disabled={pending||data?.busy||now-(data?.lastManual||0)<120_000} onClick={refresh}><RefreshCw size={15} className={data?.busy?'rotate':''}/></button></div></div>
@@ -395,7 +413,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
             <button className="outline" onClick={()=>{setFeedQuery(placeQuery);setFeedPage(0);setPlaceQuery('');document.getElementById('monitor')?.scrollIntoView({behavior:'smooth'});}}>Szukaj w wydarzeniach</button>
           </div>}
           <div className="map-body">
-            <WorldMap items={map.items} selected={selected} focus={focus} onPick={e=>{setFocus(0);pick(e);}} onCountry={code=>{setSelected(null);setCountry(code);}} onView={setView} view={view} overlays={overlayLayers} revision={revision} target={target} opacity={opacity} markers={prefs.markers}/>
+            <WorldMap items={map.items} selected={selected} focus={focus} onPick={e=>{setFocus(0);pick(e);}} onCountry={code=>{setSelected(null);setCountry(code);}} onView={setView} view={view} overlays={overlayLayers} revision={revision} target={target} opacity={opacity} markers={prefs.markers} hours={hours} onIntel={id=>navigateIntel('intelligence',id)}/>
             <div className="map-count"><Crosshair size={13}/> {number.format(map.items.length)} zdarzeń w widoku{map.more?' · przybliż mapę':''}{map.status&&map.status!=='loading'?' · błąd pobierania':''}</div>
             {layerOpen&&<LayerManager layers={layerList} enabled={enabled} counts={layerCounts} catalog={catalog} sources={data?.status||[]} zoom={view?.zoom??1}
               setEnabled={manualLayers} defaults={presets['Global Overview']} favorites={favorites} setFavorites={setFavorites}
@@ -408,15 +426,17 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
           {country&&<div className="country-context"><CountryExplorer key={country} code={country} close={()=>setCountry('')} names={names} pick={e=>pick(e,true)} explore={explore}/></div>}
           {selected&&<div className="inspector"><div><span style={{color:palette(selected.cat)[1]}}>{palette(selected.cat)[0]} · {stamp.format(selected.ts)}{selected.high?' · wysoki priorytet':''}</span><h3>{selected.title}</h3>
             <p>{[selected.location,selected.detail,selected.accuracy||'Bez wiarygodnej lokalizacji',names[selected.source]||selected.source].filter(Boolean).join(' · ')}</p>
-            {selected.summary&&<p>{selected.summary}</p>}<a href={selected.url} target="_blank" rel="noopener noreferrer">Oryginalne źródło <ArrowUpRight size={13}/></a></div>
+            {selected.summary&&<p>{selected.summary}</p>}<IntelEventButton key={selected.key} eventKey={selected.key} onOpen={id=>navigateIntel('intelligence',id)}/><a href={selected.url} target="_blank" rel="noopener noreferrer">Oryginalne źródło <ArrowUpRight size={13}/></a></div>
             <button onClick={()=>setSelected(null)} aria-label="Zamknij szczegóły"><X size={17}/></button></div>}
         </section>
         {pagePanels.length>0&&<div className="side-rail">{panel(pagePanels[0])}</div>}
       </div>
+      <IntelligencePulse navigate={navigateIntel}/>
       <div className="panels-grid">{pagePanels.slice(1).map(panel)}</div>
       {explorer&&<DataExplorer key={startCountry} catalog={catalog} sources={data?.status||[]} pick={e=>pick(e,true)} startCountry={startCountry}
         onOpenCountry={code=>{setCountry(code);document.getElementById('mapa')?.scrollIntoView({behavior:'smooth'});}}/>}
-      <footer><span>GlobalPulse v0.1.6</span><span>Retencja szczegółów: {data?.retention??'—'} dni</span></footer>
+      <footer><span>GlobalPulse v0.2.0</span><span>Retencja szczegółów: {data?.retention??'—'} dni</span></footer>
+      </div>
     </main>
   </div>;
 }

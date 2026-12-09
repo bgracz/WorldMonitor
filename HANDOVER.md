@@ -1,14 +1,14 @@
-# GlobalPulse v0.1.6
+# GlobalPulse v0.2.0
 
-React/TypeScript/Vite, Leaflet + MarkerCluster, Express/Node 24 i SQLite. Jeden proces obsługuje dashboard, API i scheduler. v0.1.6 nie zmienia schematu SQLite. Hasło i Nginx bez zmian. Filtry obserwowane i warstwy są zapisywane lokalnie w przeglądarce. Restart kończy sesje.
+React/TypeScript/Vite, Leaflet + MarkerCluster, Express/Node 24 i SQLite. Jeden proces obsługuje dashboard, API i scheduler. v0.2 dodaje tabele `intel_*`, pełnotekstowy indeks i indeks kursora zdarzeń do istniejącego SQLite. Hasło i Nginx bez zmian. Filtry obserwowane i warstwy są zapisywane lokalnie w przeglądarce. Restart kończy sesje.
 
 ## Uruchomienie i wdrożenie
 
 `npm ci`, `python3 data/build_reference.py`, `npm test`, `npm run build`. Wskaż `REFERENCE_INPUT`, aby użyć lokalnego cache otwartych zbiorów. Katalog `reference/` jest generowany i pomijany w Git. Lokalnie ustaw hash przez `node deploy/password.mjs /ścieżka/login.json` (hasło na stdin), ustaw `GP_CREDENTIAL` i wykonaj `npm start`. `GP_PAUSE_SOURCES=1` wyłącza scheduler na potrzeby testu.
 
-Mikrus dawid141, https://globalpulse.bieda.it/. Wyślij `dist`, `reference`, `server`, `deploy`, `data/feeds.txt`, manifest i lockfile do `/opt/globalpulse/releases/<commit>`. Nadaj prawo odczytu plików wydania i wykonaj `npm ci --omit=dev`. Przełącz `/opt/globalpulse/current`, ustaw commit w `/etc/globalpulse/settings` i uruchom `globalpulse.service`. Dane /var/lib/globalpulse. Backend loopback 8793, istniejący Nginx TLS 8794. Login z /etc/globalpulse/login.json. Przy zmianie hasła w WebSSH użyj Basha do odczytu bez echa, przekaż hasło przez stdin do skryptu i zrestartuj usługę.
+Mikrus dawid141, https://globalpulse.bieda.it/. Wyślij `dist`, `reference`, `server`, `deploy`, `data/feeds.txt`, manifest i lockfile do `/opt/globalpulse/releases/<commit>`. Nadaj prawo odczytu plików wydania i wykonaj `npm ci --omit=dev`. Przed pierwszym startem v0.2 wykonaj spójną kopię SQLite przez `node:sqlite.backup`. Przełącz `/opt/globalpulse/current`, ustaw commit w `/etc/globalpulse/settings` i uruchom `globalpulse.service`. Dane /var/lib/globalpulse. Backend loopback 8793, istniejący Nginx TLS 8794. Login z /etc/globalpulse/login.json. Przy zmianie hasła w WebSSH użyj Basha do odczytu bez echa, przekaż hasło przez stdin do skryptu i zrestartuj usługę.
 
-GitHub `bgracz/WorldMonitor` (prywatny), gałąź rozwoju `feature/v0.1.6-visual-map-experience`. Origin zawiera też historyczną `globalpulse-v0.1`. Autoryzowany dashboard API podaje hash wydania.
+GitHub `bgracz/WorldMonitor` (prywatny), gałąź rozwoju `feature/v0.2-ai-intelligence`. Origin zawiera też historyczną `globalpulse-v0.1`. Autoryzowany dashboard API podaje hash wydania.
 
 ## Dane
 
@@ -23,3 +23,13 @@ W monitorze danych dostępne są źródła NOAA, CISA, NVD, IODA, WHO RSS, NASA,
 Retencja 90 dni wydarzeń, 365 dni agregatów i kursów, 350 tys. wydarzeń, maks. ok. 844 MiB samego SQLite przy stronach 4 KiB. Checkpoint WAL, rotacja zarządzana przez journald i limit logowania w systemd. Wstrzymanie zapisów poniżej 750 MiB wolnego, skrócenie retencji do siedmiu dni poniżej 1,5 GiB. Sześć równoległych kolejek, pojedynczy odczyt na host RSS, walidatory HTTP, adaptacyjny interwał i backoff.
 
 World Monitor rozdziela katalog warstw od renderera, używa klastrów zależnych od zoomu, stopniowego pokazywania szczegółów i ustawień paneli. GlobalPulse adaptuje te mechanizmy na Leaflet (BSD), MarkerCluster (MIT), Leaflet.heat (BSD) i istniejącym API z zakresem widoku oraz kompresją. Kod World Monitor pozostaje pod AGPL-3.0; implementacja GlobalPulse jest niezależna. Presety, ulubione, przezroczystość, układ i siedem instrumentów są zapisane lokalnie. Brak WIG20 i złota zastępują odpowiednio Dow Jones i WTI. Test wizualny obejmuje 1440 × 900, 1920 × 1080 i emulację iPhone'a.
+
+## Intelligence v0.2
+
+Jeden worker, trwała kolejka w SQLite, deterministyczne grupowanie i wyniki z datami oraz źródłami. Pamięć FTS, alerty z ograniczeniem częstotliwości, szacowani niezależni wydawcy, niskopewne powiązania i ręczny analityk z historią. Harmonogram Europe/Warsaw, 07:00 i 21:00, tygodniowy w niedzielę 20:00. `GP_PAUSE_INTELLIGENCE=1` wyłącza worker do testów. Domyślne 90 dni dla inteligencji (`GP_AI_RETENTION_DAYS`, 14–90), 365 dni briefingów, 400 dni statystyk, 14 dni technicznych metadanych wywołań, długoterminowe oceny. Początkowa kolejka czyta trzy doby odczytów, a nie wszystkie 90 dni. Bez dostawcy działa pełna ścieżka deterministyczna.
+
+FREE ONLY jest w kodzie i pozostaje aktywny w każdym profilu. OpenRouter dozwala wyłącznie `google/gemma-4-26b-a4b-it:free` i `google/gemma-4-31b-it:free`. Katalog cen jest sprawdzany godzinowo, konto musi zwrócić `is_free_tier=true`, żądanie ogranicza ceny do zera, wyklucza zbieranie danych i fallback dostawcy. Lokalne limity na dostawcę: 3/min, 24/dobę, 600/miesiąc, 6 dziennie zarezerwowanych dla pytań i briefingów, 10 tys. bajtów kontekstu i 850 tokenów odpowiedzi na zapytanie. Metryki tokenów pochodzą z odpowiedzi dostawcy. Model nie ma narzędzi, a odpowiedzi JSON są sprawdzane względem przekazanych odwołań i liczb. Źródła upstream są materiałem niezaufanym i przed wysłaniem usuwane są rozpoznawalne sekrety.
+
+Konfiguracja OpenRouter: utwórz klucz w dedykowanym koncie Free Tier bez płatności i kupionych kredytów. Zapisz klucz na Mikrusie jako root w `/etc/globalpulse/ai-openrouter.key` z trybem 0600. Dodaj do lokalnego drop-in systemd `LoadCredential=ai-openrouter.key:/etc/globalpulse/ai-openrouter.key` w sekcji `[Service]`. W `/etc/globalpulse/settings` ustaw `GP_AI_OPENROUTER_FREE_ACCOUNT=1` dopiero po weryfikacji konta. Uruchom `systemctl daemon-reload` i `systemctl restart globalpulse.service`. Klucze są poza Git i frontendem. Opcjonalny Ollama wymaga istniejącego bezpiecznego połączenia, portu serwera ograniczonego do loopback (`GP_AI_OLLAMA_URL`) i nazwy już obecnego modelu (`GP_AI_OLLAMA_MODEL`). Aplikacja nie pobiera modeli. Gemini i Groq zostały porównane na podstawie aktualnych stron dostawców, a router używa OpenRouter oraz Ollama.
+
+World Monitor wykorzystuje hierarchię źródeł i triangulację sygnałów. GlobalPulse adaptuje zasady prezentacji potwierdzeń, regionów i odrębnych hipotez. Bez Web Push, treningu, predykcji i Global Risk Index.

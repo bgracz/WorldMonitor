@@ -284,5 +284,5 @@ export function openStore(path) {
     });
     return {counts,previous,categories,regions,hourly,daily,markets,retention:effective(),diskLow:free()<minFree};
   };
-  return {record,maintain,status,report,events,dashboard,market,disabled,toggle,snapshots,coverage,layerStats,countryStats,close:()=>db.close()};
+  return {db,canWrite:()=>free()>=minFree,record,maintain,status,report,events,dashboard,market,disabled,toggle,snapshots,coverage,layerStats,countryStats,close:()=>db.close()};
 }

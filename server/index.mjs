@@ -6,6 +6,8 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { DAY, openStore } from './store.mjs';
 import { schedule } from './scheduler.mjs';
+import { createAgent } from './intelligence/agent.mjs';
+import { intelligenceApi,intelligenceLayer } from './intelligence/api.mjs';
 import { sources,value } from './sources.mjs';
 import { countries, countryInfrastructure, findPlaces, reference, world, layerFeatures, within } from './reference.mjs';
 import { countryEconomy } from './expansion.mjs';
@@ -20,6 +22,7 @@ const data=resolve(process.env.GP_DATA||'.gp-data');
 mkdirSync(data,{recursive:true,mode:0o700});
 const store=openStore(resolve(data,'globalpulse.sqlite'));
 const scheduler=process.env.GP_PAUSE_SOURCES==='1'?null:schedule(store);
+const agent=createAgent(store,{auto:process.env.GP_PAUSE_INTELLIGENCE!=='1'});
 const app=express();
 app.disable('x-powered-by');
 const cookie=secure?'__Host-gp':'gp';
@@ -70,6 +73,7 @@ app.post('/api/login',async(req,res)=>{
   res.cookie(cookie,token,{...cookieOptions,maxAge:ttl}).json({ok:true});
 });
 app.use('/api',(req,res,next)=>req.authorized?next():res.status(401).json({error:'Zaloguj się.'}));
+intelligenceApi(app,agent);
 app.post('/api/logout',(req,res)=>{
   sessions.delete(req.sessionKey);
   res.clearCookie(cookie,cookieOptions).json({ok:true});
@@ -119,12 +123,15 @@ app.get('/api/catalog',(req,res)=>res.json({
 }));
 app.get('/api/layer-counts',(req,res)=>res.json([
   ...store.layerStats(filters(req.query).since),
+  ...['intel-events','intel-alerts'].map(id=>{const x=intelligenceLayer(agent,id,null,Number(req.query.hours));return {id,n:x.length,updated:Math.max(0,...x.map(p=>p.ts))};}),
   ...areaCounts(store),
   {id:'ais',n:aisData().length,updated:Math.max(0,...aisData().map(x=>x.ts)),reason:aisEnabled?'Brak świeżego odczytu cywilnego':'Wymaga klucza AISStream'}
 ]));
 app.get('/api/layers/:name',(req,res)=>{
   const id=string(req.params.name,40),area=bbox(req.query.bbox);
   const zoom=Math.max(1,Math.min(12,Number(req.query.zoom)||1));
+  const intelligence=intelligenceLayer(agent,id,area,Number(req.query.hours));
+  if (intelligence) return res.json({snapshots:intelligence});
   const polygons=areaLayer(id,store,area);
   if (polygons) return res.json({features:polygons});
   if (id==='ais') return res.json({snapshots:aisData(area)});
@@ -184,6 +191,7 @@ const port=Number(process.env.GP_PORT||8793);
 const listener=app.listen(port,'127.0.0.1',()=>console.log('GlobalPulse listening on loopback',port));
 listener.requestTimeout=15_000;
 process.on('SIGTERM',()=>{
+  agent.stop();
   scheduler?.stop();
   listener.close(()=>process.exit(0));
 });
