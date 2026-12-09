@@ -53,7 +53,7 @@ const rss = (url, fallback) => async () => {
 };
 const featureFeed = (url) => value(url);
 const earthquakes = async () => {
-  const data = await featureFeed('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_month.geojson')();
+  const data = await featureFeed('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_week.geojson')();
   return {events:data.features.map(({id,properties:p,geometry:g})=>({
     id, cat:'earthquake', title:'Trzęsienie ziemi · M ' + (p.mag ?? '—'), url:p.url, ts:p.time,
     location:p.place, lon:g.coordinates[0],lat:g.coordinates[1],accuracy:'Epicentrum wg USGS',
@@ -106,16 +106,14 @@ const coinbase = async () => {
   const rows=await value('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400&start='+start.toISOString()+'&end='+end.toISOString())();
   return {quotes:rows.filter(r=>r[0]*1000+86400_000 <= Date.now()).map(r=>({symbol:'BTC/USD',ts:r[0]*1000,value:r[4]}))};
 };
-const fred = async () => {
+const fred = (series,symbol) => async () => {
   const start=new Date(Date.now()-45*86400_000).toISOString().slice(0,10);
-  const symbols=['SP500','NASDAQCOM','DCOILBRENTEU'];
-  const body=await value('https://fred.stlouisfed.org/graph/fredgraph.csv?id='+symbols.join(',')+'&cosd='+start,'text')();
+  const body=await value('https://fred.stlouisfed.org/graph/fredgraph.csv?id='+series+'&cosd='+start,'text')();
   const [header,...lines]=body.trim().split(/\r?\n/);
-  const keys=header.split(',');
-  if (!keys.includes('SP500')) throw new Error('Nieprawidłowy CSV FRED');
+  if (header.split(',')[1]!==series) throw new Error('Nieprawidłowy CSV FRED');
   return {quotes:lines.flatMap(line=>{
-    const [day,...values]=line.split(',');
-    return values.flatMap((v,i)=>!v||v==='.'?[]:[{symbol:{SP500:'S&P 500',NASDAQCOM:'Nasdaq Composite',DCOILBRENTEU:'Brent USD'}[keys[i+1]],ts:Date.parse(day),value:Number(v)}]);
+    const [day,quote]=line.split(',');
+    return !quote||quote==='.'?[]:[{symbol,ts:Date.parse(day),value:Number(quote)}];
   })};
 };
 const hn = async () => {
@@ -153,6 +151,8 @@ export const sources = [
   ['nasa','NASA News',30,rss('https://www.nasa.gov/news-release/feed/','science')],
   ['gdelt','GDELT',20,gdelt],['weather','Open-Meteo',60,openMeteo],
   ['nbp-usd','NBP · USD',60,nbp('USD')],['nbp-eur','NBP · EUR',60,nbp('EUR')],['ecb','ECB',60,ecb],
-  ['fred','FRED',120,fred],['bitcoin','Coinbase Exchange',60,coinbase],
+  ['fred-sp','FRED · S&P 500',120,fred('SP500','S&P 500')],
+  ['fred-nasdaq','FRED · Nasdaq',120,fred('NASDAQCOM','Nasdaq Composite')],
+  ['fred-brent','FRED · Brent',120,fred('DCOILBRENTEU','Brent USD')],['bitcoin','Coinbase Exchange',60,coinbase],
   ['hn','Hacker News',30,hn],['github','GitHub',60,github]
 ].map(([id,name,interval,load])=>({id,name,interval:interval*minute,load}));
