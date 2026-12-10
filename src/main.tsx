@@ -9,6 +9,7 @@ import { LayerManager } from './layer-manager';
 import { defaultPrefs, defaultMarkets, PanelControls, PanelHost, PreferencesMenu, readPreferences, regions, type PanelId, type Region } from './workspace';
 import './style.css';
 import { IntelligenceFeed } from './intelligence-feed';
+import { knowledgeFromHash } from './knowledge';
 import { resultFromHash } from './intelligence-data';
 import { IntelligenceScreen, IntelEventButton, type IntelView } from './intelligence';
 import './terminal.css';
@@ -194,7 +195,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
   const [intelView,setIntelView]=useState<IntelView|null>(null);
   const [intelSelection,setIntelSelection]=useState('');
   function clearResultHash() {
-    if(resultFromHash(window.location.hash))history.replaceState(null,'',window.location.pathname+window.location.search);
+    if(resultFromHash(window.location.hash)||knowledgeFromHash(window.location.hash)!==null)history.replaceState(null,'',window.location.pathname+window.location.search);
   }
   function navigateIntel(view:IntelView,id='') {
     clearResultHash();
@@ -203,8 +204,12 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
   }
   useEffect(()=>{
     const sync=()=>{
+      const knowledge=knowledgeFromHash(window.location.hash);
       const selection=resultFromHash(window.location.hash);
-      if(selection){
+      if(knowledge!==null){
+        setSettings(false);setFull(false);setLayerOpen(false);setIntelSelection(knowledge);setIntelView('knowledge');
+        window.scrollTo({top:0});
+      } else if(selection){
         setSettings(false);setFull(false);setLayerOpen(false);setIntelSelection(selection);setIntelView('intelligence');
         window.scrollTo({top:0});
       } else {

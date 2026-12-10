@@ -5,9 +5,10 @@ import { PremiumOperations, type Premium } from './premium';
 import { base, resultHref, useRead } from './intelligence-data';
 import { ResultsIndex, type FeedConnection } from './intelligence-feed';
 import type { Selection } from './smart-schedule';
+import { KnowledgeExplorer, KnowledgeOperations, knowledgeHref } from './knowledge';
 import './intelligence.css';
 
-const routes={intelligence:'AI Intelligence',analyst:'AI Analyst',briefings:'Briefingi',alerts:'Alerty',operations:'AI Operations'};
+const routes={intelligence:'AI Intelligence',analyst:'AI Analyst',briefings:'Briefingi',alerts:'Alerty',knowledge:'Knowledge Graph',operations:'AI Operations'};
 export type IntelView=keyof typeof routes;
 const priorities=['Informacyjny','Niski','Średni','Wysoki','Krytyczny'];
 const models=(x:string)=>x==='rules'?'Tryb deterministyczny':x;
@@ -73,7 +74,10 @@ function DocumentCard({doc,onGroup,showMap,compact=false}:{doc:IntelDocument;onG
     <div className="intel-doc-top"><h3>{doc.title}</h3><span className={body.mode==='llm'?'intel-model llm':'intel-model'}>{models(doc.model)}</span></div>
     <div className="intel-meta"><span>{stamp.format(doc.period_start)} – {stamp.format(doc.period_end)}</span><span>Utworzono {stamp.format(doc.created)}</span>
       {doc.elapsed>0&&<span>{number.format(doc.elapsed/1000)} s LLM</span>}{body.cached&&<span>Pamięć podręczna</span>}</div>
-    <p>{body.summary}</p>{body.reason&&<p className="intel-note">Analiza modelu: {body.reason}.</p>}
+    <p>{body.summary}</p>
+    <div className="intel-chips">{(body.sections?.group||[]).slice(0,3).map(g=><a key={g.id} className="outline kg-mini-link"
+      href={knowledgeHref('group:'+g.id)}><GitBranch size={13}/> {g.title}</a>)}
+      {!body.sections?.group?.length&&doc.country&&<a className="outline kg-mini-link" href={knowledgeHref('country:'+doc.country)}>Graf · {doc.country}</a>}</div>{body.reason&&<p className="intel-note">Analiza modelu: {body.reason}.</p>}
     {body.sections?.selection&&<details className="premium-call"><summary>Uzasadnienie wyboru · {body.sections.selection.score} pkt</summary>
       <p className="intel-note">{body.sections.selection.reason} · {Object.entries(body.sections.selection.factors)
         .map(([key,value])=>key+' '+value).join(' · ')}</p></details>}
@@ -175,6 +179,8 @@ function ConnectionDetail({id,open,showMap}:{id:string;open:(id:string)=>void;sh
       <p className="intel-note">Hipoteza wykryta przez reguły · Pewność {data.certainty} · {stamp.format(data.created)}</p>
       <div className="intel-actions"><button className="outline" onClick={()=>open(data.a)}>{data.titleA} · {palette(data.catA)[0]}</button>
         <button className="outline" onClick={()=>open(data.b)}>{data.titleB} · {palette(data.catB)[0]}</button></div>
+      <div className="intel-chips"><a className="outline kg-mini-link" href={knowledgeHref('group:'+data.a)}>Graf · {data.titleA}</a>
+        <a className="outline kg-mini-link" href={knowledgeHref('group:'+data.b)}>Graf · {data.titleB}</a></div>
       <p>{data.summary}</p>{data.body.alternative&&<p className="intel-note">Alternatywne wyjaśnienie · {data.body.alternative}</p>}
       {data.analysis&&<a className="outline" href={resultHref('document',data.analysis.id)}>Interpretacja GPT-OSS <ArrowRight size={13}/></a>}
       <details className="intel-evidence" open><summary>Dowody i źródła</summary><ListSources rows={data.body.evidence||[]} showMap={showMap}/></details>
@@ -342,6 +348,7 @@ function Operations() {
       <div className="intel-flow-list">{flow.map(([name,value],i)=><div key={name}><span className={i===5&&data.current?'processing':''}/>
         <strong>{name}</strong><small>{value}</small></div>)}</div>
     </section>
+    <KnowledgeOperations/>
     <PremiumOperations data={data.premium} selection={data.scheduling} active={settings.active} refresh={refresh} blocked={!data.available} jobName={jobName}/>
     <div className="intel-work-grid">
       <section className="panel"><div className="panel-title"><h2><Filter size={16}/>Sterowanie agentem</h2><button className="outline" onClick={()=>void save({active:!settings.active})}>
@@ -392,6 +399,7 @@ export function IntelligenceScreen({view,selection,navigate,back,showMap}:{view:
     {view==='briefings'&&<Briefings open={open} showMap={showMap}/>}
     {view==='alerts'&&<Alerts open={open} showMap={showMap}/>}
     {view==='operations'&&<Operations/>}
+    {view==='knowledge'&&<KnowledgeExplorer selection={selection}/>}
   </section>;
 }
 export function IntelEventButton({eventKey,onOpen}:{eventKey:string;onOpen:(group:string)=>void}) {
@@ -401,5 +409,6 @@ export function IntelEventButton({eventKey,onOpen}:{eventKey:string;onOpen:(grou
     <Priority level={data.group.level}/><p>{data.analysis?.body.summary||data.group.rationale}</p>
     {data.analysis&&<small>{models(data.analysis.model)}</small>}
     <button className="outline" onClick={()=>onOpen(data.group.id)}><Sparkles size={13}/> Analiza grupy</button>
+    <a className="outline kg-mini-link" href={knowledgeHref('group:'+data.group.id)}><GitBranch size={13}/> Graf wiedzy</a>
   </div>;
 }

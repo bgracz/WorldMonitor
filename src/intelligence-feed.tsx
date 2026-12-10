@@ -1,3 +1,4 @@
+import { KnowledgeInsights } from './knowledge';
 import { useState } from 'react';
 import { ArrowRight, Calendar, ChevronRight, Sparkles } from 'lucide-react';
 import { api, categories, number, palette, stamp, type Category } from './model';
@@ -18,7 +19,7 @@ export type FeedConnection={id:string;a:string;b:string;titleA:string;titleB:str
 type Feed={counts:{accepted:number;groups:number;connections:number;findings:number};lastAccepted:number|null;status:string;
   highlights:Finding[];latest:Result[];connections:FeedConnection[];regions:Result[];watchlist:Finding[];
   briefing:(Result&{interpretations:string[]})|null;nextBriefing:{slot:string;at:number}|null};
-const tabs={highlights:'Ustalenia dnia',latest:'Najnowsze analizy',connections:'Powiązania',regions:'Regiony',briefing:'Briefing',watchlist:'Do obserwacji'};
+const tabs={highlights:'Ustalenia dnia',latest:'Najnowsze analizy',connections:'Powiązania',regions:'Regiony',briefing:'Briefing',watchlist:'Do obserwacji',knowledge:'Wiedza'};
 const place=(row:Result)=>row.country?countryName.of(row.country):scopes[row.region]||row.region;
 const display=(row:Result)=>row.accepted?'GPT-OSS 120B':row.model==='rules'?'Tryb deterministyczny':row.model;
 
@@ -87,6 +88,7 @@ export function IntelligenceFeed({visible,onAnalyst,onResults,onCountry}:{
         {data.briefing.interpretations.length>0&&<ul>{data.briefing.interpretations.map((text,i)=><li key={i}>{text}</li>)}</ul>}
         <a className="outline" href={resultHref('document',data.briefing.id)}>Otwórz pełny raport <ArrowRight size={13}/></a>
       </div>:<p className="empty">Brak zapisanych briefingów.</p>)}
+      {tab==='knowledge'&&<KnowledgeInsights active={visible}/>}
       {tab==='watchlist'&&<FindingRows items={data.watchlist} empty="Brak zapisanych hipotez lub braków do obserwacji."/>}
       {data.nextBriefing&&<div className="intel-feed-foot"><Calendar size={13}/> Następny briefing · {reportNames[data.nextBriefing.slot]}
         {' · '+localStamp.format(data.nextBriefing.at)+' (Warszawa)'}</div>}

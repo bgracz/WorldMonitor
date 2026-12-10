@@ -125,3 +125,8 @@ Etap 3. Indeksowanie przyrostowe łączy metadane zdarzeń i grup z odczytami
 rynków i transportu. Kandydaci są wybierani po jawnej encji i czasie. Osobny
 worker utrzymuje trwały kursor, wybierając nowe dane przed archiwum.
 Zestawy kontraktowe i benchmark są w `scripts/knowledge-*.mjs`.
+
+Etap 4. Knowledge Graph, Inspektor, Chronologia i ścieżki dostępne spod AI.
+AI Intelligence Feed i istniejące karty prowadzą do dowodów. AI Operations
+pokazuje próbki CPU, pamięci i dysku. Test Chromium 1440 × 900, 1920 × 1080,
+390 × 844 z emulacją iPhone zaliczony na lokalnych danych testowych.

@@ -1,3 +1,4 @@
+import { knowledgeHref } from './knowledge';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Database, Globe2, Search, X, Tv, Bookmark } from 'lucide-react';
 import { api, categories, number, palette, stamp, type EventItem, type Source } from './model';
@@ -96,6 +97,7 @@ export function CountryExplorer({code,close,names,pick,explore}:{code:string;clo
       <div className="country-facts"><span>{data.country.capital.join(', ')||'—'}</span><span>{data.country.subregion||data.country.region}</span><span>{data.country.area?number.format(data.country.area)+' km²':'—'}</span>
         {data.population&&<span>{number.format(data.population.value)} mieszk. · {data.population.year}</span>}
         {data.country.currencies.length>0&&<span>{data.country.currencies.join(', ')}</span>}{zone&&<span>Wybrana strefa · {zone}</span>}</div>
+      <a className="outline kg-mini-link" href={knowledgeHref('country:'+code)}>Graf wiedzy · {code}</a>
       {(data.conflict?.length||data.displacement)&&<div className="country-context-data">
         {data.conflict?.length&&<div><h3>Udokumentowana przemoc · UCDP GED</h3>
           <div className="country-facts">{data.conflict.map(x=><span key={x.year} title={x.label}>{x.year} · {number.format(x.n)} zdarzeń</span>)}</div>
