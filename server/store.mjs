@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { countries, countryAt } from './reference.mjs';
+import { enforcePageBudget,storageAdmission } from './knowledge/resources.mjs';
 
 export const DAY = 86_400_000;
 const digest = (s) => createHash('sha256').update(s).digest('hex');
@@ -31,7 +32,6 @@ export function openStore(path) {
   const db=new DatabaseSync(path);
   db.exec(`PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2500;
     PRAGMA cache_size=-16000; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=1048576;
-    PRAGMA max_page_count=216000;
     CREATE TABLE IF NOT EXISTS events (
       key TEXT PRIMARY KEY, source TEXT NOT NULL, ref TEXT, ts INTEGER NOT NULL, fetched INTEGER NOT NULL,
       cat TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, summary TEXT NOT NULL,
@@ -44,6 +44,7 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS quotes(symbol TEXT,source TEXT,ts INTEGER,value REAL,fetched INTEGER,PRIMARY KEY(symbol,ts));
     CREATE TABLE IF NOT EXISTS status(id TEXT PRIMARY KEY,last INTEGER,attempt INTEGER,count INTEGER DEFAULT 0,error TEXT,next INTEGER,failures INTEGER DEFAULT 0);
   `);
+  enforcePageBudget(db);
   // Additive migration from v0.1.0, preserving the existing event keys and rows.
   const columns=new Set(db.prepare('PRAGMA table_info(events)').all().map(row=>row.name));
   const additions={country:"TEXT NOT NULL DEFAULT ''",region:"TEXT NOT NULL DEFAULT ''",
@@ -74,6 +75,9 @@ export function openStore(path) {
       INSERT INTO search(search,rowid,title,summary,location,detail) VALUES ('delete',old.rowid,old.title,old.summary,old.location,old.detail);
       INSERT INTO search(rowid,title,summary,location,detail) VALUES (new.rowid,new.title,new.summary,new.location,new.detail); END;
     PRAGMA foreign_keys=ON;`);
+  const snapshotColumns=db.prepare('PRAGMA table_info(snapshots)').all();
+  if (!snapshotColumns.some(row=>row.name==='fetched')) db.exec('ALTER TABLE snapshots ADD COLUMN fetched INTEGER');
+  const canWrite=storageAdmission(path,minFree);
   if (!db.prepare("SELECT value FROM limits WHERE name='fts-ready'").get()) {
     db.exec("BEGIN; INSERT INTO search(search) VALUES('rebuild'); INSERT INTO limits VALUES('fts-ready',1); COMMIT;");
   }
@@ -105,12 +109,12 @@ export function openStore(path) {
   const groupMatch=db.prepare('SELECT e.key,e.title FROM news_keys n JOIN events e ON e.key=n.key WHERE n.signature=? AND e.ts>=? ORDER BY e.ts DESC LIMIT 20');
   const putOrigin=db.prepare('INSERT OR IGNORE INTO event_sources VALUES(?,?,?,?,?,?)');
   const putSignature=db.prepare('INSERT OR IGNORE INTO news_keys VALUES(?,?)');
-  const putSnapshot=db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+  const putSnapshot=db.prepare('INSERT OR REPLACE INTO snapshots(layer,source,key,title,country,ts,lat,lon,value,detail,url,expires,fetched) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
   const putMetric=db.prepare(`INSERT INTO source_hour VALUES(?,?,?,?,?) ON CONFLICT(hour,source) DO UPDATE SET
     received=received+excluded.received,added=added+excluded.added,duplicates=duplicates+excluded.duplicates`);
   const keywords=s=>new Set(normalize(s).split(' ').filter(x=>x.length>3));
   const record = (id,{events=[],quotes=[],snapshots=[]},now=Date.now()) => {
-    if (free()<minFree) throw new Error('Zapis wstrzymany · wolne miejsce');
+    if (!canWrite()) throw new Error('Zapis wstrzymany · Storage Guard');
     const cutoff=Math.max(now-effective()*DAY,(db.prepare("SELECT value FROM limits WHERE name='event_floor'").get()?.value??0)+1);
     if (!events.length&&!quotes.length&&!snapshots.length) return 0;
     return transaction(()=>{
@@ -171,7 +175,7 @@ export function openStore(path) {
         const latitude=bounded(x.lat,-90,90)?x.lat:null,longitude=bounded(x.lon,-180,180)?x.lon:null;
         const key=digest(x.title+':'+(x.merge?[latitude,longitude].join(','):x.country||''));
         putSnapshot.run(x.layer,id,key,trim(x.title,160),trim(x.country,2),timestamp,latitude,longitude,x.value,
-          trim(x.detail,200),safeUrl(x.url)||'',now+(x.expires??(x.layer==='population'?7*DAY:6*60*60_000)));
+          trim(x.detail,200),safeUrl(x.url)||'',now+(x.expires??(x.layer==='population'?7*DAY:6*60*60_000)),now);
         count++;
       }
       putMetric.run(Math.floor(now/3_600_000),id,events.length+quotes.length+snapshots.length,added,duplicates);
@@ -198,7 +202,7 @@ export function openStore(path) {
   };
   const status = (id) => db.prepare('SELECT * FROM status WHERE id=?').get(id);
   const report = (id,now,next,count,error) => {
-    if (free()<minFree) return;
+    if (!canWrite()) return;
     db.prepare(`INSERT INTO status VALUES(?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET last=coalesce(excluded.last,status.last),attempt=excluded.attempt,
         count=CASE WHEN excluded.error IS NULL THEN excluded.count ELSE status.count END,
@@ -284,5 +288,5 @@ export function openStore(path) {
     });
     return {counts,previous,categories,regions,hourly,daily,markets,retention:effective(),diskLow:free()<minFree};
   };
-  return {db,canWrite:()=>free()>=minFree,record,maintain,status,report,events,dashboard,market,disabled,toggle,snapshots,coverage,layerStats,countryStats,close:()=>db.close()};
+  return {db,canWrite,record,maintain,status,report,events,dashboard,market,disabled,toggle,snapshots,coverage,layerStats,countryStats,close:()=>db.close()};
 }
