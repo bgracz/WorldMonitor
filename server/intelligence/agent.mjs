@@ -78,7 +78,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       const old=db.prepare('SELECT ts,value FROM quotes WHERE symbol=? AND ts<? ORDER BY ts DESC LIMIT 1').get(symbol,Math.min(start,last?.ts??start));
       if(!last||last.ts<end-4*DAY||!old?.value) return [];
       const move=(last.value/old.value-1)*100;
-      const unit=symbol.endsWith('/PLN')?'PLN':symbol.endsWith('USD')?'USD':'pkt';
+      const unit=/^(?:Brent|WTI) USD$/.test(symbol)?'USD za baryłkę':symbol.endsWith('/PLN')?'PLN':symbol.endsWith('USD')?'USD':'pkt';
       return [{key:'quote:'+symbol+':'+last.ts,title:symbol,ts:last.ts,source:last.source,url,category:'economy',verification:'official',
         detail:percentage(last.value)+' '+unit+' · zmiana '+(move>=0?'+':'')+percentage(move)+'% względem '+iso(old.ts).slice(0,10),move,symbol}];
     });

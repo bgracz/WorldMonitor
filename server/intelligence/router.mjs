@@ -112,7 +112,7 @@ function validateEvidence(value,evidence) {
       .replace(calendarPl,'').replace(calendarEn,'').replace(technical,'').replace(evidenceLabel,'');
     const proof=row.refs.map(id=>{
       const evidence=lookup.get(id);
-      return strip([evidence.title,evidence.detail].join(' · '));
+      return {title:strip(evidence.title||''),detail:strip(evidence.detail||'')};
     });
     const issue=unsupportedQuantity(strip(text),proof);
     if(issue)throw fail('błędne-liczby',{...diagnostic,...issue});

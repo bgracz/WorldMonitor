@@ -19,7 +19,7 @@ const units=[
 const scales={tys:1e3,thousand:1e3,k:1e3,mln:1e6,million:1e6,M:1e6,mld:1e9,bn:1e9,billion:1e9,B:1e9};
 const currencyPattern='US\\$|USD|EUR|GBP|PLN|CHF|JPY|CNY|CAD|AUD|dolarów amerykańskich|dolarów|złotych|złote|zł|€|£|\\$';
 const unitPattern=String.raw`punkty? procentowe|punktów procentowych|percentage points?|punkty bazowe|punktów bazowych|basis points?|pkt\.?\s*proc\.?|p\.?\s*p\.?|stopni Celsjusza|km/h|m/s|bps|mph|kph|GWh|MWh|kWh|Wh|GW|MW|kW|W|kilometr\p{L}*|kilometer\p{L}*|centymetr\p{L}*|milimetr\p{L}*|metr\p{L}*|meter\p{L}*|kilogram\p{L}*|godzin\p{L}*|minut\p{L}*|sekund\p{L}*|hours?|seconds?|ton\p{L}*|osób|osoby|osoba|people|persons?|mil(?:e|es)|procent\p{L}*|percent|proc\.?|pkt\.?|punkty|punktów|points?|godz\.?|sek\.?|min\.?|kg|km|cm|mm|mi|°C|°F|pb|m|g|t|h|s|%`;
-const countPattern=new RegExp(String.raw`(?<![\p{L}\p{N}.,])(?:(${currencyPattern})\s*)?([+-]?\s*(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)*))(?:\s*(tys\.?|mln\.?|mld\.?|thousand|million|billion|bn|[kMB])(?![\p{L}/]))?(?:\s*(${currencyPattern}|${unitPattern})(?![\p{L}]))?`,'giu');
+const countPattern=new RegExp(String.raw`(?<![\p{L}\p{N}.,])(?:(${currencyPattern})\s*)?([+-]?\s*(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)*))(?:\s*(tys\.?|mln\.?|mld\.?|thousand|million|billion|bn|[kMB])(?![\p{L}/]))?(?:\s*(${currencyPattern}|${unitPattern})(?![\p{L}]))?(?:\s*(?:za|per|/)\s*(baryłk\p{L}*|barrels?|ton\p{L}*|kilogram\p{L}*|kg|mwh|litr\p{L}*)(?![\p{L}]))?`,'giu');
 
 const roles=[
   ['magnituda',/magnitud|magnitude|\bm\s*[+-]?\d/i],
@@ -69,21 +69,25 @@ function roleOf(context,unit) {
     (unit==='%'&&change.test(context)?'zmiana':'');
 }
 
-export function quantities(text) {
+export function quantities(text,title='') {
   const input=normalize(text);
   const hits=[];
   for(const match of input.matchAll(countPattern)) {
-    const [full,prefix,raw,magnitude,suffix]=match;
+    const [full,prefix,raw,magnitude,suffix,per]=match;
     if(!raw?.trim()||raw.replace(/\D/g,'').length>16)continue;
     const parsed=decimal(raw.trim());
     const scale=scales[magnitude?.replace(/\.$/,'')]??scales[compact(magnitude||'')]??1;
-    const [unit,factor]=lookupUnit(prefix,suffix|| (magnitude==='m'?'m':''));
+    const [baseUnit,factor]=lookupUnit(prefix,suffix|| (magnitude==='m'?'m':''));
+    const denominator=per?.toLowerCase().replace(/^baryłk\p{L}*|^barrels?$/u,'baryłka')
+      .replace(/^ton\p{L}*$/u,'tona').replace(/^kilogram\p{L}*$/u,'kg').replace(/^litr\p{L}*$/u,'litr');
+    const unit=denominator?baseUnit+'/'+denominator:baseUnit;
     const start=match.index,end=start+full.length;
     const previous=hits.at(-1),separator=previous?input.slice(previous.end,start):'';
     const inRange=previous&&/^\s*(?:[–—-]|do|to)\s*$/.test(separator);
     const context=input.slice(Math.max(0,start-42),Math.min(input.length,end+18)).split(/[;·]/);
     const near=context[Math.min(context.length-1,input.slice(Math.max(0,start-42),start).split(/[;·]/).length-1)];
-    const role=roleOf(near,unit);
+    const nearbyRole=roleOf(near,unit), titleRole=roleOf(title,unit);
+    const role=!nearbyRole||nearbyRole==='zmiana'?titleRole||nearbyRole:nearbyRole;
     const hit={parsed,raw:raw.trim(),scale,unit,factor,role,end};
     if(inRange&&unit&&!previous.unit)Object.assign(previous,{unit,factor,role:previous.role||role,scale:magnitude?scale:previous.scale});
     if(inRange&&!unit&&previous.unit)Object.assign(hit,{unit:previous.unit,factor:previous.factor,role:role||previous.role});
@@ -120,9 +124,14 @@ function show(q) {
 }
 export function unsupportedQuantity(text,sourceTexts) {
   const requested=quantities(text);
-  const source=sourceTexts.flatMap(quantities);
+  const source=sourceTexts.flatMap(proof=>typeof proof==='string'?quantities(proof):[
+    ...quantities(proof.title),...quantities(proof.detail,proof.title)
+  ]);
   for(const q of requested) {
-    const matches=source.filter(s=>canonical(q)===canonical(s)&&sameValue(q,s));
+    const currencyOnly=/^(?:[A-Z]{3}|dolar)$/.test(q.unit);
+    const matches=source.filter(s=>(canonical(q)===canonical(s)||currencyOnly&&s.unit.startsWith(q.unit+'/'))&&sameValue(q,s));
+    if(currencyOnly&&new Set(matches.map(s=>s.unit.split('/')[1]).filter(Boolean)).size>1)
+      return {validator:VALIDATOR,cause:'niejednoznaczna-jednostka',number:show(q)?.value??null,unit:q.unit,sourceNumbers:matches.map(show).filter(Boolean).slice(0,5)};
     if(matches.some(s=>shareRole(q,s))||(!q.role&&matches.length&&new Set(matches.map(s=>s.role)).size===1))continue;
     const value=show(q);
     const comparable=source.filter(s=>canonical(s)===canonical(q)||sameValue(q,s));

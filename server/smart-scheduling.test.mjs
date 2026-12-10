@@ -200,3 +200,14 @@ for(const [claim,evidence,cause] of [
   const issue=unsupportedQuantity(claim,[evidence]);
   assert.equal(issue?.cause,cause);
 });
+
+test('Production regression · Brent subject from cited heading applies to the reported price',()=>{
+  const brent={title:'Brent USD',detail:'101,36 USD za baryłkę · zmiana +6,48%'};
+  const copper={title:'Cena miedzi USD',detail:'101,36 USD · zmiana +6,48%'};
+  assert.equal(unsupportedQuantity('Cena ropy Brent wynosiła 101,36 USD.',[brent]),null);
+  assert.equal(unsupportedQuantity('Cena ropy Brent wynosiła 101,36 USD.',[copper])?.cause,'niezgodny-kontekst');
+  assert.equal(unsupportedQuantity('Cena ropy Brent wynosiła 101,36 EUR.',[brent])?.cause,'niezgodna-jednostka');
+  assert.equal(unsupportedQuantity('Cena ropy Brent wynosiła 101,35 USD.',[brent])?.cause,'brak-wartości-w-dowodach');
+  assert.equal(unsupportedQuantity('Ropa Brent kosztowała 101,36 USD za tonę.',[brent])?.cause,'niezgodna-jednostka');
+  assert.equal(unsupportedQuantity('Ropa Brent kosztowała 101,36 USD za baryłkę.',[brent]),null);
+});
