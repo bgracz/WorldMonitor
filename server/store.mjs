@@ -75,8 +75,6 @@ export function openStore(path) {
       INSERT INTO search(search,rowid,title,summary,location,detail) VALUES ('delete',old.rowid,old.title,old.summary,old.location,old.detail);
       INSERT INTO search(rowid,title,summary,location,detail) VALUES (new.rowid,new.title,new.summary,new.location,new.detail); END;
     PRAGMA foreign_keys=ON;`);
-  const snapshotColumns=db.prepare('PRAGMA table_info(snapshots)').all();
-  if (!snapshotColumns.some(row=>row.name==='fetched')) db.exec('ALTER TABLE snapshots ADD COLUMN fetched INTEGER');
   const canWrite=storageAdmission(path,minFree);
   if (!db.prepare("SELECT value FROM limits WHERE name='fts-ready'").get()) {
     db.exec("BEGIN; INSERT INTO search(search) VALUES('rebuild'); INSERT INTO limits VALUES('fts-ready',1); COMMIT;");
@@ -109,7 +107,7 @@ export function openStore(path) {
   const groupMatch=db.prepare('SELECT e.key,e.title FROM news_keys n JOIN events e ON e.key=n.key WHERE n.signature=? AND e.ts>=? ORDER BY e.ts DESC LIMIT 20');
   const putOrigin=db.prepare('INSERT OR IGNORE INTO event_sources VALUES(?,?,?,?,?,?)');
   const putSignature=db.prepare('INSERT OR IGNORE INTO news_keys VALUES(?,?)');
-  const putSnapshot=db.prepare('INSERT OR REPLACE INTO snapshots(layer,source,key,title,country,ts,lat,lon,value,detail,url,expires,fetched) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  const putSnapshot=db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
   const putMetric=db.prepare(`INSERT INTO source_hour VALUES(?,?,?,?,?) ON CONFLICT(hour,source) DO UPDATE SET
     received=received+excluded.received,added=added+excluded.added,duplicates=duplicates+excluded.duplicates`);
   const keywords=s=>new Set(normalize(s).split(' ').filter(x=>x.length>3));
@@ -175,7 +173,7 @@ export function openStore(path) {
         const latitude=bounded(x.lat,-90,90)?x.lat:null,longitude=bounded(x.lon,-180,180)?x.lon:null;
         const key=digest(x.title+':'+(x.merge?[latitude,longitude].join(','):x.country||''));
         putSnapshot.run(x.layer,id,key,trim(x.title,160),trim(x.country,2),timestamp,latitude,longitude,x.value,
-          trim(x.detail,200),safeUrl(x.url)||'',now+(x.expires??(x.layer==='population'?7*DAY:6*60*60_000)),now);
+          trim(x.detail,200),safeUrl(x.url)||'',now+(x.expires??(x.layer==='population'?7*DAY:6*60*60_000)));
         count++;
       }
       putMetric.run(Math.floor(now/3_600_000),id,events.length+quotes.length+snapshots.length,added,duplicates);

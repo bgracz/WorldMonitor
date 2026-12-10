@@ -108,7 +108,7 @@ export function registerInputs(db) {
     END;
     CREATE TRIGGER IF NOT EXISTS kg_snapshot_insert AFTER INSERT ON snapshots
       WHEN new.layer IN ('port-activity','chokepoints','flightdensity','population','pm25','temp') BEGIN
-      INSERT OR REPLACE INTO kg_inbox VALUES('snapshot',new.rowid,coalesce(new.fetched,CAST(unixepoch('subsec')*1000 AS INTEGER)));
+      INSERT OR REPLACE INTO kg_inbox VALUES('snapshot',new.rowid,CAST(unixepoch('subsec')*1000 AS INTEGER));
     END;
     CREATE TRIGGER IF NOT EXISTS kg_pair_insert AFTER INSERT ON intel_connections BEGIN
       INSERT OR REPLACE INTO kg_inbox VALUES('pair',new.rowid,new.created);
