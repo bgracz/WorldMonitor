@@ -1,4 +1,4 @@
-import { clean,normalize,key,country,reg,node,quote,snapshot,eventEvidence,mentions,link,stamp,themes } from './normalization.mjs';
+import { clean,normalize,key,country,reg,node,quote,snapshot,eventEvidence,mentions,structuredEvent,themes } from './normalization.mjs';
 import { DAY,VERSION,types,transaction } from './storage.mjs';
 
 const symmetric=new Set(['RELATED_TO','SAME_TOPIC']);
@@ -169,6 +169,8 @@ export function buildGraph(db,{windows={markets:3,trade:7,policy:10}}={}) {
   function material(row,now,group=false) {
     const candidates=mentions(row);
     const iso=country(row.country);
+    if(row.country&&!iso)run('INSERT OR IGNORE INTO kg_unresolved VALUES(?,?,?,?,?,?)',
+      key('resolution',row.country),clean(row.country,30),'COUNTRY','Nieznany identyfikator ISO-3166-1',null,now);
     const trueGroup=group?'group:'+row.id:'event:'+row.key;
     // Keep source metadata for events of interest, and avoid generating nodes for news with only generic country labels.
     if(!candidates.length&&(!iso||!group||row.level<3))return false;
@@ -215,7 +217,7 @@ export function buildGraph(db,{windows={markets:3,trade:7,policy:10}}={}) {
     if(!row)return false;
     if(kind==='quote'){const data=quote(row);return data?observe(data,now):false;}
     if(kind==='snapshot')return snapshot(row,queued).map(x=>observe(x,now)).some(Boolean);
-    if(kind==='event')return material(row,now);
+    if(kind==='event') {const reading=structuredEvent(row);return reading?observe(reading,now):material(row,now);}
     if(kind==='group') {
       let e;
       try{[e]=JSON.parse(row.evidence);}catch{return false;}

@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 import { DAY, openStore } from './store.mjs';
 import { schedule } from './scheduler.mjs';
 import { createAgent } from './intelligence/agent.mjs';
+import { startKnowledge } from './knowledge/controller.mjs';
+import { knowledgeApi } from './knowledge/api.mjs';
 import { intelligenceApi,intelligenceLayer } from './intelligence/api.mjs';
 import { sources,value } from './sources.mjs';
 import { countries, countryInfrastructure, findPlaces, reference, world, layerFeatures, within } from './reference.mjs';
@@ -20,9 +22,11 @@ const credential=JSON.parse(readFileSync(process.env.GP_CREDENTIAL||resolve(proc
 if (!/^[\da-f]{32}$/i.test(credential.salt)||!(/^[\da-f]{128}$/i.test(credential.hash))) throw Error('Invalid login credential');
 const data=resolve(process.env.GP_DATA||'.gp-data');
 mkdirSync(data,{recursive:true,mode:0o700});
-const store=openStore(resolve(data,'globalpulse.sqlite'));
+const database=resolve(data,'globalpulse.sqlite');
+const store=openStore(database);
 const scheduler=process.env.GP_PAUSE_SOURCES==='1'?null:schedule(store);
 const agent=createAgent(store,{auto:process.env.GP_PAUSE_INTELLIGENCE!=='1'});
+const knowledge=startKnowledge(store,database,{enabled:process.env.GP_PAUSE_KNOWLEDGE!=='1'});
 const app=express();
 app.disable('x-powered-by');
 const cookie=secure?'__Host-gp':'gp';
@@ -74,6 +78,7 @@ app.post('/api/login',async(req,res)=>{
 });
 app.use('/api',(req,res,next)=>req.authorized?next():res.status(401).json({error:'Zaloguj się.'}));
 intelligenceApi(app,agent);
+knowledgeApi(app,store,knowledge);
 app.post('/api/logout',(req,res)=>{
   sessions.delete(req.sessionKey);
   res.clearCookie(cookie,cookieOptions).json({ok:true});
@@ -192,6 +197,7 @@ const listener=app.listen(port,'127.0.0.1',()=>console.log('GlobalPulse listenin
 listener.requestTimeout=15_000;
 process.on('SIGTERM',()=>{
   agent.stop();
+  knowledge.stop();
   scheduler?.stop();
   listener.close(()=>process.exit(0));
 });

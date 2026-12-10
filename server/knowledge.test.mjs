@@ -6,6 +6,7 @@ import { migrate,registerInputs,DAY } from './knowledge/storage.mjs';
 import { knowledgeScheduler } from './knowledge/scheduler.mjs';
 import { identify,instrument,quote,snapshot,eventEvidence } from './knowledge/normalization.mjs';
 import { assess,candidate } from './knowledge/graph.mjs';
+import { graphQueries,graphFilters } from './knowledge/queries.mjs';
 import { guardDecision,MiB,thresholds } from './knowledge/resources.mjs';
 
 export const sampleTime=Date.UTC(2026,11,10,12);
@@ -28,7 +29,7 @@ test('typed identities, FX and source-defined periods',()=>{
   assert.equal(cpi.end,Date.UTC(2026,11,1));
   assert.equal(cpi.fetched,sampleTime);
   assert.equal(eventEvidence({source:'news',title:'News',url:'https://example.com',ts:sampleTime},sampleTime).eventAt,null);
-  assert.equal(snapshot({layer:'population',country:'PL',source:'population',key:'pl',title:'Polska',ts:sampleTime,
+  assert.equal(snapshot({layer:'population',country:'PL',source:'wbworld',key:'pl',title:'Polska',detail:'2025',ts:sampleTime,
     value:1,url:'https://example.com'})[0].fetched,null);
 });
 test('incremental observations, replay and source revisions',()=>{
@@ -62,4 +63,22 @@ test('syndication, contextual relation gates and pressure thresholds',()=>{
   assert.equal(guardDecision({...args,memoryCurrent:260*MiB}).pause,true);
   assert.equal(guardDecision({...args,disk:{...args.disk,total:thresholds.optimization}}).backfill,false);
   assert.equal(guardDecision({...args,disk:{...args.disk,total:thresholds.limit-MiB}}).pause,true);
+});
+
+
+test('bounded traversal finds evidence-backed paths and respects time cutoffs',()=>{
+  const {db,record,knowledge,close}=fixture();
+  const t=sampleTime;
+  record('fred-brent',{quotes:[{symbol:'Brent USD',ts:t-DAY,value:70}]},t);
+  record('f-dcoilwtico',{quotes:[{symbol:'WTI USD',ts:t-DAY,value:65}]},t);
+  knowledge.live(20,t);
+  const queries=graphQueries(db);
+  const p=queries.traverse('fred:DCOILBRENTEU','fred:DCOILWTICO',graphFilters({depth:'2'},t));
+  assert.equal(p.path.length,2);
+  assert.ok(p.edges.every(e=>e.proof.length));
+  assert.equal(queries.traverse('fred:DCOILBRENTEU','fred:DCOILWTICO',graphFilters({depth:'1'},t)).path.length,0);
+  assert.equal(queries.series('fred:DCOILBRENTEU',{cutoff:t-1}).length,0);
+  assert.equal(queries.search('brent spot')[0].id,'fred:DCOILBRENTEU');
+  assert.equal(queries.relation(p.path[0]).evidence.length,1);
+  close();
 });

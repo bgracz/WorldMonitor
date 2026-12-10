@@ -120,3 +120,8 @@ Schemat `kg_*` jest addytywny. Limit 1024 MiB obejmuje katalog danych oraz SQLit
 Etap 2. Addytywny schemat grafu nie zmienia formatu tabel wejściowych. Odczyty
 historyczne bez czasu pozyskania zachowują NULL. Pierwsze obsługiwane kontrakty
 obejmują FRED, NBP, ECB, Coinbase i IMF PortWatch. Testy lokalne 96/96.
+
+Etap 3. Indeksowanie przyrostowe łączy metadane zdarzeń i grup z odczytami
+rynków i transportu. Kandydaci są wybierani po jawnej encji i czasie. Osobny
+worker utrzymuje trwały kursor, wybierając nowe dane przed archiwum.
+Zestawy kontraktowe i benchmark są w `scripts/knowledge-*.mjs`.

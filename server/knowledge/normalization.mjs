@@ -43,6 +43,7 @@ export const themes={
   crude:node('COMMODITY','commodity:crude','Ropa naftowa',{aliases:['crude oil','ropa naftowa']}),
   aviation:node('SECTOR','sector:aviation','Lotnictwo cywilne'),
   climate:node('TOPIC','topic:climate','Pogoda i środowisko'),
+  connectivity:node('TOPIC','topic:internet-outages','Dostępność internetu'),
   goods:node('TOPIC','topic:tankers','Zawinięcia tankowców'),
 };
 const orgs=[
@@ -59,10 +60,12 @@ const markers=[
   [themes.shipping,/\b(shipping|maritime transport|sea freight|port calls?|transport morski|zeglug\w*)\b/],
   [themes.trade,/\b(tariffs?|trade policy|trade agreement|imports?|exports?|cla importowe|handel miedzynarodowy)\b/],
   [themes.sanctions,/\b(sanctions?|embargo|sankcj\w*)\b/],
+  [themes.goods,/\b(oil tankers?|tanker traffic|tankowc\w*)\b/],
+  [themes.connectivity,/\b(internet outages?|internet shutdowns?|internet disruptions?|awaria internetu)\b/],
   ...orgs.map(([id,name,labels])=>[node('ORGANIZATION','org:'+id,name,{aliases:labels,confidence:95}),
     new RegExp('\\b(?:'+labels.join('|')+')\\b')]),
 ];
-const approved=new Set(['world','geopolitics','conflict','security','energy','economy','finance','transport','poland','europe']);
+const approved=new Set(['world','geopolitics','geo','politics','conflict','security','energy','economy','finance','transport','maritime','trade','poland','europe','cyber']);
 export function mentions(row) {
   const text=normalize(row.title);
   if(!approved.has(row.cat))return [];
@@ -127,10 +130,14 @@ const measurements={
 };
 export const snapshotLayers=Object.keys(measurements);
 export function snapshot(row,fetched=null) {
-  const x=measurements[row.layer],ts=stamp(row.ts),url=link(row.url);
+  const x=measurements[row.layer];
+  const annual=row.layer==='population'&&row.source==='wbworld'&&/^20[0-9]{2}$/.test(row.detail);
+  const ts=annual?Date.UTC(Number(row.detail),0,1):stamp(row.ts);
+  const url=link(row.url)||(annual?'https://data.worldbank.org/indicator/SP.POP.TOTL':null);
+  if(row.layer==='population'&&!annual)return [];
   if(!x||ts===null||!Number.isFinite(row.value)||!url)return [];
   const [type,metric,unit,frequency,theme]=x;
-  const iso=country(row.country);
+  const iso=country(row.country||(annual?row.title:''));
   const id=type==='PORT'?/^https:\/\/portwatch\.imf\.org\/pages\/([\w-]+)$/.exec(url)?.[1]:row.key;
   const label=clean(row.title,140);
   if(!label||(!id&&type!=='COUNTRY')||type==='COUNTRY'&&!iso)return [];
@@ -138,7 +145,7 @@ export function snapshot(row,fetched=null) {
     label,{country:iso?.country,region:iso?.region,namespace:row.source,external:row.layer+':'+id,confidence:type==='PORT'?98:86,url});
   const end=frequency==='daily'?ts+DAY:frequency==='annual'?Date.UTC(new Date(ts).getUTCFullYear()+1,0,1):ts;
   const data={entity,metric,unit,frequency,currency:null,source:row.source,ts,end,value:row.value,fetched:stamp(fetched),
-    quality:'source',url,detail:clean(row.detail)||label+' · '+row.value+' '+unit,themes:theme?[theme]:[]};
+    quality:['pm25','temp'].includes(row.layer)?'modelled':'source',url,detail:clean(row.detail)||label+' · '+row.value+' '+unit,themes:theme?[theme]:[]};
   const tankers=row.layer==='port-activity'&&/Tankowce\s+(\d+)(?!\d)/i.exec(row.detail||'');
   return tankers?[data,{...data,metric:'tanker-calls',value:Number(tankers[1]),themes:[themes.shipping,themes.goods]}]:[data];
 }
@@ -155,4 +162,16 @@ export function eventEvidence(row,now) {
     eventAt,published,fetched:stamp(row.fetched),available:stamp(row.fetched),indexed:now,
     precision:eventAt?'event':published?'published':'fetched',
     identity:row.key};
+}
+
+export function structuredEvent(row) {
+  if(row.source!=='usgs'||row.cat!=='earthquake')return null;
+  const magnitude=/^M (-?\d+(?:\.\d+)?)$/.exec(row.detail||'');
+  const ts=stamp(row.ts),url=link(row.url);
+  if(!magnitude||ts===null||!url||Number(magnitude[1])<4.5)return null;
+  const iso=country(row.country);
+  return {entity:node('EVENT','event:'+row.key,clean(row.location,100)||row.title,
+    {country:iso?.country,namespace:'gp-event',external:row.key}),source:row.source,metric:'magnitude',
+    unit:'magnitude (typ niepodany)',currency:null,frequency:'event',ts,end:ts,value:Number(magnitude[1]),
+    fetched:stamp(row.fetched),quality:'source',url,detail:'Magnituda wg USGS · '+magnitude[1],themes:[themes.climate]};
 }
