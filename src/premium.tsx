@@ -3,7 +3,7 @@ import { Activity, ShieldCheck } from 'lucide-react';
 import { api, number, stamp } from './model';
 
 type Diagnostic={phase?:string;http?:number;code?:string;limitSource?:string;providerName?:string;
-  providerCode?:string;description?:string;retryAfter?:number;finish?:string};
+  providerCode?:string;description?:string;retryAfter?:number;finish?:string;section?:string;refs?:string};
 type Call={id:number;ts:number;kind:string;cost:number|null;reserved:number;elapsed:number|null;status:string;stage:number;
   published:number;input:number|null;output:number|null;reasoning:number|null;cached:number|null;generation:string|null;diagnostic:Diagnostic|null};
 export type Premium={model:string;provider:string;configured:boolean;tested:boolean;status:string;reason:string|null;until:number|null;
@@ -28,7 +28,7 @@ const ms=(n:number|null|undefined)=>n==null?'—':number.format(n)+' ms';
 const percent=(part:number,whole:number)=>whole?number.format(100*part/whole)+'%':'—';
 const outcomes:Record<string,string>={ok:'Zaakceptowana',pending:'Oczekuje na rozliczenie'};
 const diagLabels:Record<keyof Diagnostic,string>={phase:'Etap',http:'HTTP',code:'Kod',limitSource:'Źródło limitu',providerName:'Dostawca',
-  providerCode:'Kod dostawcy',description:'Komunikat',retryAfter:'Retry-After',finish:'Zakończenie'};
+  providerCode:'Kod dostawcy',description:'Komunikat',retryAfter:'Retry-After',finish:'Zakończenie',section:'Sekcja odpowiedzi',refs:'Odwołania'};
 
 function Metrics({rows}:{rows:[string,string|number][]}) {
   return <div className="coverage-grid premium-metrics">{rows.map(([label,value])=><div key={label}><span>{label}</span>
