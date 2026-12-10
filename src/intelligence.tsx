@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Activity, ArrowLeft, ArrowRight, Bell, Bookmark, Calendar, Check, ChevronRight, CirclePause, Clipboard, Crosshair, Filter, GitBranch, ListChecks, Play, Search, ShieldCheck, Sparkles } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, Bell, Bookmark, Calendar, Check, ChevronRight, CirclePause, Clipboard, Crosshair, Filter, GitBranch, ListChecks, Play, Search, Sparkles } from 'lucide-react';
 import { api, categories, number, palette, stamp, type Category } from './model';
+import { PremiumOperations, type Premium } from './premium';
 import './intelligence.css';
 
 const base='/api/intelligence';
@@ -29,13 +30,10 @@ type Connection={id:string;a:string;b:string;titleA:string;titleB:string;country
   body:{summary:string;alternative:string;ordering:{id:string;ts:number}[];evidence:Evidence[]};analysis?:IntelDocument|null};
 type Summary={groups:Group[];latest:IntelDocument|null;alerts:Alert[];unread:number;connections:Connection[];
   status:{active:boolean;last:number|null;queue:number;providers:{id:string;status:string}[]}};
-type Settings={active:boolean;profile:'ECO'|'BALANCED'|'INTENSIVE';provider:string;model:string;disabled:string[];watches:string[];regions:string[];muted:string[];alertLevel:number;interval:number};
-type Usage={provider:string;model:string;day:string;calls:number;input:number;output:number;errors:number};
+type Settings={active:boolean;profile:'ECO'|'BALANCED'|'INTENSIVE';watches:string[];regions:string[];muted:string[];alertLevel:number;interval:number};
 type Daily={day:number;processed:number;merged:number;analyses:number;briefs:number;alerts:number;connections:number;failures:number;deferred:number;cache:number};
 type Ops={settings:Settings;current:{kind:string;started:number}|null;jobs:{id:string;kind:string;state:string;created:number;finished:number|null;error:string|null;attempts:number}[];
-  daily:Daily[];usage:Usage[];categories:{cat:Category;n:number}[];models:string[];
-  router:{id:string;model:string|null;status:string;plan:string;configured:boolean;verification:number|null;reason:string|null;until:number|null;
-    usage:{d:number;m:number;minute:number;input:number;output:number;reset:number};limits:{rpm:number;day:number;month:number;reserve:number;inputDay:number;outputDay:number}}[];
+  daily:Daily[];categories:{cat:Category;n:number}[];premium:Premium;
   lastActivity:number|null;lastProcessing:number|null;available:boolean;
   metrics:{processed:number;merged:number;deferred:number;cache:number;failures:number;groups:number;analyses:number;connections:number;briefs:number;alerts:number;received:number;meanElapsed:number};
   retention:number};
@@ -116,7 +114,7 @@ function GroupRows({items,open}:{items:Group[];open:(id:string)=>void}) {
 export function IntelligencePulse({navigate}:{navigate:(view:IntelView,id?:string)=>void}) {
   const {data}=useRead<Summary>('/summary',45_000);
   return <section className="panel intel-pulse" aria-label="Przegląd AI Intelligence">
-    <div className="panel-title"><h2><Sparkles size={16}/>AI Intelligence</h2><span className="intel-badge">FREE ONLY</span>
+    <div className="panel-title"><h2><Sparkles size={16}/>AI Intelligence</h2><span className="intel-badge">PREMIUM</span>
       <button className="outline" onClick={()=>navigate('analyst')}>AI Analyst <ArrowRight size={13}/></button></div>
     <div className="intel-pulse-grid">
       <button onClick={()=>navigate('briefings')}><Calendar size={15}/><span>Ostatni briefing<strong>{data?.latest?.title||'Oczekuje na raport'}</strong>
@@ -297,7 +295,7 @@ function Analyst({open,showMap}:{open:(id:string)=>void;showMap:(key:string)=>vo
   return <div className="intel-work-grid analyst-grid">
     <aside className="panel analyst-list"><div className="panel-title"><h2>Rozmowy</h2><button className="outline" onClick={()=>{setThread('');setQuestion('');anchor.current?.focus();}}>Nowa rozmowa</button></div>
       <div className="intel-scroll">{threads.data?.map(x=><button key={x.id} className={x.id===thread?'current':''} onClick={()=>setThread(x.id)}>{x.title}<small>{stamp.format(x.created)}</small></button>)}</div></aside>
-    <section className="panel analyst-panel"><div className="panel-title"><h2><Sparkles size={16}/>AI Analyst</h2><span className="intel-badge">FREE ONLY</span></div>
+    <section className="panel analyst-panel"><div className="panel-title"><h2><Sparkles size={16}/>AI Analyst</h2><span className="intel-badge">PREMIUM</span></div>
       {!history.length&&<div className="intel-pad"><p className="intel-note">Pytaj o dane i historię zebraną przez GlobalPulse.</p>
         <div className="intel-chips">{questions.map(q=><button key={q} className="outline" onClick={()=>{setQuestion(q);anchor.current?.focus();}}>{q}</button>)}</div></div>}
       <div className="intel-chat">{history.map(x=><div key={x.id} className="intel-message">
@@ -334,43 +332,20 @@ function Operations() {
     ['Połączone odczyty',metrics.merged],['Zapisy analizy i raportów',metrics.analyses],['Raporty',metrics.briefs],
     ['Powiązania',metrics.connections],['Alerty',metrics.alerts],['Błędy zadań',metrics.failures],
     ['Odroczenia LLM',metrics.deferred],['Trafienia cache',metrics.cache],['Średni czas LLM · ms',metrics.meanElapsed]];
-  const buckets=new Map<string,Usage[]>();
-  for(const item of data.usage) buckets.set(item.day,[...(buckets.get(item.day)||[]),item]);
-  const usageByDay=[...buckets.values()].map(rows=>({label:rows[0].day,
-    calls:rows.reduce((n,x)=>n+x.calls,0),input:rows.reduce((n,x)=>n+x.input,0),output:rows.reduce((n,x)=>n+x.output,0)}));
   const flow=[
     ['Źródła',metrics.received>0?'Zapisane odczyty':'Oczekiwanie'],['Filtracja',data.lastProcessing?stamp.format(data.lastProcessing):'Oczekiwanie'],
     ['Grupowanie',metrics.groups+' grup'],['Priorytety',metrics.groups>0?'Reguły aktywne':'Oczekiwanie'],
-    ['AI Router',data.router.some(x=>x.status==='zweryfikowany')?'Model zweryfikowany':'Tryb deterministyczny'],
+    ['AI Router',data.premium.status],
     ['Analiza',data.current?jobName[data.current.kind]:'Brak bieżącego zadania'],
     ['Pamięć',metrics.analyses+' zapisów'],['Raporty i alerty',metrics.briefs+' / '+metrics.alerts]];
-  const usageTotals=(provider:string)=>data.usage.filter(x=>x.provider===provider).reduce((a,x)=>({input:a.input+x.input,output:a.output+x.output,errors:a.errors+x.errors}),{input:0,output:0,errors:0});
   return <div className="intel-operations">
     <section className="panel intel-flow">
       <div className="panel-title"><h2><Activity size={16}/>Przepływ danych</h2><span className="intel-meta">{data.lastActivity?stamp.format(data.lastActivity):'Oczekiwanie'}</span></div>
       <div className="intel-flow-list">{flow.map(([name,value],i)=><div key={name}><span className={i===5&&data.current?'processing':''}/>
         <strong>{name}</strong><small>{value}</small></div>)}</div>
     </section>
+    <PremiumOperations data={data.premium} refresh={refresh} blocked={!data.available} jobName={jobName}/>
     <div className="intel-work-grid">
-      <section className="panel"><div className="panel-title"><h2><ShieldCheck size={16}/>Użycie i koszt AI</h2><span className="intel-badge">FREE ONLY</span></div>
-        <div className="intel-pad"><p className="intel-note">Docelowy koszt API 0 zł. Lokalne limity i liczniki, odnowienie o północy UTC. Stan rozliczeń udostępnia dostawca.</p>
-          {data.router.map(x=>{const totals=usageTotals(x.id);return <article className="intel-provider" key={x.id}>
-            <div className="intel-doc-top"><h3>{x.id==='openrouter'?'OpenRouter':'Ollama'}</h3><span className="intel-model">{x.status}</span></div>
-            <p>{x.plan} · {x.model||'Brak lokalnego modelu'}</p>
-            <div className="intel-chips"><span>Zapytania · {x.usage.d}/{x.limits.day} dziennie</span><span>{x.usage.m}/{x.limits.month} miesięcznie</span>
-              <span>{x.usage.minute}/{x.limits.rpm} na minutę</span><span>Odnowienie · {stamp.format(x.usage.reset)}</span>
-              <span>Tokeny dzisiaj · {number.format(x.usage.input)} wej. / {number.format(x.usage.output)} wyj.</span>
-              <span>Suma tokenów · {number.format(totals.input)} / {number.format(totals.output)}</span><span>Błędy API · {totals.errors}</span>
-              <span>Rezerwa briefingów i pytań · {x.limits.reserve} zapytań/dobę</span></div>
-            <small>{x.verification?'Ostatnia weryfikacja dostawcy · '+stamp.format(x.verification):x.configured?'Oczekiwanie na weryfikację':'Brak konfiguracji produkcyjnej'}
-              {x.until&&' · wstrzymanie do '+stamp.format(x.until)}{x.reason&&' · '+x.reason}</small>
-            <button type="button" className="outline" aria-pressed={!settings.disabled.includes(x.id)} onClick={()=>void save({
-              disabled:settings.disabled.includes(x.id)?settings.disabled.filter(v=>v!==x.id):[...settings.disabled,x.id]})}>
-              {settings.disabled.includes(x.id)?'Włącz':'Wyłącz'}</button>
-          </article>})}
-          <div className="intel-chart-grid"><div><h4>Zapytania AI / dzień</h4><Bars label="Zapytania" color="#62bfc3" values={usageByDay.map(x=>({label:x.label,value:x.calls}))}/></div>
-            <div><h4>Tokeny wejścia i wyjścia</h4><Bars label="Tokeny" color="#98a1e2" values={usageByDay.map(x=>({label:x.label+' · '+x.input+' wej. / '+x.output+' wyj.',value:x.input+x.output}))}/></div></div>
-        </div></section>
       <section className="panel"><div className="panel-title"><h2><Filter size={16}/>Sterowanie agentem</h2><button className="outline" onClick={()=>void save({active:!settings.active})}>
         {settings.active?<CirclePause size={14}/>:<Play size={14}/>} {settings.active?'Wstrzymaj':'Wznów'}</button></div>
         <div className="intel-pad intel-control">
@@ -378,8 +353,6 @@ function Operations() {
             <option>ECO</option><option>BALANCED</option><option>INTENSIVE</option></select></label>
           <label>Interwał analiz<select value={settings.interval} onChange={e=>void save({interval:Number(e.target.value)})}><option value={0}>Z profilu</option>
             {[15,30,60,120].map(v=><option key={v} value={v}>{v} min</option>)}</select></label>
-          <label>Preferowany dostawca<select value={settings.provider} onChange={e=>void save({provider:e.target.value})}><option value="openrouter">OpenRouter</option><option value="ollama">Ollama</option></select></label>
-          <label>Dozwolony model OpenRouter<select value={settings.model} onChange={e=>void save({model:e.target.value})}>{data.models.map(x=><option key={x}>{x}</option>)}</select></label>
           <label>Próg alertów<select value={settings.alertLevel} onChange={e=>void save({alertLevel:Number(e.target.value)})}>{[2,3,4].map(v=><option key={v} value={v}>{priorities[v]}</option>)}</select></label>
           <label>Wycisz kategorię<select value={mute} onChange={e=>{setMute('');if(e.target.value&&!settings.muted.includes(e.target.value))void save({muted:[...settings.muted,e.target.value]});}}>
             <option value="">Wybierz kategorię</option>{Object.entries(categories).map(([v,[s]])=><option key={v} value={v}>{s}</option>)}</select></label>
@@ -414,7 +387,7 @@ export function IntelligenceScreen({view,selection,navigate,back,showMap}:{view:
   return <section className="intel-screen" aria-label="Środowisko analityczne">
     <div className="intel-top"><button className="outline" onClick={back}><ArrowLeft size={14}/> Dashboard</button>
       <nav aria-label="Widoki AI">{Object.entries(routes).map(([v,title])=><button key={v} aria-current={view===v?'page':undefined} onClick={()=>navigate(v as IntelView)}>{title}</button>)}</nav>
-      <span className="intel-badge">FREE ONLY</span></div>
+      <span className="intel-badge">PREMIUM</span></div>
     <h1>{routes[view]}</h1>
     {view==='intelligence'&&<IntelligenceView selection={selection} open={open} showMap={showMap}/>}
     {view==='analyst'&&<Analyst open={open} showMap={showMap}/>}

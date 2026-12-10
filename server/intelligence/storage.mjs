@@ -1,17 +1,15 @@
 import { createHash } from 'node:crypto';
-import { MODELS, redact } from './router.mjs';
+import { redact } from './router.mjs';
 
 export const DAY=86_400_000, HOUR=3_600_000;
 export const hash=(s)=>createHash('sha256').update(s).digest('hex').slice(0,32);
 export const encode=JSON.stringify;
 export const decode=(s,fallback=null)=>{try{return JSON.parse(s);}catch{return fallback;}};
-export const defaultSettings={active:true,profile:'BALANCED',provider:'openrouter',model:MODELS[0],disabled:[],
+export const defaultSettings={active:true,profile:'BALANCED',
   watches:[],regions:[],muted:[],alertLevel:3,interval:0};
 const sets=(x,check,max)=>Array.isArray(x)?[...new Set(x.filter(v=>typeof v==='string'&&check(v)))].slice(0,max):[];
 export function cleanSettings(x) {
   return {active:x.active!==false,profile:['ECO','BALANCED','INTENSIVE'].includes(x.profile)?x.profile:'BALANCED',
-    provider:x.provider==='ollama'?'ollama':'openrouter',model:MODELS.includes(x.model)?x.model:MODELS[0],
-    disabled:sets(x.disabled,v=>['openrouter','ollama'].includes(v),2),
     watches:sets(x.watches,v=>/^[A-Z]{2}$/.test(v),12),regions:sets(x.regions,v=>['Africa','Americas','Asia','Europe','Oceania'].includes(v),5),
     muted:sets(x.muted,v=>/^[a-z]{2,20}$/.test(v),24),
     alertLevel:[2,3,4].includes(x.alertLevel)?x.alertLevel:3,interval:[15,30,60,120].includes(x.interval)?x.interval:0};

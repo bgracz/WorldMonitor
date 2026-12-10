@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { countries } from '../reference.mjs';
 import { initIntelligence, DAY,HOUR,hash,encode,decode,cleanSettings } from './storage.mjs';
 import { makeProcessing,tokens } from './events.mjs';
-import { makeRouter,redact,MODELS } from './router.mjs';
+import { makeRouter,redact } from './router.mjs';
 
 const windows={ECO:{processing:15,analysis:60,regions:360,n:1},BALANCED:{processing:10,analysis:30,regions:180,n:3},INTENSIVE:{processing:5,analysis:15,regions:120,n:5}};
 const tz=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',
@@ -61,14 +61,14 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   const memory=initIntelligence(store.db);
   const {db}=memory;
   const process=makeProcessing(memory);
-  const router=makeRouter(db,{env,fetcher,now});
+  const canWrite=()=>store.canWrite();
+  const router=makeRouter(db,{env,fetcher,now,canWrite});
   const retention=Math.max(14,Math.min(90,Number(env.GP_AI_RETENTION_DAYS)||90));
   let running=false,stopped=false,lastPrune=0,lastBriefPlan=0;
   if(auto) db.exec("UPDATE intel_jobs SET state='waiting',started=NULL WHERE state='running';");
   const count=(table)=>db.prepare('SELECT count(*) n FROM '+table).get().n;
   const job=(job)=>memory.enqueue({...job,priority:job.priority??rank[job.kind]??20,now:now(),due:job.due??now()});
   const done=(kind,scope)=>memory.documents({kind,scope,limit:1})[0];
-  const canWrite=()=>store.canWrite();
   const scopeEvidence=(groups,max=12)=>uniqEvidence(groups.flatMap(g=>g.evidence.slice(0,groups.length>6?1:3)),max);
   function quoteRows(end,start=end-2*DAY) {
     return Object.entries(markets).flatMap(([symbol,url])=>{
@@ -100,13 +100,16 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         return;
       }
     }
-    const settings=memory.settings();
-    const ai=await router.analyze({kind:j.kind,question:j.payload.question??title,evidence,settings,recent:context});
+    const ai=await router.analyze({kind:j.kind,task:j.kind==='brief'?j.payload.mode:j.kind,job:j.id,scheduled:!j.payload.manual,
+      question:j.payload.question??title,evidence,recent:context});
     if(!ai.result&&evidence.length)memory.stats('deferred');
     const body={summary,evidence,sections,mode:ai.result?'llm':'rules',reason:ai.reason??null,
       interpretation:ai.result?.interpretation??[],hypotheses:ai.result?.hypotheses??[],uncertainties:ai.result?.uncertainties??[]};
-    memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:ai.model||'rules',body,elapsed:ai.elapsed||0,cacheKey});
-    memory.stats(kind==='brief'?'briefs':'analyses');
+    memory.transaction(()=>{
+      memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:ai.model||'rules',body,elapsed:ai.elapsed||0,cacheKey});
+      if(ai.result)router.publish(ai.id);
+      memory.stats(kind==='brief'?'briefs':'analyses');
+    });
   }
   function alerts(now,settings) {
     const capacity=Math.max(0,14-db.prepare('SELECT count(*) n FROM intel_alerts WHERE created>=?').get(now-6*HOUR).n);
@@ -154,7 +157,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
           evidence:scopeEvidence([earlier,later],5)};
         if(db.prepare('INSERT OR IGNORE INTO intel_connections VALUES(?,?,?,?,?,?,?)').run(id,a.id,b.id,t,rule[2],encode(body),'niski').changes) {
           added++;
-          if(added<=1&&settings.profile!=='ECO'&&Object.values(router.configured).some(Boolean))
+          if(added<=1&&settings.profile!=='ECO'&&router.ready())
             job({id:'pair:'+id,kind:'pair',scope:id,priority:25});
         }
         if(added>=8)break;
@@ -295,7 +298,8 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     running=true;
     try {
       const t=now();
-      if(t-lastPrune>6*HOUR){memory.prune(t,retention);lastPrune=t;}
+      if(t-lastPrune>6*HOUR){memory.prune(t,retention);router.prune(t);lastPrune=t;}
+      await router.reconcile();
       if(scheduler)plan(t);
       for(let i=0;i<4;i++) {
         const j=memory.claim(now(),memory.settings().active);
@@ -323,15 +327,14 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       ORDER BY CASE state WHEN 'running' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,
         CASE WHEN state='waiting' THEN priority END DESC, coalesce(finished,created) DESC LIMIT 26`).all();
     const daily=db.prepare('SELECT * FROM intel_daily ORDER BY day DESC LIMIT 28').all().reverse();
-    const usage=db.prepare('SELECT * FROM intel_usage ORDER BY day DESC LIMIT 90').all().reverse();
     const categories=db.prepare('SELECT cat,count(*) n FROM intel_groups GROUP BY cat ORDER BY n DESC LIMIT 12').all();
     const aggregate=db.prepare('SELECT coalesce(sum(processed),0) processed,coalesce(sum(merged),0) merged,coalesce(sum(deferred),0) deferred,coalesce(sum(cache),0) cache,coalesce(sum(failures),0) failures FROM intel_daily').get();
-    return {settings,current,jobs,daily,usage,categories,models:MODELS,router:router.overview(settings),
+    return {settings,current,jobs,daily,categories,premium:router.overview(),
       lastActivity:memory.metadata('lastActivity',null),lastProcessing:memory.metadata('lastProcessing',null),
       available:canWrite(),metrics:{...aggregate,groups:count('intel_groups'),analyses:count('intel_document'),connections:count('intel_connections'),
         briefs:db.prepare("SELECT count(*) n FROM intel_document WHERE kind='brief'").get().n,alerts:count('intel_alerts'),
         received:count('events'),meanElapsed:db.prepare('SELECT coalesce(round(avg(elapsed)),0) n FROM intel_document WHERE elapsed>0').get().n},
-      resetTimezone:'UTC',retention,mode:'FREE_ONLY',now:t};
+      resetTimezone:'UTC',retention,mode:'PREMIUM',now:t};
   }
   return {memory,router,tick,wake,job,operations,settings:()=>memory.settings(),canWrite,
     configure:input=>memory.setMeta('settings',cleanSettings({...memory.settings(),...input})),

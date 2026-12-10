@@ -1,6 +1,5 @@
 import { DAY,HOUR,decode } from './storage.mjs';
 import { newId,cleanQuestion } from './agent.mjs';
-import { MODELS } from './router.mjs';
 
 const str=(x,n=120)=>typeof x==='string'?x.slice(0,n):'';
 const iso=x=>typeof x==='string'&&/^[A-Z]{2}$/.test(x)?x:'';
@@ -32,7 +31,7 @@ export function intelligenceApi(app,agent) {
     const queue=db.prepare("SELECT count(*) n FROM intel_jobs WHERE state='waiting'").get().n;
     res.json({groups,latest,alerts:alerts('new','',Date.now()+1,4),unread:alertCount(),connections:graph().slice(0,4),
       status:{active:agent.settings().active,last:memory.metadata('lastActivity',null),queue,
-        mode:'FREE_ONLY',providers:agent.router.overview(agent.settings()).map(x=>({id:x.id,status:x.status}))}});
+        mode:'PREMIUM',providers:[{id:'openrouter',status:agent.router.status().status}]}});
   });
   get('/groups',(req,res)=>{
     const days=Math.min(90,Math.max(1,Number(req.query.days)||7));
@@ -100,11 +99,15 @@ export function intelligenceApi(app,agent) {
     return res.json({ok:true});
   });
   get('/operations',(_,res)=>res.json(agent.operations()));
+  post('/test-connection',async(req,res)=>{
+    if(!req.body||Array.isArray(req.body)||Object.keys(req.body).length)return error(res,400,'Test nie przyjmuje parametrów.');
+    const {result,...test}=await agent.router.test();
+    return res.json({...test,accepted:!!result});
+  });
   post('/settings',(req,res)=>{
     if(!req.body||Array.isArray(req.body)||typeof req.body!=='object')return error(res,400,'Nieprawidłowe ustawienia.');
-    const allowed=['active','profile','provider','model','disabled','watches','regions','muted','alertLevel','interval'];
+    const allowed=['active','profile','watches','regions','muted','alertLevel','interval'];
     if(Object.keys(req.body).some(x=>!allowed.includes(x)))return error(res,400,'Ustawienie jest niedostępne.');
-    if(('model'in req.body&&!MODELS.includes(req.body.model))||('provider'in req.body&&!['ollama','openrouter'].includes(req.body.provider)))return error(res,400,'Dostawca lub model poza listą FREE ONLY.');
     agent.configure(req.body);
     return res.json({ok:true,settings:agent.settings()});
   });
