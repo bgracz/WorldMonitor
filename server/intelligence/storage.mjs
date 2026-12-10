@@ -36,6 +36,8 @@ export function initIntelligence(db) {
       model TEXT NOT NULL,body TEXT NOT NULL,search TEXT NOT NULL,elapsed INTEGER NOT NULL,cache_key TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS intel_document_scope ON intel_document(kind,scope,created DESC);
     CREATE INDEX IF NOT EXISTS intel_document_created ON intel_document(created DESC);
+    CREATE INDEX IF NOT EXISTS intel_document_feed ON intel_document(model,created DESC,id DESC);
+    CREATE INDEX IF NOT EXISTS intel_document_kind_created ON intel_document(kind,created DESC,id DESC);
     CREATE INDEX IF NOT EXISTS intel_document_cache ON intel_document(cache_key,created DESC);
     CREATE VIRTUAL TABLE IF NOT EXISTS intel_fts USING fts5(title,search,content='intel_document',content_rowid='rowid',tokenize='unicode61 remove_diacritics 2');
     CREATE TRIGGER IF NOT EXISTS intel_fts_insert AFTER INSERT ON intel_document BEGIN
@@ -45,6 +47,7 @@ export function initIntelligence(db) {
     CREATE TABLE IF NOT EXISTS intel_connections(id TEXT PRIMARY KEY,a TEXT NOT NULL,b TEXT NOT NULL,created INTEGER NOT NULL,
       basis TEXT NOT NULL,body TEXT NOT NULL,certainty TEXT NOT NULL,
       FOREIGN KEY(a) REFERENCES intel_groups(id) ON DELETE CASCADE,FOREIGN KEY(b) REFERENCES intel_groups(id) ON DELETE CASCADE);
+    CREATE INDEX IF NOT EXISTS intel_connections_created ON intel_connections(created DESC);
     CREATE TABLE IF NOT EXISTS intel_alerts(id TEXT PRIMARY KEY,group_id TEXT,cat TEXT NOT NULL,country TEXT NOT NULL,
       created INTEGER NOT NULL,updated INTEGER NOT NULL,seen INTEGER NOT NULL,archived INTEGER NOT NULL DEFAULT 0,
       level INTEGER NOT NULL,body TEXT NOT NULL,revision TEXT NOT NULL);

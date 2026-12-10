@@ -1,4 +1,5 @@
 import { DAY,HOUR,decode } from './storage.mjs';
+import { makeFeed } from './feed.mjs';
 import { newId,cleanQuestion } from './agent.mjs';
 
 const str=(x,n=120)=>typeof x==='string'?x.slice(0,n):'';
@@ -9,6 +10,7 @@ const error=(res,status,message)=>res.status(status).json({error:message});
 const before=(x)=>Number.isFinite(Number(x))&&Number(x)>0?Number(x):Date.now()+1;
 export function intelligenceApi(app,agent) {
   const {memory}=agent,{db}=memory;
+  const results=makeFeed(agent);
   const prefix='/api/intelligence';
   const get=(path,fn)=>app.get(prefix+path,fn);
   const post=(path,fn)=>app.post(prefix+path,(req,res)=>{
@@ -25,6 +27,15 @@ export function intelligenceApi(app,agent) {
   const alerts=(mode,cat,cutoff,n)=>db.prepare(`SELECT * FROM intel_alerts WHERE (COALESCE(archived,0)=? OR ?=1)
     AND (?='' OR cat=?) AND updated<? ${mode==='new'?'AND seen=0':''} ORDER BY updated DESC LIMIT ?`)
     .all(mode==='archived'?1:0,mode==='all'?1:0,cat,cat,cutoff,n).map(x=>({...x,body:decode(x.body,{})}));
+  get('/feed',(_,res)=>res.json(results.feed()));
+  get('/results',(req,res)=>{
+    const rows=results.list(req.query);
+    return rows?res.json(rows):error(res,400,'Nieprawidłowe filtry analiz.');
+  });
+  get('/connection/:id',(req,res)=>{
+    const item=results.connection(str(req.params.id,40));
+    return item?res.json(item):error(res,404,'Powiązanie jest niedostępne.');
+  });
   get('/summary',(req,res)=>{
     const groups=memory.groups({since:Date.now()-3*DAY,limit:8});
     const latest=memory.documents({kind:'brief',limit:1})[0]??null;

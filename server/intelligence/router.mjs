@@ -295,7 +295,7 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     const amount=(wire+2048)*CAPS.inputPrice+CAPS.output*CAPS.outputPrice;
     return {body,amount,evidence:payload.evidence,batch};
   }
-  async function analyze({kind,task,question,evidence=[],recent=[],job,scheduled=false,critical=false,report,groups,groupId}) {
+  async function analyze({kind,task,question,evidence=[],recent=[],job,scheduled=false,critical=false,report,groups,groupId,target}) {
     if(configError)return {reason:configError};
     if(!canWrite())return {reason:'limit-dysku'};
     if(kind!=='test'&&!tested())return {reason:'wymagany-test-połączenia'};
@@ -307,7 +307,8 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
 
     if(!payload)return {reason:'limit-kontekstu'};
     const batchIds=payload.batch?.map(g=>g.id);
-    const options={critical,report,groups:payload.batch?.length??(kind==='event'?1:null),keys:batchIds??(groupId?[groupId]:[])};
+    const targets=payload.batch?.map(({id,title})=>({scope:id,title}))??(target?[target]:[]);
+    const options={critical,report,groups:payload.batch?.length??(kind==='event'?1:null),keys:batchIds??(groupId?[groupId]:[]),targets};
     const blocked=budget.check(now(),kind,payload.amount,job,options);
     if(blocked)return blocked;
     let id,t,cost=null,stage=0,usage={},http=null;
@@ -384,6 +385,6 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     return {...status(),...budget.overview(t),gate,testGate};
   }
   const test=()=>analyze({kind:'test',task:'test',question:'Co można wnioskować o zależności między ceną ropy a ruchem statków?',
-    evidence:testEvidence});
-  return {analyze,test,status,overview,reconcile,gate:(kind,options)=>budget.check(now(),kind,CAPS.output*CAPS.outputPrice,null,options),publish:budget.publish,prune:budget.prune,ready:tested};
+    evidence:testEvidence,target:{scope:'',title:'Test Connection'}});
+  return {analyze,test,status,overview,reconcile,backfill:()=>budget.backfill(MODEL),gate:(kind,options)=>budget.check(now(),kind,CAPS.output*CAPS.outputPrice,null,options),publish:budget.publish,prune:budget.prune,ready:tested};
 }

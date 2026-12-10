@@ -8,7 +8,9 @@ import { dynamicLayers, presets, referenceGroup, saved, type Catalog, type Layer
 import { LayerManager } from './layer-manager';
 import { defaultPrefs, defaultMarkets, PanelControls, PanelHost, PreferencesMenu, readPreferences, regions, type PanelId, type Region } from './workspace';
 import './style.css';
-import { IntelligencePulse, IntelligenceScreen, IntelEventButton, type IntelView } from './intelligence';
+import { IntelligenceFeed } from './intelligence-feed';
+import { resultFromHash } from './intelligence-data';
+import { IntelligenceScreen, IntelEventButton, type IntelView } from './intelligence';
 import './terminal.css';
 
 const tabs={news:'Wiadomości',geo:'Geopolityka',natural:'Zjawiska',tech:'Technologia',cyber:'Cyber',energy:'Energia'};
@@ -191,15 +193,33 @@ function ActivityPanel({data}:{data:Dashboard|null}) {
 function DashboardView({onLogout}:{onLogout:()=>void}) {
   const [intelView,setIntelView]=useState<IntelView|null>(null);
   const [intelSelection,setIntelSelection]=useState('');
+  function clearResultHash() {
+    if(resultFromHash(window.location.hash))history.replaceState(null,'',window.location.pathname+window.location.search);
+  }
   function navigateIntel(view:IntelView,id='') {
+    clearResultHash();
     setSettings(false);setFull(false);setLayerOpen(false);setIntelSelection(id);setIntelView(view);
     window.scrollTo({top:0});
   }
+  useEffect(()=>{
+    const sync=()=>{
+      const selection=resultFromHash(window.location.hash);
+      if(selection){
+        setSettings(false);setFull(false);setLayerOpen(false);setIntelSelection(selection);setIntelView('intelligence');
+        window.scrollTo({top:0});
+      } else {
+        setIntelSelection(old=>/^(document|connection):/.test(old)?'':old);
+      }
+    };
+    sync();
+    window.addEventListener('hashchange',sync);
+    return ()=>window.removeEventListener('hashchange',sync);
+  },[]);
   async function intelMap(key:string) {
     try {
       const row=await api<EventItem|null>('/api/intelligence/map-event/'+encodeURIComponent(key));
       if(!row||row.lat===null) {setNotice('Źródłowy punkt nie jest dostępny na mapie.');return;}
-      setIntelView(null);pick(row,true);
+      clearResultHash();setIntelView(null);pick(row,true);
       setTimeout(()=>document.getElementById('mapa')?.scrollIntoView(),40);
     }catch(e){setNotice((e as Error).message);}
   }
@@ -302,7 +322,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
   },[full,layerOpen,settings]);
   const refreshStatus=()=>api<Dashboard>('/api/dashboard').then(setData).catch(e=>setNotice(e.message));
   function explore(code:string) {
-    setIntelView(null);setStartCountry(code);setExplorer(true);setFull(false);
+    clearResultHash();setIntelView(null);setStartCountry(code);setExplorer(true);setFull(false);
     setTimeout(()=>document.getElementById('dane')?.scrollIntoView({behavior:'smooth'}),30);
   }
   function setRegion(region:Region) {
@@ -371,9 +391,17 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
     activity:<ActivityPanel data={data}/>,
     energy:<Markets data={data?.markets||[]} names={names} energy/>,
     live:<LiveNews/>,
+    intelligence:<IntelligenceFeed visible={!intelView} onAnalyst={()=>navigateIntel('analyst')}
+      onResults={()=>navigateIntel('intelligence')} onCountry={code=>{
+        clearResultHash();setIntelView(null);setSelected(null);setCountry(code);
+        setTimeout(()=>document.getElementById('mapa')?.scrollIntoView({behavior:'smooth'}),30);
+      }}/>,
+
     sources:<SourcesCenter sources={data?.status||[]} catalog={catalog} revision={revision} onChange={refreshStatus}/>
   };
-  const pagePanels=prefs.order.filter(id=>!prefs.hidden.includes(id));
+  const shownPanels=prefs.order.filter(id=>!prefs.hidden.includes(id));
+  const leadingFeed=shownPanels[0]==='intelligence';
+  const pagePanels=leadingFeed?shownPanels.slice(1):shownPanels;
   const panel=(id:PanelId)=><PanelHost key={id} id={id} closed={prefs.closed.includes(id)} onDrop={movePanel}
     toggle={()=>setPrefs(old=>({...old,closed:old.closed.includes(id)?old.closed.filter(x=>x!==id):[...old.closed,id]}))}>{allPanels[id]}</PanelHost>;
   return <div className={'terminal density-'+prefs.density.toLowerCase()}>
@@ -389,13 +417,14 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
       showLayers={()=>{setLayerOpen(true);document.getElementById('mapa')?.scrollIntoView({behavior:'smooth'});}}/></>}
     <main className="dashboard">
       {intelView&&<IntelligenceScreen view={intelView} selection={intelSelection} navigate={navigateIntel}
-        back={()=>setIntelView(null)} showMap={key=>void intelMap(key)}/>}
+        back={()=>{clearResultHash();setIntelView(null);}} showMap={key=>void intelMap(key)}/>}
       <div hidden={intelView!==null}>
       <div className="overview"><div className="overview-name"><h1>Monitoring globalny</h1><div className="system"><i className={good?'online':''}/>{data?.diskLow?'Ograniczone zapisy':data?.busy?'Synchronizacja':good?'System aktywny':'Oczekiwanie na dane'}</div></div>
         <div className="stats">{chips.map(([label,value],i)=><div key={label} className={'stat stat-'+i}><span>{label}</span><strong>{value==null?'—':number.format(Number(value))}</strong></div>)}
         <div className="sync"><span>Ostatni odczyt</span><strong>{last?stamp.format(last):'—'}</strong><button title="Odśwież źródła" aria-label="Odśwież źródła" disabled={pending||data?.busy||now-(data?.lastManual||0)<120_000} onClick={refresh}><RefreshCw size={15} className={data?.busy?'rotate':''}/></button></div></div>
       </div>
       {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Zamknij komunikat"><X size={15}/></button></div>}
+      {leadingFeed&&panel('intelligence')}
       <div className={'situation-grid'+(pagePanels.length?'':' solo')}>
         <section className={'panel map-panel'+(full?' map-full':'')} id="mapa">
           <PanelTitle icon={<Globe2 size={16}/>} title="Mapa sytuacyjna"><div className="segments" aria-label="Okres mapy">{periods.map(([n,label])=><button key={n} className={hours===n?'active':''} onClick={()=>period(n)}>{label}</button>)}</div></PanelTitle>
@@ -431,11 +460,10 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
         </section>
         {pagePanels.length>0&&<div className="side-rail">{panel(pagePanels[0])}</div>}
       </div>
-      <IntelligencePulse navigate={navigateIntel}/>
       <div className="panels-grid">{pagePanels.slice(1).map(panel)}</div>
       {explorer&&<DataExplorer key={startCountry} catalog={catalog} sources={data?.status||[]} pick={e=>pick(e,true)} startCountry={startCountry}
         onOpenCountry={code=>{setCountry(code);document.getElementById('mapa')?.scrollIntoView({behavior:'smooth'});}}/>}
-      <footer><span>GlobalPulse v0.2.0</span><span>Retencja szczegółów: {data?.retention??'—'} dni</span></footer>
+      <footer><span>GlobalPulse v0.2.3</span><span>Retencja szczegółów: {data?.retention??'—'} dni</span></footer>
       </div>
     </main>
   </div>;

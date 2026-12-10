@@ -306,6 +306,11 @@ test('Agent publishes only valid batch groups with remapped source URLs and does
   assert.equal(documents.length,1);
   assert.equal(documents[0].body.evidence[0].url,'https://example.test/one');
   assert.equal(agent.operations().premium.stats.published,1);
+  const exact=agent.operations().premium.history.find(call=>call.groups_n===2).results;
+  assert.deepEqual(exact.map(row=>[row.title,row.status,row.documentId]),[
+    ['Poziom wody na Odrze · odcinek północny','accepted','rank:batch:one'],
+    ['Poziom wody na Odrze · odcinek południowy','rejected',null]
+  ]);
   assert.equal(agent.operations().premium.batching.rejected,1);
   agent.job({id:'rank:duplicate',kind:'rank'});
   await agent.tick({scheduler:false});

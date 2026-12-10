@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Activity, ArrowLeft, ArrowRight, Bell, Bookmark, Calendar, Check, ChevronRight, CirclePause, Clipboard, Crosshair, Filter, GitBranch, ListChecks, Play, Search, Sparkles } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, Bell, Bookmark, Calendar, Check, ChevronRight, CirclePause, Clipboard, Crosshair, Filter, GitBranch, ListChecks, Play, Sparkles } from 'lucide-react';
 import { api, categories, number, palette, stamp, type Category } from './model';
 import { PremiumOperations, type Premium } from './premium';
+import { base, resultHref, useRead } from './intelligence-data';
+import { ResultsIndex, type FeedConnection } from './intelligence-feed';
 import type { Selection } from './smart-schedule';
 import './intelligence.css';
 
-const base='/api/intelligence';
 const routes={intelligence:'AI Intelligence',analyst:'AI Analyst',briefings:'Briefingi',alerts:'Alerty',operations:'AI Operations'};
 export type IntelView=keyof typeof routes;
 const priorities=['Informacyjny','Niski','Średni','Wysoki','Krytyczny'];
@@ -29,8 +30,6 @@ type Alert={id:string;group_id:string|null;cat:Category;country:string;created:n
   body:{title:string;summary:string;rationale:string;certainty:string;evidence:Evidence[];eventKey?:string;location?:string}};
 type Connection={id:string;a:string;b:string;titleA:string;titleB:string;countryA:string;countryB:string;created:number;basis:string;certainty:string;
   body:{summary:string;alternative:string;ordering:{id:string;ts:number}[];evidence:Evidence[]};analysis?:IntelDocument|null};
-type Summary={groups:Group[];latest:IntelDocument|null;alerts:Alert[];unread:number;connections:Connection[];
-  status:{active:boolean;last:number|null;queue:number;providers:{id:string;status:string}[]}};
 type Settings={active:boolean;profile:'ECO'|'BALANCED'|'INTENSIVE';watches:string[];regions:string[];muted:string[];alertLevel:number;interval:number};
 type Daily={day:number;processed:number;merged:number;analyses:number;briefs:number;alerts:number;connections:number;failures:number;deferred:number;cache:number};
 type Ops={settings:Settings;current:{kind:string;started:number}|null;jobs:{id:string;kind:string;state:string;created:number;finished:number|null;error:string|null;attempts:number}[];
@@ -41,21 +40,6 @@ type Ops={settings:Settings;current:{kind:string;started:number}|null;jobs:{id:s
 type Thread={id:string;title:string;created:number};
 type Conversation={thread:Thread;messages:{id:string;question:string;created:number;answer:IntelDocument|null;job?:{state:string;error:string}}[]};
 
-function useRead<T>(path:string,interval=0) {
-  const [data,setData]=useState<T>();
-  const [error,setError]=useState('');
-  const [restart,setRestart]=useState(0);
-  useEffect(()=>{
-    if(!path)return;
-    const controller=new AbortController();
-    const run=()=>api<T>(base+path,controller.signal).then(result=>{setData(result);setError('');})
-      .catch(e=>{if(e.name!=='AbortError')setError(e.message);});
-    const start=setTimeout(run,90);
-    const tick=interval?setInterval(()=>{if(!document.hidden)void run();},interval):null;
-    return ()=>{clearTimeout(start);if(tick)clearInterval(tick);controller.abort();};
-  },[path,interval,restart]);
-  return {data,error,refresh:()=>setRestart(n=>n+1)};
-}
 function SafeLink({url,children}:{url:string;children:ReactNode}) {
   if(!/^https?:\/\//i.test(url))return <span>{children}</span>;
   return <a href={url} target="_blank" rel="noopener noreferrer">{children}</a>;
@@ -114,22 +98,6 @@ function GroupRows({items,open}:{items:Group[];open:(id:string)=>void}) {
   return <div className="intel-group-list">{items.map(g=><button type="button" className="intel-group-row" key={g.id} onClick={()=>open(g.id)}>
     <div><small style={{color:palette(g.cat)[1]}}>{palette(g.cat)[0]} {g.country&&' · '+g.country}</small><strong>{g.title}</strong>
       <small>{g.articles} art. · {g.independent} szac. wydawców · {stamp.format(g.last)}</small></div><Priority level={g.level}/><ChevronRight size={14}/></button>)}</div>;
-}
-export function IntelligencePulse({navigate}:{navigate:(view:IntelView,id?:string)=>void}) {
-  const {data}=useRead<Summary>('/summary',45_000);
-  return <section className="panel intel-pulse" aria-label="Przegląd AI Intelligence">
-    <div className="panel-title"><h2><Sparkles size={16}/>AI Intelligence</h2><span className="intel-badge">PREMIUM</span>
-      <button className="outline" onClick={()=>navigate('analyst')}>AI Analyst <ArrowRight size={13}/></button></div>
-    <div className="intel-pulse-grid">
-      <button onClick={()=>navigate('briefings')}><Calendar size={15}/><span>Ostatni briefing<strong>{data?.latest?.title||'Oczekuje na raport'}</strong>
-        <small>{data?.latest?stamp.format(data.latest.created)+' · '+models(data.latest.model):'Archiwum raportów'}</small></span></button>
-      <button onClick={()=>navigate('intelligence',data?.groups[0]?.id)}><ListChecks size={15}/><span>Najwyższy priorytet<strong>{data?.groups[0]?.title||'Brak grup'}</strong></span></button>
-      <button onClick={()=>navigate('alerts')}><Bell size={15}/><span>Alerty<strong>{data?.unread??0} nieprzeczytanych</strong><small>{data?.alerts[0]?.body.title}</small></span></button>
-      <button onClick={()=>navigate('intelligence')}><GitBranch size={15}/><span>Powiązania<strong>{data?.connections[0]?.basis||'Brak powiązań'}</strong></span></button>
-      <button onClick={()=>navigate('operations')}><Activity size={15}/><span>Agent<strong>{data?(data.status.active?'Autonomiczny':'Wstrzymany'):'Oczekiwanie'}</strong>
-        <small>{data?.status.providers.some(x=>x.status==='zweryfikowany')?'Model zweryfikowany':'Tryb deterministyczny'}</small></span></button>
-    </div>
-  </section>;
 }
 export function IntelligenceCountry({code,showMap}:{code:string;showMap?:(key:string)=>void}) {
   const {data,error,refresh}=useRead<{report:IntelDocument|null;groups:Group[];watched:boolean}>('/country/'+code,8000);
@@ -192,32 +160,58 @@ function Connections({items,open}:{items:Connection[];open:(id:string)=>void}) {
     })}
   </section>;
 }
+function ExactDocument({id,open,showMap}:{id:string;open:(id:string)=>void;showMap:(key:string)=>void}) {
+  const {data,error}=useRead<IntelDocument>('/document/'+encodeURIComponent(id));
+  return <section className="panel" id="ai-result-detail">
+    <div className="panel-title"><h2><ListChecks size={16}/>Pełny wynik analizy</h2></div>
+    {data?.id===id?<DocumentCard key={id} doc={data} onGroup={open} showMap={showMap}/>:<Loading error={error}/>}
+  </section>;
+}
+function ConnectionDetail({id,open,showMap}:{id:string;open:(id:string)=>void;showMap:(key:string)=>void}) {
+  const {data,error}=useRead<FeedConnection&{body:Connection['body']}>('/connection/'+encodeURIComponent(id));
+  return <section className="panel" id="ai-result-detail">
+    <div className="panel-title"><h2><GitBranch size={16}/>Szczegóły powiązania</h2></div>
+    {data?.id===id?<div className="intel-pad"><h3>{data.basis}</h3>
+      <p className="intel-note">Hipoteza wykryta przez reguły · Pewność {data.certainty} · {stamp.format(data.created)}</p>
+      <div className="intel-actions"><button className="outline" onClick={()=>open(data.a)}>{data.titleA} · {palette(data.catA)[0]}</button>
+        <button className="outline" onClick={()=>open(data.b)}>{data.titleB} · {palette(data.catB)[0]}</button></div>
+      <p>{data.summary}</p>{data.body.alternative&&<p className="intel-note">Alternatywne wyjaśnienie · {data.body.alternative}</p>}
+      {data.analysis&&<a className="outline" href={resultHref('document',data.analysis.id)}>Interpretacja GPT-OSS <ArrowRight size={13}/></a>}
+      <details className="intel-evidence" open><summary>Dowody i źródła</summary><ListSources rows={data.body.evidence||[]} showMap={showMap}/></details>
+    </div>:<Loading error={error}/>}
+  </section>;
+}
 function IntelligenceView({selection,open,showMap}:{selection:string;open:(id:string)=>void;showMap:(key:string)=>void}) {
-  const [scope,setScope]=useState('groups');
-  const [query,setQuery]=useState('');
+  const [scope,setScope]=useState<'groups'|'results'>(selection&&!selection.includes(':')?'groups':'results');
   const [country,setCountry]=useState('');
   const [cat,setCat]=useState('');
-  const [filterKind,setFilterKind]=useState('');
-  const params=new URLSearchParams({country,cat,kind:filterKind,q:query});
+  const params=new URLSearchParams({country,cat});
   const groups=useRead<Group[]>(scope==='groups'?'/groups?'+params:'',45_000);
-  const connections=useRead<Connection[]>(scope!=='archive'?'/connections':'',45_000);
-  const archive=useRead<IntelDocument[]>(scope==='archive'?'/memory?'+params:'');
-  return <div className="intel-work-grid">
-    <section className="panel"><div className="panel-title"><h2><ListChecks size={16}/>Zdarzenia i pamięć</h2>
-      <div className="segments"><button className={scope==='groups'?'active':''} onClick={()=>setScope('groups')}>Grupy</button>
-        <button className={scope==='archive'?'active':''} onClick={()=>setScope('archive')}>Pamięć</button></div></div>
-      <div className="filter intel-filter">
-        <select aria-label="Kategoria analizy" value={cat} onChange={e=>setCat(e.target.value)}><option value="">Kategorie</option>{Object.entries(categories).map(([v,[s]])=><option value={v} key={v}>{s}</option>)}</select>
-        <input aria-label="Kod państwa" maxLength={2} placeholder="Kod kraju" value={country} onChange={e=>setCountry(e.target.value.toUpperCase())}/>
-        {scope==='archive'&&<select aria-label="Typ zapisu" value={filterKind} onChange={e=>setFilterKind(e.target.value)}><option value="">Typy zapisów</option>
-          <option value="analysis">Wydarzenie</option><option value="brief">Briefing</option><option value="country">Kraj / region</option><option value="connection">Powiązanie</option></select>}
-      </div>
-      {scope==='archive'&&<div className="filter"><label className="search"><Search size={14}/><input aria-label="Szukaj w pamięci" placeholder="Szukaj w pamięci analitycznej…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>}
-      <div className="intel-scroll">{scope==='groups'?(groups.data?<GroupRows items={groups.data} open={open}/>:<Loading error={groups.error}/>):
-        (archive.data?<>{archive.data.map(doc=><DocumentCard key={doc.id} doc={doc} onGroup={open} showMap={showMap} compact/>)}{!archive.data.length&&<Loading>Brak zapisów dla filtrów.</Loading>}</>:<Loading error={archive.error}/>)}</div>
+  const connections=useRead<Connection[]>(scope==='groups'&&!selection?'/connections':'',45_000);
+  const document=selection.startsWith('document:')?selection.slice(9):'';
+  const connection=selection.startsWith('connection:')?selection.slice(11):'';
+  const hasDetail=!!selection;
+  useEffect(()=>{
+    if(!hasDetail||!window.matchMedia('(max-width:740px)').matches)return;
+    const frame=requestAnimationFrame(()=>window.document.getElementById('ai-result-detail')?.scrollIntoView());
+    return ()=>cancelAnimationFrame(frame);
+  },[selection,hasDetail]);
+  return <div className={'intel-work-grid intel-results-view'+(hasDetail?' has-detail':'')}>
+    <section className="panel"><div className="panel-title"><h2><ListChecks size={16}/>Wyniki analiz</h2>
+      <div className="segments"><button className={scope==='results'?'active':''} onClick={()=>setScope('results')}>Najnowsze wyniki</button>
+        <button className={scope==='groups'?'active':''} onClick={()=>setScope('groups')}>Grupy</button></div></div>
+      {scope==='groups'?<>
+        <div className="filter intel-filter">
+          <select aria-label="Kategoria grupy" value={cat} onChange={e=>setCat(e.target.value)}><option value="">Kategorie</option>{Object.entries(categories).map(([v,[s]])=><option value={v} key={v}>{s}</option>)}</select>
+          <input aria-label="Kod państwa" maxLength={2} placeholder="Kod kraju" value={country} onChange={e=>setCountry(e.target.value.toUpperCase())}/>
+        </div>
+        <div className="intel-scroll">{groups.data?<GroupRows items={groups.data} open={open}/>:<Loading error={groups.error}/>}</div>
+      </>:<ResultsIndex/>}
     </section>
-    <div>{selection?<GroupDetail key={selection} id={selection} open={open} showMap={showMap}/>:
-      <section className="panel intel-pad"><Connections items={connections.data||[]} open={open}/></section>}</div>
+    {document?<ExactDocument key={document} id={document} open={open} showMap={showMap}/>:
+      connection?<ConnectionDetail key={connection} id={connection} open={open} showMap={showMap}/>:
+      selection?<div id="ai-result-detail"><GroupDetail key={selection} id={selection} open={open} showMap={showMap}/></div>:
+      scope==='groups'?<section className="panel intel-pad"><Connections items={connections.data||[]} open={open}/></section>:null}
   </div>;
 }
 function Briefings({open,showMap}:{open:(id:string)=>void;showMap:(key:string)=>void}) {

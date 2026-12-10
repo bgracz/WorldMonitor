@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Activity, ShieldCheck } from 'lucide-react';
 import { api, number, stamp } from './model';
+import { resultHref } from './intelligence-data';
 import { SmartSchedule,type Scheduler,type Selection,type BatchStats } from './smart-schedule';
 
 type NumericSource={value:string;unit:string;scale:number;context:string};
 type Diagnostic={phase?:string;http?:number;code?:string;limitSource?:string;providerName?:string;
   providerCode?:string;description?:string;retryAfter?:number;finish?:string;section?:string;refs?:string;group?:string;number?:string;unit?:string;scale?:number;context?:string;validator?:string;cause?:string;
   sourceNumbers?:NumericSource[];groups?:(Diagnostic&{code:string;group:string})[]};
+type LinkedResult={title:string;scope:string;status:string;reason:string|null;documentId:string|null;publication:'available'|'expired'|'unknown'|'none'};
 type Call={id:number;ts:number;kind:string;cost:number|null;reserved:number;elapsed:number|null;status:string;stage:number;
-  published:number;groups_n:number|null;accepted_n:number|null;input:number|null;output:number|null;reasoning:number|null;cached:number|null;generation:string|null;diagnostic:Diagnostic|null};
+  results:LinkedResult[];published:number;groups_n:number|null;accepted_n:number|null;input:number|null;output:number|null;reasoning:number|null;cached:number|null;generation:string|null;diagnostic:Diagnostic|null};
 export type Premium={model:string;provider:string;configured:boolean;tested:boolean;status:string;reason:string|null;until:number|null;
   guardBlocked:boolean;automatic:boolean;testGate:{reason:string;until?:number}|null;gate:{reason:string;until?:number}|null;error:{reason:string;at:number;diagnostic:Diagnostic}|null;
   account:{limit:number;remaining:number;monthly:number;balance:number;at:number}|null;
@@ -29,7 +31,9 @@ const amount=(nano:number|null|undefined)=>nano==null?'—':usd(nano)+' / ≈ '+
 const when=(t:number|null|undefined)=>t?stamp.format(t):'—';
 const ms=(n:number|null|undefined)=>n==null?'—':number.format(n)+' ms';
 const percent=(part:number,whole:number)=>whole?number.format(100*part/whole)+'%':'—';
-const outcomes:Record<string,string>={ok:'Zaakceptowana',pending:'Oczekuje na rozliczenie'};
+const outcomes:Record<string,string>={ok:'Zaakceptowana',pending:'Oczekuje na rozliczenie',częściowa:'Częściowa'};
+const resultStates:Record<string,string>={accepted:'Zaakceptowana',rejected:'Odrzucona',pending:'W toku',unknown:'Status niedostępny',unavailable:'Zapis historyczny'};
+const publications:Record<LinkedResult['publication'],string>={available:'Opublikowana',expired:'Dokument po retencji',unknown:'Brak zachowanego odnośnika',none:'Bez publikacji'};
 const diagLabels:Partial<Record<keyof Diagnostic,string>>={phase:'Etap',http:'HTTP',code:'Kod',limitSource:'Źródło limitu',providerName:'Dostawca',
   providerCode:'Kod dostawcy',description:'Komunikat',retryAfter:'Retry-After',finish:'Zakończenie',section:'Sekcja odpowiedzi',refs:'Odwołania',group:'Grupa',number:'Zakwestionowana liczba',unit:'Jednostka',scale:'Mnożnik',
   context:'Kontekst',validator:'Wersja walidatora',cause:'Przyczyna',sourceNumbers:'Wartości w dowodach'};
@@ -148,7 +152,14 @@ export function PremiumOperations({data,selection,active,refresh,blocked,jobName
           <div className="intel-pad"><small>Próba #{row.id} · {stages[row.stage]} · {row.published?'Opublikowana':'Bez publikacji'} · {row.cost==null?'Rezerwacja '+amount(row.reserved):amount(row.cost)}
             {row.groups_n&&row.groups_n>1?' · Zaakceptowane grupy: '+(row.accepted_n??0)+' / '+row.groups_n:''}
             {row.cached!=null?' · Cache: '+row.cached+' tokenów':''}{row.generation?' · '+row.generation:''}</small>
-            <DiagnosticRows diagnostic={row.diagnostic}/></div>
+            <DiagnosticRows diagnostic={row.diagnostic}/>
+            {row.results.length?<ul className="premium-linked-results">{row.results.map((result,i)=><li key={i}>
+              <strong>{result.title||result.scope||'Tytuł niedostępny'}</strong>
+              <small>{resultStates[result.status]||result.status} · {publications[result.publication]}{result.reason?' · '+result.reason:''}</small>
+              {result.documentId&&<code>{result.documentId}</code>}
+              {result.documentId&&result.publication==='available'&&<a className="outline"
+                href={resultHref('document',result.documentId)} aria-label={'Zobacz wyniki analizy · '+result.title}>Zobacz wyniki analizy</a>}
+            </li>)}</ul>:<small> · Brak przypisanych dokumentów</small>}</div>
         </details>)}
       </div>
     </section>

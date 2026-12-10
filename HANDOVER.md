@@ -1,4 +1,4 @@
-# GlobalPulse v0.2.2 PREMIUM
+# GlobalPulse v0.2.3 PREMIUM
 
 React/TypeScript/Vite, Leaflet + MarkerCluster, Express/Node 24 i SQLite. Jeden proces obsługuje dashboard, API i scheduler. v0.2 dodaje tabele `intel_*`, pełnotekstowy indeks i indeks kursora zdarzeń do istniejącego SQLite. Hasło i Nginx bez zmian. Filtry obserwowane i warstwy są zapisywane lokalnie w przeglądarce. Restart kończy sesje.
 
@@ -8,7 +8,7 @@ React/TypeScript/Vite, Leaflet + MarkerCluster, Express/Node 24 i SQLite. Jeden 
 
 Mikrus dawid141, https://globalpulse.bieda.it/. Wyślij `dist`, `reference`, `server`, `deploy`, `data/feeds.txt`, manifest i lockfile do `/opt/globalpulse/releases/<commit>`. Nadaj prawo odczytu plików wydania i wykonaj `npm ci --omit=dev`. Przed zmianą wydania wykonaj spójną kopię SQLite przez `node:sqlite.backup` i kopię konfiguracji z zachowaniem właściciela oraz trybu. Przełącz `/opt/globalpulse/current`, ustaw commit w `/etc/globalpulse/settings` i uruchom `globalpulse.service`. Dane /var/lib/globalpulse. Backend loopback 8793, istniejący Nginx TLS 8794. Login z /etc/globalpulse/login.json. Przy zmianie hasła w WebSSH użyj Basha do odczytu bez echa, przekaż hasło przez stdin do skryptu i zrestartuj usługę.
 
-GitHub `bgracz/WorldMonitor` (prywatny), gałąź rozwoju `feature/ai-smart-scheduling-v022`. Origin zawiera też historyczną `globalpulse-v0.1`. Autoryzowany dashboard API podaje hash wydania.
+GitHub `bgracz/WorldMonitor` (prywatny), gałąź rozwoju `feature/ai-intelligence-feed-v023`. Origin zawiera też historyczną `globalpulse-v0.1`. Autoryzowany dashboard API podaje hash wydania.
 
 ## Dane
 
@@ -92,3 +92,13 @@ Rollback używa ścieżki zapisanej w `/opt/globalpulse/pre-v022/release` i kopi
 Trzy rzeczywiste próby Analyst. Diagnostyka dwóch odrzuconych wskazała kontekst ceny Brent oraz zapis roku. Obie sytuacje objęto regresjami. Końcowa odpowiedź jakościowa po polsku przeszła walidację, została opublikowana w wątku „Weryfikacja v0.2.2 · ropa Brent”, kosztowała 0,00045099 USD i trwała 5,477 s. Rejestr odczytany po aktywacji obejmował 19 prób za 0,00755208 USD, pozostało 0,99244792 USD i zero rezerwacji nierozliczonych. Selekcja wydarzeń czekała na 13:00 UTC, wieczorny briefing zachował swoją pulę. Pakiety 1–3 i częściową publikację sprawdzono na atrapach, produkcyjny rejestr w tym odczycie nie zawierał jeszcze pakietu.
 
 89 testów Node, build oraz przebiegi Chromium 1440 × 900 i emulacja iPhone 390 × 844 przeszły. Po aktywacji próbka 15 s dała 4,09% CPU i 79 MiB RAM. Dane zajmowały 80 MiB, wydanie 105 MiB, kopia sprzed wdrożenia 78 MiB. Skuteczność i koszt automatycznych analiz należy porównywać po zebraniu rzeczywistych danych z pełnych okien.
+
+## AI Intelligence Feed v0.2.3
+
+Jeden panel jest częścią ustawień Dashboardu. Nowe instalacje i dotychczasowe ustawienia umieszczają go na górze; kolejność, zwinięcie i ukrycie zapisuje istniejący mechanizm układu. Ustalenia i obserwacje pochodzą z zapisanych interpretacji, hipotez oraz niepewności. Liczniki dnia używają strefy Europe/Warsaw. Istotne ustalenia to unikatowe stwierdzenia z analiz o wysokim priorytecie lub udokumentowanych odczytach urzędowych. Rozmowy Analyst pozostają w widoku rozmów.
+
+Autoryzowany GET `/api/intelligence/feed` odczytuje SQLite, buforuje projekcję przez 45 s, a widoczny panel odświeża się co 60 s. `/api/intelligence/results` udostępnia filtry i kursor po czasie oraz ID. Link `#ai-document/<id>` otwiera dokładny zapis; `#ai-connection/<id>` prowadzi do dowodów powiązania wykrytego regułami. Pełne dokumenty wykorzystują istniejącą prezentację interpretacji i dowodów.
+
+`intel_call_results` zapisuje cele przy rezerwacji i wynik walidacji na grupę. ID dokumentu powstaje w tej samej transakcji co publikacja, także przy częściowej akceptacji batch. Rejestr zachowuje referencję po retencji dokumentu. Historia starszych wywołań łączy wyłącznie zachowane dokładne ID; wpisy bez wystarczających danych mają jawny status. Punkty kontrolne pozwalają odtworzyć także wywołania powstałe podczas ewentualnego rollbacku.
+
+Wdrożenie v0.2.3 zachowuje model, prompty, limity, scheduler i ustawienia PREMIUM. Weryfikuj odczyt Feed i API bez autoryzacji oraz integralność SQLite. Testy tego wydania używają atrap i odczytów, dzięki czemu weryfikacja panelu nie wymaga płatnego wywołania. Rollback używa poprzedniego symlinku i ustawień zapisanych w `/opt/globalpulse/pre-v023`; zachowaj bieżącą bazę z historią kosztów i powiązań.

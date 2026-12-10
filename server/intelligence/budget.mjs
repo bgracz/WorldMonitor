@@ -1,3 +1,4 @@
+import { makeCallResults } from './call-results.mjs';
 import { DAY,debitHistory,protectedCalls,quota,scheduleView } from './scheduling.mjs';
 export const NANO=1_000_000_000;
 export const CAPS={rpm:3,day:48,month:1500,reserve:12,budget:NANO,output:2048,inputPrice:100,outputPrice:400};
@@ -42,6 +43,7 @@ export function makeBudget(db,limits) {
       if(!columns.includes(name))db.exec('ALTER TABLE intel_premium_calls ADD COLUMN '+name+' '+type);
     db.exec('COMMIT');
   } catch(e){db.exec('ROLLBACK');throw e;}
+  const results=makeCallResults(db);
   const query=(sql,...params)=>db.prepare(sql).get(...params);
   const meta=(key,fallback=null)=>{
     const row=query('SELECT value FROM intel_premium_meta WHERE key=?',key);
@@ -107,6 +109,7 @@ export function makeBudget(db,limits) {
       if(allocation.reason)return allocation;
       const {lastInsertRowid:id}=db.prepare('INSERT INTO intel_premium_calls(ts,kind,job,reserved,slot,brief_slot,groups_n,group_keys) VALUES(?,?,?,?,?,?,?,?)')
         .run(t,kind,job||null,amount,allocation.slot??null,allocation.briefSlot??null,options.groups??null,options.keys?.length?JSON.stringify(options.keys):null);
+      results.add(id,options.targets??[]);
       return {id};
     });
   }
@@ -116,6 +119,7 @@ export function makeBudget(db,limits) {
       db.prepare(`UPDATE intel_premium_calls SET cost=?,elapsed=?,status=?,stage=?,input=?,output=?,
         reasoning=?,cached=?,diagnostic=?,settled_at=?,accepted_n=? WHERE id=?`).run(cost,elapsed,status,stage,
         usage.input??null,usage.output??null,usage.reasoning??null,usage.cached??null,diagnostic?JSON.stringify(diagnostic):null,cost===null?null:t,acceptedGroups,id);
+      results.settle(id,status,diagnostic);
       guard(id,cost);
     });
   }
@@ -129,7 +133,10 @@ export function makeBudget(db,limits) {
       guard(id,cost);
     });
   }
-  const publish=id=>db.prepare("UPDATE intel_premium_calls SET published=1 WHERE id=? AND status IN ('ok','częściowa')").run(id);
+  function publish(id,scope,document,title) {
+    db.prepare("UPDATE intel_premium_calls SET published=1 WHERE id=? AND status IN ('ok','częściowa')").run(id);
+    results.publish(id,scope,document,title);
+  }
   const pending=t=>db.prepare(`SELECT id,generation FROM intel_premium_calls WHERE cost IS NULL AND generation IS NOT NULL
     AND ts<? AND coalesce(reconciled_at,0)<? ORDER BY ts LIMIT 2`).all(t-60_000,t-300_000);
   const touched=(id,t)=>db.prepare('UPDATE intel_premium_calls SET reconciled_at=? WHERE id=?').run(t,id);
@@ -182,7 +189,9 @@ export function makeBudget(db,limits) {
     stats.median=delays.length?(delays[Math.floor((delays.length-1)/2)]+delays[Math.floor(delays.length/2)])/2:0;
     stats.p95=delays[Math.ceil(delays.length*.95)-1]??0;
     stats.averageSuccess=successSettled?Math.round(successCost/successSettled):null;
-    const history=rows.slice(-32).reverse().map(({diagnostic,...row})=>({...row,diagnostic:diagnostic?JSON.parse(diagnostic):null}));
+    const recent=rows.slice(-32).reverse();
+    const documents=results.read(recent.map(row=>row.id));
+    const history=recent.map(({diagnostic,...row})=>({...row,diagnostic:diagnostic?JSON.parse(diagnostic):null,results:documents.get(row.id)??[]}));
     const todayRows=today(s);
     const reserved=protectedCalls(t,s.reset,todayRows,'event');
     const scheduler={...scheduleView(t,todayRows),reserved,protectedCost:reserved*protectedPrice,
@@ -190,5 +199,5 @@ export function makeBudget(db,limits) {
     return {balance:s,stats,scheduler,batching,errors,daily:[...daily.values()],tasks,last,history,limits,
       projected:Math.round(s.spent*(s.reset-s.monthStart)/Math.max(DAY,t-s.monthStart))};
   }
-  return {meta,set,totals,check,reserve,settle,receive,reconcile,publish,pending,touched,prune,overview};
+  return {meta,set,totals,check,reserve,settle,receive,reconcile,publish,pending,touched,prune,overview,backfill:results.backfill};
 }

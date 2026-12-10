@@ -64,6 +64,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   const process=makeProcessing(memory);
   const canWrite=()=>store.canWrite();
   const router=makeRouter(db,{env,fetcher,now,canWrite});
+  router.backfill();
   const selection=makeSelection(memory);
   const retention=Math.max(14,Math.min(90,Number(env.GP_AI_RETENTION_DAYS)||90));
   let running=false,stopped=false,lastPrune=0,lastBriefPlan=0;
@@ -105,7 +106,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const body={summary,evidence,sections,mode:ai.result?'llm':'rules',reason:ai.reason??null,
       interpretation:ai.result?.interpretation??[],hypotheses:ai.result?.hypotheses??[],uncertainties:ai.result?.uncertainties??[]};
     memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:ai.model||'rules',body,elapsed:ai.elapsed||0,cacheKey});
-    if(ai.result)router.publish(ai.id);
+    if(ai.result)router.publish(ai.id,scope,j.id,title);
     if(review&&ai.id)selection.attempt(review,now(),!!ai.result,ai.result?review.reason:ai.reason);
     if(!ai.result&&evidence.length)memory.stats('deferred',1,now());
     memory.stats(kind==='brief'?'briefs':'analyses',1,now());
@@ -127,7 +128,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const expired=report&&j.payload.at&&Math.floor(j.payload.at/DAY)!==Math.floor(now()/DAY);
     const ai=expired?{reason:'okno-briefingu-minęło'}:await router.analyze({kind:callKind,
       task:j.kind==='brief'?j.payload.mode:callKind,job:j.id,scheduled:!j.payload.manual,critical:review?.critical,report,
-      groupId:review?.scope,question:j.payload.question??title,evidence,recent:context});
+      groupId:review?.scope,target:{scope,title},question:j.payload.question??title,evidence,recent:context});
     const pending=postponement(j,ai);
     if(pending)return pending;
     if(review&&j.kind==='rank'&&!ai.id) {
@@ -139,7 +140,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   function eventSpec(j,g,review) {
     const earlier=memory.documents({kind:'analysis',scope:g.id,limit:2}).map(d=>d.body.summary);
     return {job:j,kind:'analysis',scope:g.id,title:g.title,cat:g.cat,country:g.country,start:g.first,end:g.last,
-      evidence:uniqEvidence(g.evidence),summary:g.rationale,sections:{group:[{id:g.id,title:g.title}],verification:g.verification,
+      evidence:uniqEvidence(g.evidence),summary:g.rationale,sections:{group:[{id:g.id,title:g.title,level:g.level}],region:g.region,verification:g.verification,
         selection:{reason:review.reason,score:review.score,factors:review.factors}},
       context:earlier,review};
   }

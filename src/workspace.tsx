@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Grip, X } from 'lucide-reac
 import { saved } from './layers';
 
 export const panels = {
-  monitor:'Strumień wydarzeń', markets:'Monitor gospodarczy', maritime:'Monitor morski',
+  intelligence:'AI Intelligence Feed', monitor:'Strumień wydarzeń', markets:'Monitor gospodarczy', maritime:'Monitor morski',
   activity:'Aktywność globalna', energy:'Monitor energii i surowców', timeline:'Oś czasu',
   sources:'Centrum źródeł', live:'Transmisje informacyjne'
 };
@@ -30,7 +30,9 @@ export const defaultPrefs:Preferences={order:panelOrder,hidden:[],closed:[],dens
   preset:'Global Overview',markers:'cluster',markets:defaultMarkets};
 export function readPreferences():Preferences {
   const x={...defaultPrefs,...saved<Partial<Preferences>>('gp-workspace',{})};
-  return {...x,order:[...new Set([...x.order.filter(id=>panelOrder.includes(id)),...panelOrder])]};
+  const order=x.order.filter(id=>panelOrder.includes(id));
+  if(!order.includes('intelligence'))order.unshift('intelligence');
+  return {...x,order:[...new Set([...order,...panelOrder])]};
 }
 const PanelContext=createContext<{id:PanelId; closed:boolean; toggle:()=>void; start:()=>void}|null>(null);
 export function PanelControls() {
