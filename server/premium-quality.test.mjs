@@ -68,3 +68,15 @@ test('Benchmark · lokalna data ostrzeżenia NWS oraz data UTC odczytu',()=>{
   for(const date of ['8 grudnia 2026','9 grudnia 2025','31 listopada 2026'])
     assert.throws(()=>validateAnswer(response('Ostrzeżenie odnotowano '+date+'.'),evidence),{code:'błędne-daty'});
 });
+
+test('Benchmark · zakres CVSS i powtórzenie istniejących oznaczeń dowodów',()=>{
+  const evidence=[{id:'E1',title:'Biuletyn, CVSS 9.1'},{id:'E6',title:'Biuletyn, CVSS 9.8'}];
+  const response=text=>JSON.stringify({
+    interpretation:[{text,refs:['E1','E6']}],
+    hypotheses:[{text:'Dodatkowe ustalenia mogą zmienić ocenę.',refs:['E1']}],
+    uncertainties:[{text:'Dostarczone źródła mają ograniczony zakres.',refs:['E6']}]
+  });
+  assert.ok(validateAnswer(response('Oceny z E1 i E6 mieszczą się w zakresie 9,1-9,8.'),evidence));
+  assert.throws(()=>validateAnswer(response('Oceny z E7 i E6 mieszczą się w zakresie 9,1-9,8.'),evidence),{code:'błędne-odwołania'});
+  assert.throws(()=>validateAnswer(response('Oceny z E1 i E6 mieszczą się w zakresie 9,1-9,9.'),evidence),{code:'błędne-liczby'});
+});

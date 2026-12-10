@@ -37,6 +37,7 @@ const calendar=/\b(?:\d{4}-\d{2}-\d{2}(?=\b|T\d)|\d{1,2}[./]\d{1,2}[./]\d{4}\b)/
 const calendarPl=new RegExp(String.raw`\b(\d{1,2})\s+(${months.join('|')})(?:\s+(\d{4}))?\b`,'gi');
 const calendarEn=new RegExp(String.raw`\b(${englishMonths.map(name=>name.length>3?name.slice(0,3)+'(?:'+name.slice(3)+')?':name).join('|')})\s+(\d{1,2})(?:,\s*(\d{4}))?\b`,'gi');
 const cve=/\bCVE-\d{4}-\d{4,}\b/gi;
+const evidenceLabel=/\bE[1-9]\d*\b/g;
 const datePart=(month,day)=>String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
 function dates(text) {
   const values=(text.match(calendar)||[]).map(s=>{
@@ -62,7 +63,7 @@ function evidenceDates(text,observed) {
     return inferred?{...mark,year:String(inferred)}:mark;
   });
 }
-const numeric=text=>(text.match(/[+−-]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?/g)||[])
+const numeric=text=>(text.replace(/(?<=\d)[–-](?=\d)/g,' ').match(/[+−-]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?/g)||[])
   .map(s=>Number(s.replace(/[ \u00a0\u202f]/g,'').replace(',','.').replace('−','-')));
 const timestamp=value=>Number.isFinite(value)&&Math.abs(value)<=8.64e15?new Date(value).toISOString():undefined;
 const isReasoning=text=>/<\/?(?:think|analysis|reasoning)\b|\b(?:chain of thought|proces rozumowania)\s*:|^\s*(?:analysis|reasoning|rozumowanie)\s*:/iu.test(text);
@@ -103,7 +104,8 @@ function validateEvidence(value,evidence) {
       throw fail('błędne-daty',diagnostic);
     const ids=(support.match(cve)||[]).map(x=>x.toUpperCase());
     if((text.match(cve)||[]).some(x=>!ids.includes(x.toUpperCase())))throw fail('błędne-odwołania',diagnostic);
-    const strip=s=>s.replace(calendar,'').replace(calendarPl,'').replace(calendarEn,'').replace(cve,'');
+    if((text.match(evidenceLabel)||[]).some(ref=>!row.refs.includes(ref)))throw fail('błędne-odwołania',diagnostic);
+    const strip=s=>s.replace(calendar,'').replace(calendarPl,'').replace(calendarEn,'').replace(cve,'').replace(evidenceLabel,'');
     const supportedNumbers=numeric(strip(support));
     if(numeric(strip(text)).some(n=>!supportedNumbers.includes(n)))throw fail('błędne-liczby',diagnostic);
     row.text=text;
@@ -248,7 +250,7 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
   }
   function build(task,question,evidence,recent) {
     const isBrief=['morning','evening','weekly'].includes(task);
-    const briefRule=isBrief?' W narracji używaj określeń jakościowych. Dokładne daty, kody i wartości udostępnia tabela dowodów. Unikaj wyliczania nowych wartości i pisania identyfikatorów dowodów w polu text.':'';
+    const briefRule=isBrief?' W polu text opisuj znaczenie i niepewność jakościowo, bez liczb, dat, identyfikatorów i wyliczeń. Tabela dowodów zawiera wartości, nazwy instrumentów oraz kody. Określenia typu „wzrost”, „spadek” i „rozbieżne sygnały” mogą opisywać tylko zacytowane dowody. Identyfikatory podawaj wyłącznie w refs.':'';
     const prompt=systemPrompt+'\n'+taskInstructions[task]+briefRule;
     const payload={task,question:redact(question).slice(0,420),
       evidence:evidence.slice(0,14).map(({id,title,source,detail,ts,published,verification})=>
