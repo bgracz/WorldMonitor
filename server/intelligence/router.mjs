@@ -34,6 +34,7 @@ const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&
   Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
 const months='stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia'.split(' ');
 const englishMonths='January February March April May June July August September October November December'.toLowerCase().split(' ');
+const statedYear=/(?:(?:\b(?:w\s+)?roku|\b(?:w|od|do))\s+(\d{4})(?!\d|[.,/-]\d|\s*[%$€]|\s*(?:USD|EUR|PLN)\b)|\b(\d{4})\s*(?:r\.(?!\p{L})|roku\b))/giu;
 const calendar=/\b(?:\d{4}-\d{2}-\d{2}(?=\b|T\d)|\d{1,2}[./]\d{1,2}[./]\d{4}\b)/g;
 const calendarPl=new RegExp(String.raw`\b(\d{1,2})\s+(${months.join('|')})(?:\s+(\d{4}))?\b`,'gi');
 const calendarEn=new RegExp(String.raw`\b(${englishMonths.map(name=>name.length>3?name.slice(0,3)+'(?:'+name.slice(3)+')?':name).join('|')})\s+(\d{1,2})(?:,\s*(\d{4}))?\b`,'gi');
@@ -102,14 +103,17 @@ function validateEvidence(value,evidence) {
     const dateSet=inputs.flatMap(x=>x.dates);
     const dateCount=[calendar,calendarPl,calendarEn].reduce((count,pattern)=>count+(text.match(pattern)||[]).length,0);
     const requestedDates=dates(text);
-    if(dateCount!==requestedDates.length||requestedDates.some(mark=>!dateSet.some(d=>d.pair===mark.pair&&(!mark.year||mark.year===d.year))))
+    const bareDateMentions=text.replace(calendar,' ').replace(calendarPl,' ').replace(calendarEn,' ');
+    const years=[...bareDateMentions.matchAll(statedYear)].map(match=>match[1]||match[2]);
+    if(dateCount!==requestedDates.length||years.some(year=>!dateSet.some(d=>d.year===year))||
+      requestedDates.some(mark=>!dateSet.some(d=>d.pair===mark.pair&&(!mark.year||mark.year===d.year))))
       throw fail('błędne-daty',diagnostic);
     const ident=x=>x.toUpperCase().replace(/\s+/g,'');
     const ids=(support.match(technical)||[]).map(ident);
     if((text.match(technical)||[]).some(x=>!ids.includes(ident(x))))throw fail('błędne-odwołania',diagnostic);
     if((text.match(evidenceLabel)||[]).some(ref=>!row.refs.includes(ref)))throw fail('błędne-odwołania',diagnostic);
     const strip=s=>s.replace(/T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?/g,'').replace(calendar,'')
-      .replace(calendarPl,'').replace(calendarEn,'').replace(technical,'').replace(evidenceLabel,'');
+      .replace(calendarPl,'').replace(calendarEn,'').replace(statedYear,'').replace(technical,'').replace(evidenceLabel,'');
     const proof=row.refs.map(id=>{
       const evidence=lookup.get(id);
       return {title:strip(evidence.title||''),detail:strip(evidence.detail||'')};
@@ -268,7 +272,7 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     const briefRule=isBrief?' W polu text opisuj znaczenie i niepewność jakościowo, bez liczb, dat, identyfikatorów i wyliczeń. Tabela dowodów zawiera wartości, nazwy instrumentów oraz kody. Określenia typu „wzrost”, „spadek” i „rozbieżne sygnały” mogą opisywać tylko zacytowane dowody. Identyfikatory podawaj wyłącznie w refs.':'';
     const instruction=groups?'\nDla każdej grupy zwróć osobny obiekt według formatu powyżej. Użyj klucza analyses z obiektem, w którym klucze to identyfikatory grup. Dowody i wnioski przypisuj wyłącznie do właściwej grupy. Pisz zwięźle.':'';
     const prompt=systemPrompt+'\n'+taskInstructions[task]+briefRule+
-      ' W razie niejednoznacznych jednostek lub formatu liczb podaj jakościowy opis. Nie wyliczaj wartości bez porównywalnych danych.'+instruction;
+      ' W razie niejednoznacznych jednostek lub formatu liczb podaj jakościowy opis. Nie wyliczaj wartości bez porównywalnych danych. Podawaj datę tylko gdy jest potrzebna, w formacie RRRR-MM-DD.'+instruction;
     const clean=({id,title,source,detail,ts,published,verification})=>
       ({id,title:redact(title).slice(0,185),source:redact(source).slice(0,80),detail:redact(detail).slice(0,210),
         date:timestamp(ts),published:timestamp(published),verification:redact(verification).slice(0,32)});

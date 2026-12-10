@@ -312,3 +312,36 @@ test('Agent publishes only valid batch groups with remapped source URLs and does
   assert.equal(agent.operations().premium.balance.day,2);
   assert.equal(store.db.prepare("select state from intel_jobs where id='rank:duplicate'").get().state,'skipped');
 });
+
+test('A dated source supports an explicit year, but not a different year or a price with that number',()=>{
+  const text='W 2026 r. odczyt Brent wynosił 101,36 USD za baryłkę.';
+  const proof=[{id:'E3',title:'Brent USD',detail:'101,36 USD za baryłkę',date:'2026-12-08T00:00:00Z'}];
+  const response=value=>JSON.stringify(Object.fromEntries(['interpretation','hypotheses','uncertainties']
+    .map(field=>[field,[{text:value,refs:['E3']}]])));
+  assert.ok(validateAnswer(response(text),proof));
+  assert.throws(()=>validateAnswer(response(text.replace('2026','2025')),proof),{code:'błędne-daty'});
+  assert.throws(()=>validateAnswer(response('Cena ropy Brent wynosiła 2026 USD.'),proof),{code:'błędne-liczby'});
+});
+
+test('Fresh critical data wakes a paced rank job and uses one future event credit',async t=>{
+  const time=Date.UTC(2026,11,10,0,30);
+  const fixture=setup(t,{time,predict:body=>{
+    const payload=JSON.parse(body.messages[1].content);
+    if(payload.task==='test')return validResponse();
+    const ref=payload.evidence[0].id;
+    const analyzed=Object.fromEntries(Object.keys(answer).map(field=>[field,[{text:'Dodatkowe odczyty są potrzebne.',refs:[ref]}]]));
+    return validResponse({...priorTests.at(-1),content:JSON.stringify(analyzed)});
+  }});
+  const {store,router,config,fetcher}=fixture;
+  assert.ok((await router.test()).result);
+  store.record('usgs',{events:[{id:'critical-after-delay',cat:'earthquake',title:'Wstrząs sejsmiczny o magnitudzie 7.1',
+    detail:'M 7.1',ts:time-1000,url:'https://example.invalid/quake-critical',lat:21,lon:40,accuracy:'USGS',high:true}]},time);
+  const agent=createAgent(store,{auto:false,now:()=>time,fetcher,env:config});
+  agent.job({id:'rank:delay',kind:'rank',due:time+30*60_000});
+  agent.job({id:'cluster:urgent',kind:'cluster'});
+  await agent.tick({scheduler:false});
+  const call=store.db.prepare("select * from intel_premium_calls where job='rank:delay'").get();
+  assert.ok(call?.slot>time);
+  assert.equal(call.status,'ok');
+  assert.equal(agent.operations().premium.balance.day,2);
+});

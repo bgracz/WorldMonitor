@@ -148,6 +148,8 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const checked=candidates.map(g=>selection.evaluate(g.id,g,t,settings));
     selection.screen(checked,t);
     const ready=checked.filter(x=>x.change&&x.group.evidence.length).sort((a,b)=>b.score-a.score||b.group.last-a.group.last||a.scope.localeCompare(b.scope));
+    const constrained=router.gate('event')?.reason==='okno-harmonogramu';
+    if(constrained)ready.sort((a,b)=>Number(b.critical)-Number(a.critical)||b.score-a.score);
     const head=ready[0];
     if(!head)return {skip:'brak-istotnych-zmian'};
     const gate=router.gate('event',{critical:head.critical});
@@ -263,11 +265,20 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     return {group:group.map(g=>({id:g.id,title:g.title,level:g.level,country:g.country,cat:g.cat,eventKey:g.event_key})),
       counts:countsNow,previous:countsBefore,coverage:'Liczby dotyczą danych zgromadzonych przez GlobalPulse.'};
   }
+  function wakeCritical(t,settings) {
+    if(!settings.active||!router.status().automatic||router.gate('event',{critical:true}))return;
+    const fresh=memory.groups({since:t-6*HOUR,priority:4,limit:10}).find(g=>g.updated===t&&
+      selection.evaluate(g.id,g,t,settings).critical);
+    if(!fresh)return;
+    const waiting=db.prepare("UPDATE intel_jobs SET due=?,priority=max(priority,92),error=NULL WHERE kind='rank' AND state='waiting' AND due>?")
+      .run(t,t);
+    if(!waiting.changes&&!pendingJob('rank'))job({id:'rank:critical:'+fresh.id+':'+fresh.revision,kind:'rank',priority:92});
+  }
   async function execute(j) {
     const t=now(),settings=memory.settings();
     if(j.kind==='cluster') {
       const {n,backlog}=process.batch(t,settings);
-      if(n)alerts(t,settings);
+      if(n){alerts(t,settings);wakeCritical(t,settings);}
       if(backlog)job({id:j.id+':'+memory.metadata('cursor',['',''])[1],kind:'cluster',due:t});
       return;
     }
