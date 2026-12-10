@@ -149,3 +149,54 @@ oceny relacji na rzeczywistych materiałach produkcyjnych.
 Kontrola przykładowych relacji na Mikrusie wykryła pomylenie taryfy za
 energię z cłem. Reguła `kg-2` ogranicza dopasowania do kontekstu handlu i
 zachowuje ślad korekty w istniejących krawędziach.
+
+### Produkcja v0.3.0 · 10.12.2026
+
+- [GlobalPulse](https://globalpulse.bieda.it/) · `globalpulse.service` ·
+  `2c1308b37b602f81603258b666286a866e52d1ba` · tag `v0.3.0`.
+- Po pierwszym automatycznym rollbacku wykonano etapowy start workera,
+  następnie wznowiono źródła i agenta. Włączono `GP_KG_AI_CONTEXT=1`.
+  Dzienny/miesięczny limit 48/1500 i budżet 1 USD. Dotychczasowy ledger
+  28 wywołań i 10 695 420 nano USD zachowany. Zero wywołań testowych
+  OpenRouter. Bez zmian poświadczeń, domeny i limitów systemd.
+- SQLite `quick_check=ok`, 0 złamanych referencji, 0 krawędzi bez
+  wspierającego dowodu. HTTPS 200 i prywatne endpointy 401 bez sesji.
+  Źródła i pozostałe usługi działały po wdrożeniu. Korekta `kg-2` oznaczyła
+  8 krawędzi jako nieaktualne i zachowała dowody oraz rewizje.
+- Próbka produkcyjna. 7 304 encje, 9 689 krawędzi, 3 024 dowody,
+  2 803 odczyty, 391 odrzuconych kandydatów. Typy po kolei LOCATED_IN 1165,
+  PART_OF 1247, MENTIONED_IN 79, OBSERVED_FOR 2803, RELATED_TO 1310,
+  PRECEDES 148, SAME_TOPIC 102, EXPOSED_TO 3, DEPENDS_ON 29, SUPPORTS 2803.
+  CONTRADICTS 0 w tym pomiarze. Kursor 7 dni w toku, 6 988 rekordów
+  backfillu i pusta kolejka nowych danych w chwili pomiaru.
+- Produkcyjne porównanie 100 notowań i 50 odczytów portów ze źródłowymi
+  wierszami oraz 100 krawędzi strukturalnych i czasowych z surowymi
+  rekordami lub definicją okresu. Wszystkie zgodne w tych próbkach.
+  Przegląd materiałów wykazał błędną kwalifikację kontekstu taryfy
+  energetycznej. Krawędź historyczna zachowana z jakością 0.
+- Przykłady GUI. Brent spot → Ropa naftowa ← WTI spot, z odczytami FRED
+  8.12. Rotterdam i Singapur prowadzą do sektora transportu morskiego,
+  z udokumentowanymi zawinięciami 4.12. Materiały o eksporcie pojazdów z Chin
+  i przygotowaniach UE do zmian polityki handlowej mają wspólny temat
+  i odrębne dowody. Relacja `relation:b27146317fc2b72dbc79298cfd7dcfba`.
+- Operacyjne dane ok. 92 → 112 MiB, graf w SQLite 15,4 MiB, WAL 1 MiB,
+  wolne 5 672 MiB. Próbka workera po wdrożeniu ok. 3,6% rdzenia, RSS
+  156 MiB; cgroup ok. 147 MiB w tej próbce i 218 MiB podczas startu.
+  Konserwacja zmniejszyła odczyt rozmiaru o ok. 0,67 MiB. Usunięto
+  wyłącznie przesłane paczki wdrożeniowe, zachowano starsze wydania i kopie.
+- Spójna kopia i konfiguracja w `/opt/globalpulse/pre-v030/`.
+  Sprawdzone poprzednie wydanie `6f759854aa7d09c30d050eecdc25b507f54ea318`.
+  Powrót przez symlink i konfigurację, z bazą bieżącą i procedurą w
+  [docs/knowledge.md](docs/knowledge.md).
+- Końcowo 102/102 testów, build i weryfikacja Chromium 1440 × 900,
+  1920 × 1080 oraz emulacja iPhone’a 390 × 844. Końcowy benchmark
+  syntetyczny 100 tys. zdarzeń i 7 693 grup, 37,6 s indeksowania,
+  8,7 s ponownego przetwarzania, p50 4,05 ms i p95 5,52 ms. Brak
+  przyrostu liczby krawędzi i dowodów po powtórzeniu. 139,5 MiB całej testowej
+  bazy, RSS 96,5 MiB średnio i 101,3 MiB w szczycie próbkowania.
+- Zestaw relacji stanowią 120 wariantów z 20 scenariuszy. Weryfikacja
+  100 relacji produkcyjnych sprawdza poprawność strukturalną, czasową i
+  referencje. Pełny ręcznie oznaczony korpus publikacji i długotrwały trend
+  zasobów pozostają do zebrania. Brak automatycznej ekstrakcji relacji
+  przyczynowych. Łączenie encji ma wąskie reguły i nie próbuje dopasować
+  dowolnych organizacji lub spółek po podobieństwie.
