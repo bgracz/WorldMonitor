@@ -84,3 +84,11 @@ Migracja zachowuje wszystkie wiersze rejestru. Historyczne kategorie obciążaj�
 Testy lokalne obejmują 48 godzin oraz pełne 31 dni. Przy stałym obciążeniu symulacja osiągnęła odpowiednio 96 i 1488 prób. Symulowane 1488 prób kosztowało 0,55056 USD przy zadanej stawce testowej; pomiar produkcji jest odrębny. Dwie doby bez kandydatów zużyły wyłącznie 24 prób chronionych. Weryfikacja obejmuje częściowe pakiety, brak mieszania dowodów, zmiany czasu, restart, błąd dostawcy, miesięczną rezerwę i limit finansowy.
 
 Rollback używa ścieżki zapisanej w `/opt/globalpulse/pre-v022/release` i kopii `settings` z tego katalogu. Zatrzymaj usługę, atomowo przełącz symlink, przywróć ustawienia i uruchom usługę. Pozostaw działającą bazę oraz klucz. Kopia SQLite jest przeznaczona do odtworzenia po uszkodzeniu bazy, ponieważ przy rutynowym rollbacku usunęłaby nowszą historię.
+
+### Produkcja v0.2.2
+
+10.12.2026 wdrożono commit `0c6c510216903060a2e97d10eb680ab582a37955`, tag `v0.2.2`, na Mikrusie. HTTPS 200, prywatne API 401, zapis bez Origin 403, SQLite quick_check poprawny. Kopia sprzed migracji obejmuje 18 363 zdarzenia, 94 dokumenty, 56 alertów, rozmowę i 16 prób za 0,00617472 USD. Te same liczby odczytano po migracji. Klucz OpenRouter zachował limit 1 USD, poświadczenie systemd pozostało bez zmian. Automatyzacja włączona, profil BALANCED i interwał z profilu.
+
+Trzy rzeczywiste próby Analyst. Diagnostyka dwóch odrzuconych wskazała kontekst ceny Brent oraz zapis roku. Obie sytuacje objęto regresjami. Końcowa odpowiedź jakościowa po polsku przeszła walidację, została opublikowana w wątku „Weryfikacja v0.2.2 · ropa Brent”, kosztowała 0,00045099 USD i trwała 5,477 s. Rejestr odczytany po aktywacji obejmował 19 prób za 0,00755208 USD, pozostało 0,99244792 USD i zero rezerwacji nierozliczonych. Selekcja wydarzeń czekała na 13:00 UTC, wieczorny briefing zachował swoją pulę. Pakiety 1–3 i częściową publikację sprawdzono na atrapach, produkcyjny rejestr w tym odczycie nie zawierał jeszcze pakietu.
+
+89 testów Node, build oraz przebiegi Chromium 1440 × 900 i emulacja iPhone 390 × 844 przeszły. Po aktywacji próbka 15 s dała 4,09% CPU i 79 MiB RAM. Dane zajmowały 80 MiB, wydanie 105 MiB, kopia sprzed wdrożenia 78 MiB. Skuteczność i koszt automatycznych analiz należy porównywać po zebraniu rzeczywistych danych z pełnych okien.
