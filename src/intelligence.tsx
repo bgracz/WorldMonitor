@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Activity, ArrowLeft, ArrowRight, Bell, Bookmark, Calendar, Check, ChevronRight, CirclePause, Clipboard, Crosshair, Filter, GitBranch, ListChecks, Play, Search, Sparkles } from 'lucide-react';
 import { api, categories, number, palette, stamp, type Category } from './model';
 import { PremiumOperations, type Premium } from './premium';
+import type { Selection } from './smart-schedule';
 import './intelligence.css';
 
 const base='/api/intelligence';
@@ -13,7 +14,7 @@ const regionLabels:Record<string,string>={Europe:'Europa',Africa:'Afryka',Americ
 const sourceKind:Record<string,string>={official:'Dane urzędowe',multiple:'Wielu wydawców',unconfirmed:'Doniesienie',media:'Doniesienie',reported:'Zdarzenie raportowane',signal:'Sygnał'};
 const jobName:Record<string,string>={cluster:'Przetwarzanie źródeł',rank:'Selekcja wydarzeń',event:'Analiza wydarzenia',brief:'Briefing',
   country:'Analiza obszaru',connections:'Szukanie powiązań',pair:'Analiza powiązania',analyst:'Pytanie użytkownika',region:'Aktualizacja regionów'};
-const jobState:Record<string,string>={done:'Zakończone',failed:'Błąd',running:'W toku',waiting:'W kolejce'};
+const jobState:Record<string,string>={done:'Zakończone',failed:'Błąd',running:'W toku',waiting:'W kolejce',skipped:'Pominięte'};
 export type Evidence={id:string;key?:string;title:string;url:string;source:string;detail:string;ts:number;verification:string;lat?:number|null;lon?:number|null;origins?:{source:string;url:string}[]};
 type Statement={text:string;refs:string[]};
 export type Group={id:string;title:string;cat:Category;country:string;region:string;first:number;last:number;updated:number;score:number;level:number;
@@ -22,7 +23,7 @@ export type IntelDocument={id:string;title:string;kind:string;scope:string;count
   body:{summary:string;mode:'rules'|'llm';reason?:string|null;cached?:boolean;evidence:Evidence[];
     interpretation:Statement[];hypotheses:Statement[];uncertainties:Statement[];
     sections?:{group?:{id:string;title:string;cat?:Category;country?:string;level?:number}[];quotes?:Evidence[];
-      counts?:{cat:Category;n:number}[];previous?:number;dayCount?:number;weekShown?:number;coverage?:string;
+      selection?:{reason:string;score:number;factors:Record<string,number>};counts?:{cat:Category;n:number}[];previous?:number;dayCount?:number;weekShown?:number;coverage?:string;
       connections?:{id:string;basis:string}[];previousReports?:string[]}}};
 type Alert={id:string;group_id:string|null;cat:Category;country:string;created:number;updated:number;seen:number;archived:number;level:number;
   body:{title:string;summary:string;rationale:string;certainty:string;evidence:Evidence[];eventKey?:string;location?:string}};
@@ -33,7 +34,7 @@ type Summary={groups:Group[];latest:IntelDocument|null;alerts:Alert[];unread:num
 type Settings={active:boolean;profile:'ECO'|'BALANCED'|'INTENSIVE';watches:string[];regions:string[];muted:string[];alertLevel:number;interval:number};
 type Daily={day:number;processed:number;merged:number;analyses:number;briefs:number;alerts:number;connections:number;failures:number;deferred:number;cache:number};
 type Ops={settings:Settings;current:{kind:string;started:number}|null;jobs:{id:string;kind:string;state:string;created:number;finished:number|null;error:string|null;attempts:number}[];
-  daily:Daily[];categories:{cat:Category;n:number}[];premium:Premium;
+  daily:Daily[];categories:{cat:Category;n:number}[];premium:Premium;scheduling:Selection;
   lastActivity:number|null;lastProcessing:number|null;available:boolean;
   metrics:{processed:number;merged:number;deferred:number;cache:number;failures:number;groups:number;analyses:number;connections:number;briefs:number;alerts:number;received:number;meanElapsed:number};
   retention:number};
@@ -89,6 +90,9 @@ function DocumentCard({doc,onGroup,showMap,compact=false}:{doc:IntelDocument;onG
     <div className="intel-meta"><span>{stamp.format(doc.period_start)} – {stamp.format(doc.period_end)}</span><span>Utworzono {stamp.format(doc.created)}</span>
       {doc.elapsed>0&&<span>{number.format(doc.elapsed/1000)} s LLM</span>}{body.cached&&<span>Pamięć podręczna</span>}</div>
     <p>{body.summary}</p>{body.reason&&<p className="intel-note">Analiza modelu: {body.reason}.</p>}
+    {body.sections?.selection&&<details className="premium-call"><summary>Uzasadnienie wyboru · {body.sections.selection.score} pkt</summary>
+      <p className="intel-note">{body.sections.selection.reason} · {Object.entries(body.sections.selection.factors)
+        .map(([key,value])=>key+' '+value).join(' · ')}</p></details>}
     {!!body.sections?.group?.length&&onGroup&&<div className="intel-chips">{body.sections.group.map(g=><button key={g.id} className="outline" onClick={()=>onGroup(g.id)}>
       {g.title}<ChevronRight size={12}/></button>)}</div>}
     {!!body.sections?.counts?.length&&<div className="intel-chips">{body.sections.counts.slice(0,8).map(c=><span key={c.cat}>{palette(c.cat)[0]} · {number.format(c.n)}</span>)}
@@ -344,7 +348,7 @@ function Operations() {
       <div className="intel-flow-list">{flow.map(([name,value],i)=><div key={name}><span className={i===5&&data.current?'processing':''}/>
         <strong>{name}</strong><small>{value}</small></div>)}</div>
     </section>
-    <PremiumOperations data={data.premium} refresh={refresh} blocked={!data.available} jobName={jobName}/>
+    <PremiumOperations data={data.premium} selection={data.scheduling} active={settings.active} refresh={refresh} blocked={!data.available} jobName={jobName}/>
     <div className="intel-work-grid">
       <section className="panel"><div className="panel-title"><h2><Filter size={16}/>Sterowanie agentem</h2><button className="outline" onClick={()=>void save({active:!settings.active})}>
         {settings.active?<CirclePause size={14}/>:<Play size={14}/>} {settings.active?'Wstrzymaj':'Wznów'}</button></div>

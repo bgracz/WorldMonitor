@@ -64,6 +64,10 @@ export function initIntelligence(db) {
       question TEXT NOT NULL,doc TEXT,FOREIGN KEY(thread) REFERENCES intel_threads(id) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS intel_messages_thread ON intel_messages(thread,created);
     CREATE TABLE IF NOT EXISTS intel_feedback(doc TEXT PRIMARY KEY, value TEXT NOT NULL,updated INTEGER NOT NULL,model TEXT NOT NULL,kind TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS intel_selection(scope TEXT PRIMARY KEY,touched INTEGER NOT NULL,
+      reason TEXT NOT NULL,score INTEGER NOT NULL,factors TEXT NOT NULL,accepted TEXT,attempted TEXT,attempted_at INTEGER);
+    CREATE INDEX IF NOT EXISTS intel_selection_recent ON intel_selection(touched DESC);
+    CREATE TABLE IF NOT EXISTS intel_screen_daily(day INTEGER PRIMARY KEY,candidates INTEGER NOT NULL,unchanged INTEGER NOT NULL);
     COMMIT;`);
   const meta=db.prepare('SELECT value FROM intel_meta WHERE key=?');
   const putMeta=db.prepare('INSERT OR REPLACE INTO intel_meta VALUES(?,?)');
@@ -112,10 +116,15 @@ export function initIntelligence(db) {
   });
   const complete=(id,error,now)=>db.prepare("UPDATE intel_jobs SET state=?,finished=?,error=? WHERE id=?")
     .run(error?'failed':'done',now,error||null,id);
+  const defer=(id,reason,due)=>db.prepare("UPDATE intel_jobs SET state='waiting',due=?,started=NULL,error=?,attempts=max(0,attempts-1) WHERE id=?")
+    .run(due,reason,id);
+  const skip=(id,reason,now)=>db.prepare("UPDATE intel_jobs SET state='skipped',finished=?,error=? WHERE id=?").run(now,reason,id);
   function prune(now,retention) {
     transaction(()=>{
-      db.prepare("DELETE FROM intel_jobs WHERE state IN ('done','failed') AND finished<?").run(now-15*DAY);
-      db.prepare("UPDATE intel_jobs SET state='failed',finished=?,error='zadanie przeterminowane' WHERE state='waiting' AND due<?").run(now,now-DAY);
+      db.prepare("DELETE FROM intel_jobs WHERE state IN ('done','failed','skipped') AND finished<?").run(now-15*DAY);
+      db.prepare("UPDATE intel_jobs SET state='skipped',finished=?,error='zadanie przeterminowane' WHERE state='waiting' AND created<?").run(now,now-DAY);
+      db.prepare('DELETE FROM intel_selection WHERE touched<?').run(now-retention*DAY);
+      db.prepare('DELETE FROM intel_screen_daily WHERE day<?').run(Math.floor((now-400*DAY)/DAY));
       db.prepare("DELETE FROM intel_document WHERE (kind='brief' AND created<?) OR (kind!='brief' AND created<?)").run(now-365*DAY,now-retention*DAY);
       db.prepare('DELETE FROM intel_groups WHERE last<?').run(now-retention*DAY);
       db.prepare('DELETE FROM intel_changes WHERE ts<?').run(now-retention*DAY);
@@ -129,5 +138,5 @@ export function initIntelligence(db) {
         DELETE FROM intel_document WHERE kind!='brief' AND id IN (SELECT id FROM intel_document WHERE kind!='brief' ORDER BY created DESC LIMIT -1 OFFSET 15000)`);
     });
   }
-  return {db,metadata,setMeta,stats,transaction,settings,group,groups,documents,putDocument,enqueue,claim,complete,prune};
+  return {db,metadata,setMeta,stats,transaction,settings,group,groups,documents,putDocument,enqueue,claim,complete,defer,skip,prune};
 }

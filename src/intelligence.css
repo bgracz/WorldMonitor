@@ -99,3 +99,22 @@
   .premium-history summary>span:nth-child(8)::before{content:'Wyj. '}
   .premium-history summary>span:nth-child(9)::before{content:'Reasoning '}
 }
+
+.smart-layout{display:grid;gap:12px;min-width:0}.smart-layout h3{margin:0 0 7px;font-size:14px}
+.smart-overview,.smart-pools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0}
+.smart-overview>div,.smart-pools>div,.smart-hour-detail{min-width:0;background:#14232a;border:1px solid #293941;padding:8px;display:grid;gap:4px}
+.smart-overview dt,.smart-pools small,.smart-hour-detail small,.smart-decision small{color:#aab8c5;font-size:12px}
+.smart-overview dd{margin:0;overflow-wrap:anywhere}.smart-pools span{font-size:12px}
+.smart-layout progress{width:100%;height:7px;accent-color:#69c0c3}.smart-pools .smart-protected{border-color:#8f84bd}
+.smart-briefs,.smart-legend{display:flex;flex-wrap:wrap;gap:8px;font-size:12px}
+.smart-hours{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin:8px 0}
+.smart-hours button{min-width:0;display:grid;grid-template-columns:1fr auto;gap:3px;text-align:left;background:#182832;border:1px solid #304652;color:#e3edf3;padding:6px;min-height:42px}
+.smart-hours button[aria-pressed=true]{border-color:#9ce0d6;background:#25434a}.smart-hours button.smart-future{background:#121c22;color:#aab8c5;border-style:dashed}
+.smart-stack{display:flex;overflow:hidden;height:5px;background:#293941;grid-column:span 2}.smart-stack i{display:block}
+.smart-legend span{background:none}.smart-legend .smart-ok{color:#83dfca}.smart-legend .smart-partial{color:#e2c073}
+.smart-legend .smart-fail{color:#f0988b}.smart-legend .smart-pending{color:#afb6ef}.smart-ok{background:#83dfca}
+.smart-partial{background:#e2c073}.smart-fail{background:#f0988b}.smart-pending{background:#afb6ef}
+.smart-bars{display:grid;gap:6px}.smart-bars>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;font-size:12px}
+.smart-bars progress{grid-column:span 2}.smart-decision{display:grid;gap:3px;padding:8px;border-top:1px solid #283942;overflow-wrap:anywhere}
+.premium-bars>div{max-width:34px}
+@media(max-width:760px){.smart-hours{grid-template-columns:repeat(4,minmax(0,1fr))}.smart-overview,.smart-pools{grid-template-columns:repeat(2,minmax(0,1fr))}}

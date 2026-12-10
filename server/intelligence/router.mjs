@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CAPS,NANO,makeBudget,money } from './budget.mjs';
+import { CAPS,NANO,MAX_WIRE_BYTES,makeBudget,money } from './budget.mjs';
+import { unsupportedQuantity } from './numbers.mjs';
 
 const HOST='https://openrouter.ai/api/v1';
 export const MODEL='openai/gpt-oss-120b', PROVIDER='google-vertex';
@@ -36,7 +37,7 @@ const englishMonths='January February March April May June July August September
 const calendar=/\b(?:\d{4}-\d{2}-\d{2}(?=\b|T\d)|\d{1,2}[./]\d{1,2}[./]\d{4}\b)/g;
 const calendarPl=new RegExp(String.raw`\b(\d{1,2})\s+(${months.join('|')})(?:\s+(\d{4}))?\b`,'gi');
 const calendarEn=new RegExp(String.raw`\b(${englishMonths.map(name=>name.length>3?name.slice(0,3)+'(?:'+name.slice(3)+')?':name).join('|')})\s+(\d{1,2})(?:,\s*(\d{4}))?\b`,'gi');
-const cve=/\bCVE-\d{4}-\d{4,}\b/gi;
+const technical=/\b(?:CVE-\d{4}-\d{4,}|S&P\s*500|NASDAQ[- ]?100|WIG20|GPT-(?:OSS-)?\d+[A-Z0-9.-]*|B-\d{1,3}|(?:iPhone|Android)\s+\d+)\b/gi;
 const evidenceLabel=/\bE[1-9]\d*\b/g;
 const datePart=(month,day)=>String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
 function dates(text) {
@@ -63,15 +64,16 @@ function evidenceDates(text,observed) {
     return inferred?{...mark,year:String(inferred)}:mark;
   });
 }
-const numeric=text=>(text.replace(/(?<=\d)[–-](?=\d)/g,' ').match(/[+−-]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?/g)||[])
-  .map(s=>Number(s.replace(/[ \u00a0\u202f]/g,'').replace(',','.').replace('−','-')));
 const timestamp=value=>Number.isFinite(value)&&Math.abs(value)<=8.64e15?new Date(value).toISOString():undefined;
 const isReasoning=text=>/<\/?(?:think|analysis|reasoning)\b|\b(?:chain of thought|proces rozumowania)\s*:|^\s*(?:analysis|reasoning|rozumowanie)\s*:/iu.test(text);
-function checks(raw) {
+function json(raw) {
   if(typeof raw!=='string'||!raw.trim())throw fail('pusta-odpowiedź');
   if(raw.length>9000||isReasoning(raw))throw fail('treść-techniczna');
   let value;
   try {value=JSON.parse(raw);} catch {throw fail('błędny-json');}
+  return value;
+}
+function checks(value) {
   if(!exact(value,fields))throw fail('błędny-schemat');
   for(const rows of Object.values(value)) {
     if(!Array.isArray(rows)||rows.length<1||rows.length>3)throw fail('błędny-schemat');
@@ -102,12 +104,18 @@ function validateEvidence(value,evidence) {
     const requestedDates=dates(text);
     if(dateCount!==requestedDates.length||requestedDates.some(mark=>!dateSet.some(d=>d.pair===mark.pair&&(!mark.year||mark.year===d.year))))
       throw fail('błędne-daty',diagnostic);
-    const ids=(support.match(cve)||[]).map(x=>x.toUpperCase());
-    if((text.match(cve)||[]).some(x=>!ids.includes(x.toUpperCase())))throw fail('błędne-odwołania',diagnostic);
+    const ident=x=>x.toUpperCase().replace(/\s+/g,'');
+    const ids=(support.match(technical)||[]).map(ident);
+    if((text.match(technical)||[]).some(x=>!ids.includes(ident(x))))throw fail('błędne-odwołania',diagnostic);
     if((text.match(evidenceLabel)||[]).some(ref=>!row.refs.includes(ref)))throw fail('błędne-odwołania',diagnostic);
-    const strip=s=>s.replace(calendar,'').replace(calendarPl,'').replace(calendarEn,'').replace(cve,'').replace(evidenceLabel,'');
-    const supportedNumbers=numeric(strip(support));
-    if(numeric(strip(text)).some(n=>!supportedNumbers.includes(n)))throw fail('błędne-liczby',diagnostic);
+    const strip=s=>s.replace(/T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?/g,'').replace(calendar,'')
+      .replace(calendarPl,'').replace(calendarEn,'').replace(technical,'').replace(evidenceLabel,'');
+    const proof=row.refs.map(id=>{
+      const evidence=lookup.get(id);
+      return strip([evidence.title,evidence.detail].join(' · '));
+    });
+    const issue=unsupportedQuantity(strip(text),proof);
+    if(issue)throw fail('błędne-liczby',{...diagnostic,...issue});
     row.text=text;
     row.refs=[...new Set(row.refs)];
   }
@@ -118,14 +126,20 @@ function validateEvidence(value,evidence) {
   return value;
 }
 export function validateAnswer(raw,evidence) {
-  return validateEvidence(checks(raw),evidence);
+  return validateEvidence(checks(json(raw)),evidence);
 }
-function format(ids) {
+function schema(ids) {
   const item={type:'object',properties:{text:{type:'string'},refs:{type:'array',items:{type:'string',enum:ids}}},
     required:['text','refs'],additionalProperties:false};
-  return {type:'json_schema',json_schema:{name:'globalpulse_intelligence',strict:true,schema:{
-    type:'object',properties:Object.fromEntries(fields.map(key=>[key,{type:'array',items:item}])),required:fields,additionalProperties:false
-  }}};
+  return {type:'object',properties:Object.fromEntries(fields.map(key=>[key,{type:'array',items:item}])),
+    required:fields,additionalProperties:false};
+}
+function format(evidence,batch) {
+  const shape=batch?{type:'object',properties:{analyses:{type:'object',
+    properties:Object.fromEntries(batch.map(group=>[group.id,schema(group.evidence.map(e=>e.id))])),
+    required:batch.map(group=>group.id),additionalProperties:false}},required:['analyses'],additionalProperties:false}
+    :schema(evidence.map(e=>e.id));
+  return {type:'json_schema',json_schema:{name:'globalpulse_intelligence',strict:true,schema:shape}};
 }
 
 const cap=(value,max,min=1)=>value===undefined?max:/^\d+$/.test(value)&&Number(value)>=min&&Number(value)<=max?Number(value):0;
@@ -235,6 +249,7 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     const rate=vertex(await get('/models/'+MODEL+'/endpoints','cennik'));
     if(!rate)throw fail('cennik-lub-trasa-niezweryfikowana',{phase:'cennik'});
     budget.set('rates',{input:money(rate.pricing.prompt),output:money(rate.pricing.completion),at:now()});
+    return {accountRemaining:remaining,accountBalance:balance};
   }
   async function reconcile() {
     if(!key||!canWrite())return;
@@ -248,40 +263,55 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
       } catch { /* The reservation continues to cover a charge that cannot yet be verified. */ }
     }
   }
-  function build(task,question,evidence,recent) {
+  function build(task,question,evidence,recent,groups) {
     const isBrief=['morning','evening','weekly'].includes(task);
     const briefRule=isBrief?' W polu text opisuj znaczenie i niepewność jakościowo, bez liczb, dat, identyfikatorów i wyliczeń. Tabela dowodów zawiera wartości, nazwy instrumentów oraz kody. Określenia typu „wzrost”, „spadek” i „rozbieżne sygnały” mogą opisywać tylko zacytowane dowody. Identyfikatory podawaj wyłącznie w refs.':'';
-    const prompt=systemPrompt+'\n'+taskInstructions[task]+briefRule;
+    const instruction=groups?'\nDla każdej grupy zwróć osobny obiekt według formatu powyżej. Użyj klucza analyses z obiektem, w którym klucze to identyfikatory grup. Dowody i wnioski przypisuj wyłącznie do właściwej grupy. Pisz zwięźle.':'';
+    const prompt=systemPrompt+'\n'+taskInstructions[task]+briefRule+
+      ' W razie niejednoznacznych jednostek lub formatu liczb podaj jakościowy opis. Nie wyliczaj wartości bez porównywalnych danych.'+instruction;
+    const clean=({id,title,source,detail,ts,published,verification})=>
+      ({id,title:redact(title).slice(0,185),source:redact(source).slice(0,80),detail:redact(detail).slice(0,210),
+        date:timestamp(ts),published:timestamp(published),verification:redact(verification).slice(0,32)});
+    let serial=0;
+    const batch=groups?.slice(0,3).map(group=>({id:group.id,title:redact(group.title).slice(0,160),
+      evidence:group.evidence.slice(0,4).map(e=>clean({...e,id:'E'+(++serial)}))}));
     const payload={task,question:redact(question).slice(0,420),
-      evidence:evidence.slice(0,14).map(({id,title,source,detail,ts,published,verification})=>
-        ({id,title:redact(title).slice(0,185),source:redact(source).slice(0,80),detail:redact(detail).slice(0,210),
-          date:timestamp(ts),published:timestamp(published),verification:redact(verification).slice(0,32)})),
+      evidence:batch?undefined:evidence.slice(0,14).map(clean),groups:batch,
       memory:recent.slice(0,3).map(x=>redact(x).slice(0,160))};
-    while(Buffer.byteLength(prompt+JSON.stringify(payload))>MAX_CONTEXT&&payload.evidence.length>1)payload.evidence.pop();
-    if(Buffer.byteLength(prompt+JSON.stringify(payload))>MAX_CONTEXT)return null;
+    const length=()=>Buffer.byteLength(prompt+JSON.stringify(payload));
+    if(batch){while(length()>MAX_CONTEXT&&batch.length>1)batch.pop();}
+    else{while(length()>MAX_CONTEXT&&payload.evidence.length>1)payload.evidence.pop();}
+    if(length()>MAX_CONTEXT)return null;
     const body=JSON.stringify({model:MODEL,messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(payload)}],
-      max_tokens:CAPS.output,reasoning:{effort:'medium'},stream:false,response_format:format(payload.evidence.map(e=>e.id)),
+      max_tokens:CAPS.output,reasoning:{effort:'medium'},stream:false,response_format:format(payload.evidence,batch),
       provider:{only:[PROVIDER],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:.10,completion:.40,request:0}}});
-    // One token per UTF-8 byte in the complete request is pessimistic. Include space for provider framing.
-    const amount=(Buffer.byteLength(body)+2048)*CAPS.inputPrice+CAPS.output*CAPS.outputPrice;
-    return {body,amount,evidence:payload.evidence};
+    // One token per UTF-8 byte plus provider framing is a conservative reservation.
+    const wire=Buffer.byteLength(body);
+    if(wire>MAX_WIRE_BYTES)return batch?.length>1?build(task,question,evidence,recent,groups.slice(0,batch.length-1)):null;
+    const amount=(wire+2048)*CAPS.inputPrice+CAPS.output*CAPS.outputPrice;
+    return {body,amount,evidence:payload.evidence,batch};
   }
-  async function analyze({kind,task,question,evidence,recent=[],job,scheduled=false}) {
+  async function analyze({kind,task,question,evidence=[],recent=[],job,scheduled=false,critical=false,report,groups,groupId}) {
     if(configError)return {reason:configError};
     if(!canWrite())return {reason:'limit-dysku'};
     if(kind!=='test'&&!tested())return {reason:'wymagany-test-połączenia'};
     if(scheduled&&!automatic)return {reason:'automatyzacja-premium-wstrzymana'};
-    if(!evidence.length)return {reason:'brak dowodów'};
-    const payload=build(Object.hasOwn(taskInstructions,task)?task:Object.hasOwn(taskInstructions,kind)?kind:'event',question,evidence,recent);
+    if(!evidence.length&&!groups?.length)return {reason:'brak dowodów'};
+    if(groups?.some(g=>!/^[a-z0-9_-]{1,48}$/i.test(g.id)||!g.evidence?.length)||
+      groups&&new Set(groups.map(g=>g.id)).size!==groups.length)return {reason:'błędne-grupy'};
+    const payload=build(Object.hasOwn(taskInstructions,task)?task:Object.hasOwn(taskInstructions,kind)?kind:'event',question,evidence,recent,groups);
+
     if(!payload)return {reason:'limit-kontekstu'};
-    const blocked=budget.check(now(),kind,payload.amount,job);
+    const batchIds=payload.batch?.map(g=>g.id);
+    const options={critical,report,groups:payload.batch?.length??(kind==='event'?1:null),keys:batchIds??(groupId?[groupId]:[])};
+    const blocked=budget.check(now(),kind,payload.amount,job,options);
     if(blocked)return blocked;
     let id,t,cost=null,stage=0,usage={},http=null;
     try {
-      await preflight(payload.amount);
+      const account=await preflight(payload.amount);
       if(!canWrite())return {reason:'limit-dysku'};
       t=now();
-      const reservation=budget.reserve(t,kind,payload.amount,job);
+      const reservation=budget.reserve(t,kind,payload.amount,job,{...options,...account});
       if(!reservation.id)return reservation;
       id=reservation.id;
       const {response,body}=await request('/chat/completions',
@@ -298,25 +328,42 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
       if(body.choices?.length!==1||choice.finish_reason!=='stop'||choice.message?.tool_calls?.length)
         throw fail(choice?.finish_reason==='length'?'odpowiedź-ucięta':'błędne-zakończenie',{finish:safe(choice?.finish_reason,40)});
       stage=2;
-      const parsed=checks(choice.message?.content);
-      stage=3;
-      const result=validateEvidence(parsed,payload.evidence);
+      const parsed=json(choice.message?.content);
+      const rejected=[], results=[];
+      let result;
+      if(payload.batch) {
+        if(!exact(parsed,['analyses'])||!parsed.analyses||typeof parsed.analyses!=='object'||Array.isArray(parsed.analyses)||
+          Object.keys(parsed.analyses).some(group=>!batchIds.includes(group)))throw fail('błędny-schemat');
+        stage=3;
+        for(const group of payload.batch) {
+          try {
+            const value=validateEvidence(checks(parsed.analyses[group.id]),group.evidence);
+            results.push({group:group.id,result:value,evidence:group.evidence});
+          } catch(e) {rejected.push({group:group.id,code:e.code,...e.diagnostic});}
+        }
+        if(!results.length)throw fail('batch-odrzucony',{groups:rejected});
+      } else {
+        const value=checks(parsed);
+        stage=3;
+        result=validateEvidence(value,payload.evidence);
+      }
       stage=4;
       if(cost===null)throw fail('koszt-nierozliczony');
       if(usage.output>CAPS.output)budget.set('stop',{reason:'odpowiedź-przekroczyła-limit-tokenów',id});
       if(cost>payload.amount||usage.output>CAPS.output)throw fail('koszt-lub-tokeny-poza-rezerwacją');
-      const elapsed=now()-t;
-      budget.settle(id,{status:'ok',cost,usage,stage,elapsed,
-        diagnostic:{phase:'generacja',http,providerName:safe(body.provider,80),finish:'stop'}},now());
+      const elapsed=now()-t, status=rejected.length?'częściowa':'ok';
+      budget.settle(id,{status,cost,usage,stage,elapsed,acceptedGroups:payload.batch?results.length:kind==='event'?1:null,
+        diagnostic:{phase:'generacja',http,providerName:safe(body.provider,80),finish:'stop',groups:rejected.length?rejected:undefined}},now());
       budget.set('backoff',null);
       if(kind==='test')budget.set('tested',fingerprint);
-      return {id,result,model:MODEL,provider:PROVIDER,elapsed,cost,usage,stage};
+      return {id,result,results,batchIds,rejected,model:MODEL,provider:PROVIDER,elapsed,cost,usage,stage};
     } catch (error) {
       const e=errorOf(error);
       const diagnostic={...e.diagnostic,http:e.diagnostic.http??http};
+      if(!diagnostic.group&&typeof groupId==='string')diagnostic.group=groupId;
       if(id)budget.settle(id,{status:e.code,cost,usage,stage:Math.max(stage,Number(!!diagnostic.http)),diagnostic,elapsed:now()-t},now());
       const backoff=stop(fail(e.code,diagnostic));
-      return {id,reason:e.code,until:backoff.until,cost,stage,usage,elapsed:id?now()-t:null};
+      return {id,batchIds,reason:e.code,until:backoff.until,cost,stage,usage,elapsed:id?now()-t:null};
     }
   }
   function status() {
@@ -329,9 +376,10 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
   function overview() {
     const t=now();
     const gate=budget.check(t,'analyst',CAPS.output*CAPS.outputPrice);
-    return {...status(),...budget.overview(t),gate};
+    const testGate=budget.check(t,'test',CAPS.output*CAPS.outputPrice);
+    return {...status(),...budget.overview(t),gate,testGate};
   }
   const test=()=>analyze({kind:'test',task:'test',question:'Co można wnioskować o zależności między ceną ropy a ruchem statków?',
     evidence:testEvidence});
-  return {analyze,test,status,overview,reconcile,publish:budget.publish,prune:budget.prune,ready:tested};
+  return {analyze,test,status,overview,reconcile,gate:(kind,options)=>budget.check(now(),kind,CAPS.output*CAPS.outputPrice,null,options),publish:budget.publish,prune:budget.prune,ready:tested};
 }

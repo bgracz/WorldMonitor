@@ -1,7 +1,9 @@
-const DAY=86_400_000;
+import { DAY,debitHistory,protectedCalls,quota,scheduleView } from './scheduling.mjs';
 export const NANO=1_000_000_000;
-export const CAPS={rpm:3,day:24,month:600,reserve:6,budget:NANO,output:2048,inputPrice:100,outputPrice:400};
+export const CAPS={rpm:3,day:48,month:1500,reserve:12,budget:NANO,output:2048,inputPrice:100,outputPrice:400};
 
+export const MAX_WIRE_BYTES=18_000;
+export const protectedPrice=(MAX_WIRE_BYTES+2048)*CAPS.inputPrice+CAPS.output*CAPS.outputPrice;
 export function money(value,round=Math.ceil) {
   if(typeof value!=='number'&&typeof value!=='string')return null;
   const parts=/^(\d{1,20})(?:\.(\d{1,30}))?(?:e([+-]?\d{1,2}))?$/i.exec(String(value));
@@ -32,6 +34,14 @@ export function makeBudget(db,limits) {
     CREATE INDEX IF NOT EXISTS intel_premium_unsettled ON intel_premium_calls(ts) WHERE cost IS NULL;
     CREATE TABLE IF NOT EXISTS intel_premium_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `);
+  // Keep the existing ledger and its day/month counters through upgrades and rollback.
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const columns=db.prepare('PRAGMA table_info(intel_premium_calls)').all().map(row=>row.name);
+    for(const [name,type] of Object.entries({slot:'INTEGER',brief_slot:'TEXT',groups_n:'INTEGER',accepted_n:'INTEGER',group_keys:'TEXT'}))
+      if(!columns.includes(name))db.exec('ALTER TABLE intel_premium_calls ADD COLUMN '+name+' '+type);
+    db.exec('COMMIT');
+  } catch(e){db.exec('ROLLBACK');throw e;}
   const query=(sql,...params)=>db.prepare(sql).get(...params);
   const meta=(key,fallback=null)=>{
     const row=query('SELECT value FROM intel_premium_meta WHERE key=?',key);
@@ -48,7 +58,9 @@ export function makeBudget(db,limits) {
     return {...p,...settled,...outstanding,month:p.month,attemptsMonth:settled.month,
       remaining:Math.max(0,limits.budget-settled.spent-outstanding.held)};
   }
-  function check(t,kind,amount,job) {
+  const today=p=>debitHistory(db.prepare('SELECT ts,kind,job,slot,brief_slot,status FROM intel_premium_calls WHERE ts>=? AND ts<? ORDER BY id')
+    .all(p.dayStart,p.dayStart+DAY),p.dayStart);
+  function decision(t,kind,amount,job,options={}) {
     const stop=meta('stop');
     if(stop)return {reason:'naruszenie-budżetu'};
     const backoff=meta('backoff');
@@ -63,33 +75,47 @@ export function makeBudget(db,limits) {
     const s=totals(t);
     if(amount>s.remaining)return {reason:'budżet-miesięczny',until:s.reset};
     if(s.attemptsMonth>=limits.month)return {reason:'limit-miesięczny',until:s.reset};
-    if(s.day>=limits.day-(['analyst','brief'].includes(kind)?0:CAPS.reserve))return {reason:'limit-dzienny',until:s.dayStart+DAY};
+    if(s.day>=limits.day)return {reason:'limit-dzienny',until:s.dayStart+DAY};
     if(s.minute>=CAPS.rpm) {
       const first=query('SELECT min(ts) first FROM intel_premium_calls WHERE ts>?',t-60_000).first;
       return {reason:'limit-minutowy',until:first+60_000};
     }
-    return null;
+    const rows=today(s);
+    const todayProtected=rows.filter(row=>!row.quotaKind&&(row.kind==='brief'||row.kind==='analyst')).length;
+    if(!['brief','analyst'].includes(kind)&&s.day+Math.max(0,CAPS.reserve-todayProtected)>=limits.day)
+      return {reason:'rezerwa-dzienna-briefingów-i-analyst',until:s.dayStart+DAY};
+    const pacing=quota(t,rows,kind,options);
+    if(pacing.reason)return pacing;
+    const protectedCount=protectedCalls(t,s.reset,rows,kind);
+    if(s.attemptsMonth+1+protectedCount>limits.month)return {reason:'rezerwa-miesięczna-prób',until:s.dayStart+DAY};
+    const available=Math.min(s.remaining,options.accountRemaining??Infinity,options.accountBalance??Infinity);
+    if(amount+protectedCount*protectedPrice>available)return {reason:'rezerwa-finansowa-briefingów-i-analyst',until:s.dayStart+DAY};
+    return pacing;
+  }
+  function check(t,kind,amount,job,options) {
+    const result=decision(t,kind,amount,job,options);
+    return result.reason?result:null;
   }
   function atomic(fn) {
     db.exec('BEGIN IMMEDIATE');
     try{const result=fn();db.exec('COMMIT');return result;}
     catch(e){db.exec('ROLLBACK');throw e;}
   }
-  function reserve(t,kind,amount,job) {
+  function reserve(t,kind,amount,job,options={}) {
     return atomic(()=>{
-      const blocked=check(t,kind,amount,job);
-      if(blocked)return blocked;
-      const {lastInsertRowid:id}=db.prepare('INSERT INTO intel_premium_calls(ts,kind,job,reserved) VALUES(?,?,?,?)')
-        .run(t,kind,job||null,amount);
+      const allocation=decision(t,kind,amount,job,options);
+      if(allocation.reason)return allocation;
+      const {lastInsertRowid:id}=db.prepare('INSERT INTO intel_premium_calls(ts,kind,job,reserved,slot,brief_slot,groups_n,group_keys) VALUES(?,?,?,?,?,?,?,?)')
+        .run(t,kind,job||null,amount,allocation.slot??null,allocation.briefSlot??null,options.groups??null,options.keys?.length?JSON.stringify(options.keys):null);
       return {id};
     });
   }
   const receive=(id,generation)=>db.prepare('UPDATE intel_premium_calls SET generation=? WHERE id=?').run(generation,id);
-  function settle(id,{cost=null,usage={},status,stage,elapsed,diagnostic=null},t) {
+  function settle(id,{cost=null,usage={},status,stage,elapsed,diagnostic=null,acceptedGroups=null},t) {
     atomic(()=>{
       db.prepare(`UPDATE intel_premium_calls SET cost=?,elapsed=?,status=?,stage=?,input=?,output=?,
-        reasoning=?,cached=?,diagnostic=?,settled_at=? WHERE id=?`).run(cost,elapsed,status,stage,
-        usage.input??null,usage.output??null,usage.reasoning??null,usage.cached??null,diagnostic?JSON.stringify(diagnostic):null,cost===null?null:t,id);
+        reasoning=?,cached=?,diagnostic=?,settled_at=?,accepted_n=? WHERE id=?`).run(cost,elapsed,status,stage,
+        usage.input??null,usage.output??null,usage.reasoning??null,usage.cached??null,diagnostic?JSON.stringify(diagnostic):null,cost===null?null:t,acceptedGroups,id);
       guard(id,cost);
     });
   }
@@ -103,7 +129,7 @@ export function makeBudget(db,limits) {
       guard(id,cost);
     });
   }
-  const publish=id=>db.prepare("UPDATE intel_premium_calls SET published=1 WHERE id=? AND status='ok'").run(id);
+  const publish=id=>db.prepare("UPDATE intel_premium_calls SET published=1 WHERE id=? AND status IN ('ok','częściowa')").run(id);
   const pending=t=>db.prepare(`SELECT id,generation FROM intel_premium_calls WHERE cost IS NULL AND generation IS NOT NULL
     AND ts<? AND coalesce(reconciled_at,0)<? ORDER BY ts LIMIT 2`).all(t-60_000,t-300_000);
   const touched=(id,t)=>db.prepare('UPDATE intel_premium_calls SET reconciled_at=? WHERE id=?').run(t,id);
@@ -111,15 +137,28 @@ export function makeBudget(db,limits) {
 
   function overview(t) {
     const s=totals(t);
-    const rows=db.prepare(`SELECT id,ts,kind,cost,reserved,elapsed,status,stage,published,input,output,reasoning,cached,generation,diagnostic
+    const rows=db.prepare(`SELECT id,ts,kind,cost,reserved,elapsed,status,stage,published,input,output,reasoning,cached,generation,diagnostic,slot,brief_slot,groups_n,accepted_n
       FROM intel_premium_calls WHERE ts>=? ORDER BY ts`).all(s.monthStart);
     const delays=rows.filter(x=>x.elapsed!=null).map(x=>x.elapsed).sort((a,b)=>a-b);
-    const stats={attempts:rows.length,http:0,technical:0,schema:0,evidence:0,accepted:0,published:0,apiErrors:0,rejected:0,
+    const stats={attempts:rows.length,http:0,technical:0,schema:0,evidence:0,accepted:0,published:0,apiErrors:0,rejected:0,partial:0,
       input:0,output:0,reasoning:0,cached:0,mean:0,median:0,p95:0,averageSuccess:0};
     const daily=new Map();
-    const tasks={};
+    const tasks={},errors={};
+    const batching={calls:0,batches:0,groups:0,batchGroups:0,accepted:0,rejected:0,saved:0};
     let successCost=0, successSettled=0;
     for(const x of rows) {
+      if(!['ok','pending'].includes(x.status)){
+        const reasons=x.diagnostic&&JSON.parse(x.diagnostic).groups;
+        if(reasons?.length)for(const item of reasons)errors[item.code]=(errors[item.code]||0)+1;
+        else errors[x.status]=(errors[x.status]||0)+1;
+      }
+      if(x.groups_n!==null||x.kind==='event'&&x.stage>=3) {
+        const n=x.groups_n??1, accepted=x.accepted_n??Number(x.status==='ok');
+        batching.calls++;batching.groups+=n;batching.accepted+=accepted;
+        if(n>1){batching.batches++;batching.batchGroups+=n;}
+        if(x.status!=='pending')batching.rejected+=n-accepted;
+        batching.saved+=Math.max(0,accepted-1);
+      }
       const day=new Date(x.ts).toISOString().slice(0,10);
       let d=daily.get(day);
       if(!d){d={day,count:0,accepted:0,cost:0,tokens:0,elapsed:0,timed:0};daily.set(day,d);}
@@ -133,17 +172,22 @@ export function makeBudget(db,limits) {
       const apiError=['autoryzacja','brak-środków','limit-dostawcy','dostawca-niedostępny',
         'błąd-api','limit-kontekstu','błąd-połączenia','timeout'].includes(x.status);
       stats.apiErrors+=Number(apiError);
-      stats.rejected+=Number(!apiError&&http&&x.status!=='ok');
+      stats.rejected+=Number(!apiError&&http&&!['ok','częściowa','pending'].includes(x.status));
+      stats.partial+=Number(x.status==='częściowa');
       for(const field of ['input','output','reasoning','cached'])stats[field]+=x[field]||0;
       if(x.status==='ok'){stats.accepted++;if(x.cost!==null){successSettled++;successCost+=x.cost;}}
     }
-    const last=db.prepare(`SELECT ts FROM intel_premium_calls WHERE status='ok' ORDER BY ts DESC LIMIT 1`).get()?.ts??null;
+    const last=db.prepare(`SELECT ts FROM intel_premium_calls WHERE status IN ('ok','częściowa') ORDER BY ts DESC LIMIT 1`).get()?.ts??null;
     stats.mean=delays.length?Math.round(delays.reduce((a,b)=>a+b,0)/delays.length):0;
     stats.median=delays.length?(delays[Math.floor((delays.length-1)/2)]+delays[Math.floor(delays.length/2)])/2:0;
     stats.p95=delays[Math.ceil(delays.length*.95)-1]??0;
     stats.averageSuccess=successSettled?Math.round(successCost/successSettled):null;
     const history=rows.slice(-32).reverse().map(({diagnostic,...row})=>({...row,diagnostic:diagnostic?JSON.parse(diagnostic):null}));
-    return {balance:s,stats,daily:[...daily.values()],tasks,last,history,limits,
+    const todayRows=today(s);
+    const reserved=protectedCalls(t,s.reset,todayRows,'event');
+    const scheduler={...scheduleView(t,todayRows),reserved,protectedCost:reserved*protectedPrice,
+      globalLeft:Math.max(0,limits.day-s.day),monthLeft:Math.max(0,limits.month-s.attemptsMonth)};
+    return {balance:s,stats,scheduler,batching,errors,daily:[...daily.values()],tasks,last,history,limits,
       projected:Math.round(s.spent*(s.reset-s.monthStart)/Math.max(DAY,t-s.monthStart))};
   }
   return {meta,set,totals,check,reserve,settle,receive,reconcile,publish,pending,touched,prune,overview};

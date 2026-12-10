@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { countries } from '../reference.mjs';
 import { initIntelligence, DAY,HOUR,hash,encode,decode,cleanSettings } from './storage.mjs';
 import { makeProcessing,tokens } from './events.mjs';
-import { makeRouter,redact } from './router.mjs';
+import { makeRouter,redact,MODEL } from './router.mjs';
+import { makeSelection,related } from './selection.mjs';
 
 const windows={ECO:{processing:15,analysis:60,regions:360,n:1},BALANCED:{processing:10,analysis:30,regions:180,n:3},INTENSIVE:{processing:5,analysis:15,regions:120,n:5}};
 const tz=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',
@@ -63,6 +64,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   const process=makeProcessing(memory);
   const canWrite=()=>store.canWrite();
   const router=makeRouter(db,{env,fetcher,now,canWrite});
+  const selection=makeSelection(memory);
   const retention=Math.max(14,Math.min(90,Number(env.GP_AI_RETENTION_DAYS)||90));
   let running=false,stopped=false,lastPrune=0,lastBriefPlan=0;
   if(auto) db.exec("UPDATE intel_jobs SET state='waiting',started=NULL WHERE state='running';");
@@ -76,8 +78,9 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       const old=db.prepare('SELECT ts,value FROM quotes WHERE symbol=? AND ts<? ORDER BY ts DESC LIMIT 1').get(symbol,Math.min(start,last?.ts??start));
       if(!last||last.ts<end-4*DAY||!old?.value) return [];
       const move=(last.value/old.value-1)*100;
+      const unit=symbol.endsWith('/PLN')?'PLN':symbol.endsWith('USD')?'USD':'pkt';
       return [{key:'quote:'+symbol+':'+last.ts,title:symbol,ts:last.ts,source:last.source,url,category:'economy',verification:'official',
-        detail:percentage(last.value)+' · '+(move>=0?'+':'')+percentage(move)+'% względem '+iso(old.ts).slice(0,10),move,symbol}];
+        detail:percentage(last.value)+' '+unit+' · zmiana '+(move>=0?'+':'')+percentage(move)+'% względem '+iso(old.ts).slice(0,10),move,symbol}];
     });
   }
   function rawEvidence(since,end,expression='',categories=[],geo='') {
@@ -89,26 +92,92 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       ORDER BY high DESC,ts DESC LIMIT 16`).all(since,end,...categories,...(geo?[geo]:[]),...(fts?[fts]:[]));
     return rows.map(({location,summary,...r})=>({...r,detail:[location,r.detail,summary].filter(Boolean).join(' · ').slice(0,260)}));
   }
-  async function completeDocument({job:j,kind,scope,title,cat,country,start,end,evidence,summary,sections,context=[],cacheKey}) {
+  function postponement(j,ai) {
+    if(ai.id||!ai.until||!j.created||j.kind==='analyst')return null;
+    if(j.kind==='brief'&&j.payload.manual)return null;
+    const dayEnd=(Math.floor(j.created/DAY)+1)*DAY;
+    const limit=j.kind==='brief'?Math.min(dayEnd,(j.payload.at||j.created)+4*HOUR):j.created+5*HOUR;
+    const due=Math.max(now()+15_000,ai.until);
+    return due<limit?{due,reason:ai.reason}:null;
+  }
+  function saveDocument(spec,ai,j=spec.job) {
+    const {kind,scope,title,cat,country,start,end,evidence,summary,sections,cacheKey,review}=spec;
+    const body={summary,evidence,sections,mode:ai.result?'llm':'rules',reason:ai.reason??null,
+      interpretation:ai.result?.interpretation??[],hypotheses:ai.result?.hypotheses??[],uncertainties:ai.result?.uncertainties??[]};
+    memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:ai.model||'rules',body,elapsed:ai.elapsed||0,cacheKey});
+    if(ai.result)router.publish(ai.id);
+    if(review&&ai.id)selection.attempt(review,now(),!!ai.result,ai.result?review.reason:ai.reason);
+    if(!ai.result&&evidence.length)memory.stats('deferred',1,now());
+    memory.stats(kind==='brief'?'briefs':'analyses',1,now());
+  }
+  async function completeDocument(spec) {
+    const {job:j,kind,scope,title,cat,country,start,end,evidence,context=[],cacheKey,review}=spec;
     if(db.prepare('SELECT 1 FROM intel_document WHERE id=?').get(j.id))return;
-    if(cacheKey) {
-      const cached=db.prepare("SELECT * FROM intel_document WHERE cache_key=? AND model!='rules' ORDER BY created DESC LIMIT 1").get(cacheKey);
+    if(cacheKey&&kind==='answer') {
+      const cached=db.prepare('SELECT * FROM intel_document WHERE cache_key=? AND model=? ORDER BY created DESC LIMIT 1').get(cacheKey,MODEL);
       if(cached) {
         memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:cached.model,
           body:{...decode(cached.body,{}),cached:true},cacheKey});
-        memory.stats('cache');
+        memory.stats('cache',1,now());
         return;
       }
     }
-    const ai=await router.analyze({kind:j.kind,task:j.kind==='brief'?j.payload.mode:j.kind,job:j.id,scheduled:!j.payload.manual,
-      question:j.payload.question??title,evidence,recent:context});
-    if(!ai.result&&evidence.length)memory.stats('deferred');
-    const body={summary,evidence,sections,mode:ai.result?'llm':'rules',reason:ai.reason??null,
-      interpretation:ai.result?.interpretation??[],hypotheses:ai.result?.hypotheses??[],uncertainties:ai.result?.uncertainties??[]};
+    const callKind=kind==='analysis'?'event':kind==='country'?'country':j.kind;
+    const report=j.kind==='brief'&&!j.payload.manual?j.payload.mode:undefined;
+    const expired=report&&j.payload.at&&Math.floor(j.payload.at/DAY)!==Math.floor(now()/DAY);
+    const ai=expired?{reason:'okno-briefingu-minęło'}:await router.analyze({kind:callKind,
+      task:j.kind==='brief'?j.payload.mode:callKind,job:j.id,scheduled:!j.payload.manual,critical:review?.critical,report,
+      groupId:review?.scope,question:j.payload.question??title,evidence,recent:context});
+    const pending=postponement(j,ai);
+    if(pending)return pending;
+    if(review&&j.kind==='rank'&&!ai.id) {
+      selection.record(review,now(),ai.reason);
+      return {skip:ai.reason||'brak-danych'};
+    }
+    memory.transaction(()=>saveDocument(spec,ai));
+  }
+  function eventSpec(j,g,review) {
+    const earlier=memory.documents({kind:'analysis',scope:g.id,limit:2}).map(d=>d.body.summary);
+    return {job:j,kind:'analysis',scope:g.id,title:g.title,cat:g.cat,country:g.country,start:g.first,end:g.last,
+      evidence:uniqEvidence(g.evidence),summary:g.rationale,sections:{group:[{id:g.id,title:g.title}],verification:g.verification,
+        selection:{reason:review.reason,score:review.score,factors:review.factors}},
+      context:earlier,review};
+  }
+  async function rankEvents(j,t,settings) {
+    const candidates=memory.groups({since:t-36*HOUR,priority:settings.profile==='ECO'?3:2,limit:settings.profile==='INTENSIVE'?60:36});
+    const checked=candidates.map(g=>selection.evaluate(g.id,g,t,settings));
+    selection.screen(checked,t);
+    const ready=checked.filter(x=>x.change&&x.group.evidence.length).sort((a,b)=>b.score-a.score||b.group.last-a.group.last||a.scope.localeCompare(b.scope));
+    const head=ready[0];
+    if(!head)return {skip:'brak-istotnych-zmian'};
+    const gate=router.gate('event',{critical:head.critical});
+    if(gate) {
+      selection.record(head,t,gate.reason);
+      return postponement(j,gate)??{skip:gate.reason};
+    }
+    const batch=[head,...ready.slice(1).filter(x=>related(head.group,x.group)).slice(0,2)];
+    const specs=batch.map(item=>eventSpec(j,item.group,item));
+    if(specs.length===1)return completeDocument(specs[0]);
+    const ai=await router.analyze({kind:'event',task:'event',job:j.id,scheduled:!j.payload.manual,critical:head.critical,
+      question:'Oceń każdą grupę z osobna i uzasadnij znaczenie na podstawie jej dowodów.',
+      groups:specs.map(s=>({id:s.scope,title:s.title,evidence:s.evidence}))});
+    const pending=postponement(j,ai);
+    if(pending)return pending;
+    if(!ai.id) {
+      selection.record(head,t,ai.reason);
+      return {skip:ai.reason};
+    }
     memory.transaction(()=>{
-      memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:ai.model||'rules',body,elapsed:ai.elapsed||0,cacheKey});
-      if(ai.result)router.publish(ai.id);
-      memory.stats(kind==='brief'?'briefs':'analyses');
+      for(const spec of specs.filter(s=>ai.batchIds?.includes(s.scope))) {
+        const accepted=ai.results?.find(x=>x.group===spec.scope);
+        if(accepted) {
+          const evidence=accepted.evidence.map((e,i)=>({...spec.evidence[i],id:e.id}));
+          saveDocument({...spec,evidence}, {...ai,result:accepted.result},{...j,id:j.id+':'+spec.scope});
+        } else {
+          const rejection=ai.rejected?.find(x=>x.group===spec.scope)?.code??ai.reason??'batch-odrzucony';
+          selection.attempt(spec.review,now(),false,rejection);
+        }
+      }
     });
   }
   function alerts(now,settings) {
@@ -157,13 +226,31 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
           evidence:scopeEvidence([earlier,later],5)};
         if(db.prepare('INSERT OR IGNORE INTO intel_connections VALUES(?,?,?,?,?,?,?)').run(id,a.id,b.id,t,rule[2],encode(body),'niski').changes) {
           added++;
-          if(added<=1&&settings.profile!=='ECO'&&router.ready())
-            job({id:'pair:'+id,kind:'pair',scope:id,priority:25});
+
         }
         if(added>=8)break;
       }
     }
     if(added)memory.stats('connections',added,t);
+    if(settings.profile==='ECO'||!router.ready()||pendingJob('pair'))return;
+    const proposals=db.prepare('SELECT * FROM intel_connections WHERE created>=? ORDER BY created DESC LIMIT 20').all(t-2*DAY);
+    const candidates=proposals.flatMap(pair=>{
+      const spec=connectionCandidate(pair,t,settings);
+      return spec?.review.change?[{pair,review:spec.review}]:[];
+    }).sort((a,b)=>b.review.score-a.review.score||b.pair.created-a.pair.created);
+    const next=candidates[0];
+    if(next)job({id:'pair:'+next.pair.id+':'+next.review.current.key,kind:'pair',scope:next.pair.id,priority:25});
+  }
+  function connectionCandidate(pair,t,settings) {
+    const body=decode(pair.body,{});
+    const sources=[pair.a,pair.b].map(id=>memory.group(id)).filter(Boolean);
+    if(sources.length!==2)return null;
+    const evidence=scopeEvidence(sources,6);
+    const aggregate={...sources[0],last:Math.max(...sources.map(g=>g.last)),level:Math.max(...sources.map(g=>g.level)),evidence};
+    const review=selection.evaluate('pair:'+pair.id,aggregate,t,settings,'connection',pair.id);
+    return {kind:'connection',scope:pair.id,title:pair.basis,start:t-2*DAY,end:t,evidence,review,
+      summary:body.summary,sections:{group:sources.map(({id,title})=>({id,title})),
+        selection:{reason:review.reason,score:review.score,factors:review.factors}}};
   }
   const diversify=(items,max=10)=>{
     const seen=new Set(),first=[];
@@ -185,39 +272,32 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       return;
     }
     if(j.kind==='connections'){connections(t,settings);return;}
-    if(j.kind==='rank') {
-      const candidates=memory.groups({since:t-2*DAY,priority:settings.profile==='ECO'?3:2,limit:18});
-      for(const g of candidates.filter(g=>!db.prepare('SELECT 1 FROM intel_document WHERE id=?').get('event:'+g.revision+':'+g.id)).slice(0,windows[settings.profile].n))
-        job({id:'event:'+g.revision+':'+g.id,kind:'event',scope:g.id,priority:g.level===4?97:rank.event});
-      return;
-    }
+    if(j.kind==='rank')return rankEvents(j,t,settings);
     if(j.kind==='region') {
-      for(const code of settings.watches.slice(0,settings.profile==='INTENSIVE'?8:4)) {
-        const g=memory.groups({since:t-7*DAY,country:code,limit:6});
-        if(g.length)job({id:'country:'+code+':'+hash(encode(g.map(x=>x.revision))),kind:'country',scope:code});
-      }
       const activeRegions=settings.regions.length?settings.regions:db.prepare(`SELECT region,sum(score) weight FROM intel_groups
         WHERE last>=? AND region!='' AND level>=2 GROUP BY region ORDER BY weight DESC LIMIT 2`).all(t-DAY).map(x=>x.region);
-      for(const region of activeRegions.slice(0,3)) {
-        const g=memory.groups({since:t-7*DAY,region,limit:6});
-        if(g.length)job({id:'region:'+region+':'+hash(encode(g.map(x=>x.revision))),kind:'country',scope:region,payload:{region:true}});
-      }
-      return;
+      const areas=[...settings.watches.slice(0,6).map(code=>({scope:code,region:false})),
+        ...activeRegions.slice(0,3).map(region=>({scope:region,region:true}))];
+      const candidates=areas.map(area=>countryCandidate({...j,scope:area.scope,payload:{...j.payload,region:area.region}},t,settings))
+        .filter(spec=>spec.evidence.length);
+      selection.screen(candidates.map(x=>x.review),t);
+      const head=candidates.filter(x=>x.review.change).sort((a,b)=>b.review.score-a.review.score||a.scope.localeCompare(b.scope))[0];
+      return head?completeDocument(head):{skip:'brak-istotnych-zmian'};
     }
     if(j.kind==='event') {
       const g=memory.group(j.scope);
-      if(!g)return;
-      const earlier=memory.documents({kind:'analysis',scope:g.id,limit:2}).map(d=>d.body.summary);
-      return completeDocument({job:j,kind:'analysis',scope:g.id,title:g.title,cat:g.cat,country:g.country,start:g.first,end:g.last,
-        evidence:uniqEvidence(g.evidence),summary:g.rationale,sections:{group:[{id:g.id,title:g.title}],verification:g.verification},
-        context:earlier,cacheKey:'event:'+g.id+':'+g.revision});
+      if(!g||g.last<t-3*DAY)return {skip:'wydarzenie-przeterminowane'};
+      const item=selection.evaluate(g.id,g,t,settings);
+      if(!j.payload.manual&&!item.change){selection.record(item,t);return {skip:item.reason};}
+      return completeDocument(eventSpec(j,g,j.payload.manual?{...item,reason:'wybór-ręczny'}:item));
     }
     if(j.kind==='pair') {
       const pair=db.prepare('SELECT * FROM intel_connections WHERE id=?').get(j.scope);
-      if(!pair)return;
-      const body=decode(pair.body,{});
-      return completeDocument({job:j,kind:'connection',scope:pair.id,title:pair.basis,start:t-2*DAY,end:t,
-        evidence:uniqEvidence(body.evidence||[]),summary:body.summary,sections:{group:[pair.a,pair.b].map(id=>({id,title:memory.group(id)?.title||''}))}});
+      if(!pair||pair.created<t-2*DAY)return {skip:'powiązanie-przeterminowane'};
+      const spec=connectionCandidate(pair,t,settings);
+      if(!spec)return {skip:'brak-dowodów-powiązania'};
+      if(!spec.review.change){selection.record(spec.review,t);return {skip:spec.review.reason};}
+      return completeDocument({...spec,job:j});
     }
     if(j.kind==='brief') {
       const mode=layout[j.payload.mode]??layout.morning,key=j.payload.mode||'morning';
@@ -234,17 +314,9 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         context:earlier.slice(0,2).map(d=>d.title+' · '+d.body.summary)});
     }
     if(j.kind==='country') {
-      const end=t,start=end-7*DAY,code=j.payload.region?'':j.scope,region=j.payload.region?j.scope:'';
-      const g=memory.groups({since:start,until:end,country:code,region,limit:32}),select=diversify(g,9);
-      const name=countries.get(code)?.name||j.scope;
-      const latest=done('country',j.scope),fingerprint=hash(encode(select.map(x=>x.revision)));
-      if(latest?.cache_key===fingerprint&&latest.created>t-12*HOUR) {memory.stats('cache');return;}
-      const dayCount=memory.groups({since:end-DAY,country:code,region,limit:500}).length;
-      return completeDocument({job:j,kind:'country',scope:j.scope,title:'Analiza · '+name,country:code,start,end,
-        evidence:scopeEvidence(select),summary:select.length?'Zarejestrowano '+dayCount+' grup w ostatnich 24 h. Wybrano '+select.length+' grup z siedmiu dni.':
-          'Brak wystarczającego pokrycia geograficznego dla tego okresu.',
-        sections:{group:select.map(x=>({id:x.id,title:x.title,level:x.level})),dayCount,weekShown:g.length,previousReports:latest?[latest.id]:[]},
-        context:latest?[latest.body.summary]:[],cacheKey:fingerprint});
+      const spec=countryCandidate(j,t,settings);
+      if(!j.payload.manual&&!spec.review.change){selection.record(spec.review,t);return {skip:spec.review.reason};}
+      return completeDocument(spec);
     }
     if(j.kind==='analyst') {
       const message=db.prepare('SELECT * FROM intel_messages WHERE id=?').get(j.scope);
@@ -276,15 +348,32 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       db.prepare('UPDATE intel_messages SET doc=? WHERE id=?').run(j.id,message.id);
     }
   }
+  function countryCandidate(j,t,settings) {
+    const start=t-7*DAY,code=j.payload.region?'':j.scope,region=j.payload.region?j.scope:'';
+    const g=memory.groups({since:start,until:t,country:code,region,limit:32}),select=diversify(g,9);
+    const name=countries.get(code)?.name||j.scope;
+    const previous=done('country',j.scope), evidence=scopeEvidence(select);
+    const dayCount=memory.groups({since:t-DAY,country:code,region,limit:500}).length;
+    const aggregate={cat:'geo',country:code,region,last:Math.max(0,...select.map(x=>x.last)),
+      first:Math.min(t,...select.map(x=>x.first)),level:Math.max(0,...select.map(x=>x.level)),
+      verification:select.some(x=>x.verification==='official')?'official':'unconfirmed',evidence};
+    const review=selection.evaluate('country:'+j.scope,aggregate,t,settings,'country',j.scope);
+    return {job:j,kind:'country',scope:j.scope,title:'Analiza · '+name,country:code,start,end:t,evidence,review,
+      summary:select.length?'Wybrano '+select.length+' grup z siedmiu dni.':'Brak wystarczającego pokrycia geograficznego dla tego okresu.',
+      sections:{group:select.map(x=>({id:x.id,title:x.title,level:x.level})),dayCount,weekShown:g.length,previousReports:previous?[previous.id]:[],
+        selection:{reason:review.reason,score:review.score,factors:review.factors}},
+      context:previous?[previous.body.summary]:[]};
+  }
+  const pendingJob=kind=>db.prepare("SELECT 1 FROM intel_jobs WHERE kind=? AND state IN ('waiting','running') LIMIT 1").get(kind);
   function plan(t) {
     const settings=memory.settings();
     if(!settings.active)return;
     const profile=windows[settings.profile];
     const periodic=(kind,minutes)=>job({id:kind+':'+Math.floor(t/(minutes*60_000)),kind});
     periodic('cluster',profile.processing);
-    periodic('rank',settings.interval||profile.analysis);
+    if(!pendingJob('rank'))periodic('rank',settings.interval||profile.analysis);
     periodic('connections',60);
-    periodic('region',profile.regions);
+    if(!pendingJob('region'))periodic('region',profile.regions);
     if(t-lastBriefPlan<45_000)return;
     lastBriefPlan=t;
     for(const mode of Object.keys(layout)) {
@@ -305,7 +394,10 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         const j=memory.claim(now(),memory.settings().active);
         if(!j)break;
         try {
-          await execute(j);memory.complete(j.id,null,now());
+          const result=await execute(j);
+          if(result?.due)memory.defer(j.id,result.reason,result.due);
+          else if(result?.skip)memory.skip(j.id,result.skip,now());
+          else memory.complete(j.id,null,now());
         } catch(e) {
           memory.complete(j.id,e.code||'Błąd przetwarzania zadania',now());
           memory.stats('failures');
@@ -329,7 +421,13 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const daily=db.prepare('SELECT * FROM intel_daily ORDER BY day DESC LIMIT 28').all().reverse();
     const categories=db.prepare('SELECT cat,count(*) n FROM intel_groups GROUP BY cat ORDER BY n DESC LIMIT 12').all();
     const aggregate=db.prepare('SELECT coalesce(sum(processed),0) processed,coalesce(sum(merged),0) merged,coalesce(sum(deferred),0) deferred,coalesce(sum(cache),0) cache,coalesce(sum(failures),0) failures FROM intel_daily').get();
+    const waiting=db.prepare(`SELECT kind,scope,due,error FROM intel_jobs
+      WHERE state='waiting' AND error IS NOT NULL ORDER BY due,priority DESC LIMIT 16`).all();
+    const planned=db.prepare(`SELECT kind,scope,due,error,priority FROM intel_jobs WHERE state='waiting'
+      AND kind IN ('rank','event','region','country','pair','brief','analyst') ORDER BY due,priority DESC LIMIT 1`).get()??null;
+    const processed=daily.find(x=>x.day===Math.floor(t/DAY))?.processed??0;
     return {settings,current,jobs,daily,categories,premium:router.overview(),
+      scheduling:{...selection.overview(t),waiting,planned,processed},
       lastActivity:memory.metadata('lastActivity',null),lastProcessing:memory.metadata('lastProcessing',null),
       available:canWrite(),metrics:{...aggregate,groups:count('intel_groups'),analyses:count('intel_document'),connections:count('intel_connections'),
         briefs:db.prepare("SELECT count(*) n FROM intel_document WHERE kind='brief'").get().n,alerts:count('intel_alerts'),

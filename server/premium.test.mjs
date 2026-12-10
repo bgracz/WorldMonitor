@@ -191,39 +191,63 @@ test('SQLite accounting uses integers and rechecks usage across handles and UTC 
   const path=join(folder,'data.sqlite');
   const db=new DatabaseSync(path),other=new DatabaseSync(path);
   try {
-    const a=makeBudget(db,{...limits,budget:1000}),b=makeBudget(other,{...limits,budget:1000});
+    const a=makeBudget(db,limits),b=makeBudget(other,limits);
     const late=Date.UTC(2026,11,31,23,59);
     const x=a.reserve(late,'event',700,'one');
     assert.ok(x.id);
     assert.equal(b.reserve(late,'event',400,'two').reason,'trwa-wywołanie');
-    assert.equal(b.reserve(late+300_000,'event',400,'two').reason,'budżet-miesięczny');
+    assert.equal(b.reserve(late+300_000,'event',1e9-400,'two').reason,'budżet-miesięczny');
     assert.equal(b.reserve(late+300_000,'event',100,'one').reason,'próba-już-zapisana');
     a.reconcile(x.id,20,late+300_000);
-    assert.equal(b.totals(late+300_000).remaining,1000);
+    assert.equal(b.totals(late+300_000).remaining,1e9);
     assert.ok(b.reserve(late+300_000,'analyst',1000,'two').id);
   } finally {db.close();other.close();rmSync(folder,{recursive:true,force:true});}
 });
 
-test('Global caps reserve analyst/brief calls and block daily, monthly and rolling-minute overshoot',()=>{
+test('Rate cap counts all pools and blocks additional attempts after restart',()=>{
   const db=new DatabaseSync(':memory:');
   try {
     const budget=makeBudget(db,limits);
-    for(let i=0;i<24;i++) {
-      const t=NOW+i*60_000,kind=i<18?'event':'brief';
-      if(i===18)assert.equal(budget.reserve(t,'test',1).reason,'limit-dzienny');
-      const x=budget.reserve(t,kind,1);
-      assert.ok(x.id);
-      budget.settle(x.id,{status:'ok',cost:1,stage:4,elapsed:1},t);
+    for(const kind of ['analyst','event','brief']) {
+      const row=budget.reserve(NOW,kind,1);
+      assert.ok(row.id);
+      budget.settle(row.id,{status:'ok',cost:1,stage:4,elapsed:1},NOW);
     }
-    assert.equal(budget.reserve(NOW+1_500_000,'analyst',1).reason,'limit-dzienny');
-    const t=NOW+86_400_000;
-    for(let i=0;i<3;i++) {
-      const x=budget.reserve(t,'event',1);
-      budget.settle(x.id,{status:'ok',cost:1,stage:4,elapsed:1},t);
-    }
-    assert.equal(budget.reserve(t,'brief',1).reason,'limit-minutowy');
-    assert.equal(makeBudget(db,{...limits,month:27}).reserve(t+86_400_000,'brief',1).reason,'limit-miesięczny');
+    assert.equal(makeBudget(db,limits).reserve(NOW,'analyst',1).reason,'limit-minutowy');
   } finally {db.close();}
+});
+
+test('Batch uses one reservation, validates groups independently and never publishes another group’s facts',async t=>{
+  const {router,store}=setup(t,{predict:body=>{
+    const payload=JSON.parse(body.messages[1].content);
+    if(!payload.groups)return validResponse();
+    const [a,b,c]=payload.groups, shape=body.response_format.json_schema.schema;
+    assert.deepEqual(shape.properties.analyses.required,[a.id,b.id,c.id]);
+    assert.deepEqual(shape.properties.analyses.properties[b.id].properties.interpretation.items.properties.refs.items.enum,[b.evidence[0].id]);
+    const valid=(e,text)=>Object.fromEntries(Object.keys(answer).map(field=>[field,[{text,refs:[e]}]]));
+    const reply={analyses:{
+      [a.id]:valid(a.evidence[0].id,'Wstrząs o magnitudzie 7,1.'),
+      [b.id]:valid(a.evidence[0].id,'Bez zmian.'),
+      [c.id]:valid(c.evidence[0].id,'Kurs wynosi 90 PLN.')
+    }};
+    return validResponse({...priorTests.at(-1),content:JSON.stringify(reply)});
+  }});
+  await router.test();
+  const result=await router.analyze({kind:'event',job:'batch:test',groups:[
+    {id:'quake',title:'Wstrząs',evidence:[{title:'Magnituda 7.1'}]},
+    {id:'damage',title:'Straty',evidence:[{title:'Straty pozostają nieznane'}]},
+    {id:'price',title:'Rynek',evidence:[{title:'Kurs wynosi 80 PLN.'}]}
+  ]});
+  assert.equal(result.results.length,1);
+  assert.deepEqual(result.rejected.map(x=>[x.group,x.code]),[['damage','błędne-odwołania'],['price','błędne-liczby']]);
+  assert.equal(result.rejected[1].number,'90');
+  assert.equal(result.rejected[1].unit,'PLN');
+  const bill=store.db.prepare("select * from intel_premium_calls where job='batch:test'").all();
+  assert.equal(bill.length,1);
+  assert.equal(bill[0].cost,255420);
+  assert.equal(bill[0].groups_n,3);
+  assert.equal(bill[0].accepted_n,1);
+  assert.deepEqual([router.overview().batching.groups,router.overview().batching.accepted,router.overview().batching.rejected],[3,1,2]);
 });
 
 test('Additive migration preserves legacy data and paid briefing/analyst publish through the same ledger',async t=>{
@@ -257,4 +281,34 @@ test('Additive migration preserves legacy data and paid briefing/analyst publish
   assert.equal(store.db.prepare('SELECT calls FROM intel_usage').get().calls,1);
   assert.equal(agent.memory.documents({kind:'answer',before:NOW+1})[0].model,MODEL);
   assert.ok(agent.memory.documents({kind:'brief',before:NOW+1}).some(x=>x.model===MODEL));
+});
+
+test('Agent publishes only valid batch groups with remapped source URLs and does not retry unchanged rejections',async t=>{
+  const fixture=setup(t,{predict:body=>{
+    const payload=JSON.parse(body.messages[1].content);
+    if(!payload.groups)return validResponse();
+    const [a,b]=payload.groups;
+    const item=ref=>Object.fromEntries(Object.keys(answer).map(field=>[field,[{text:'Dalsze obserwacje mogą wpłynąć na ocenę.',refs:[ref]}]]));
+    const reply={analyses:{[a.id]:item(a.evidence[0].id),[b.id]:item(a.evidence[0].id)}};
+    return validResponse({...priorTests.at(-1),content:JSON.stringify(reply)});
+  }});
+  const {store,router,config,fetcher}=fixture;
+  assert.ok((await router.test()).result);
+  const agent=createAgent(store,{auto:false,now:()=>NOW,fetcher,env:config});
+  for(const [id,title] of [['one','Poziom wody na Odrze · odcinek północny'],['two','Poziom wody na Odrze · odcinek południowy']]) {
+    const evidence=[{title,detail:'Zarejestrowano wysoki poziom wody.',url:'https://example.test/'+id,ts:NOW,source:'office',verification:'official'}];
+    store.db.prepare(`INSERT INTO intel_groups VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,title,'flood','PL','Europe',NOW,NOW,NOW,
+      40,3,'Źródło urzędowe','official',JSON.stringify(evidence),'revision',1,1,id,null,null);
+  }
+  agent.job({id:'rank:batch',kind:'rank'});
+  await agent.tick({scheduler:false});
+  const documents=agent.memory.documents({kind:'analysis',before:NOW+1});
+  assert.equal(documents.length,1);
+  assert.equal(documents[0].body.evidence[0].url,'https://example.test/one');
+  assert.equal(agent.operations().premium.stats.published,1);
+  assert.equal(agent.operations().premium.batching.rejected,1);
+  agent.job({id:'rank:duplicate',kind:'rank'});
+  await agent.tick({scheduler:false});
+  assert.equal(agent.operations().premium.balance.day,2);
+  assert.equal(store.db.prepare("select state from intel_jobs where id='rank:duplicate'").get().state,'skipped');
 });

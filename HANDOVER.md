@@ -1,4 +1,4 @@
-# GlobalPulse v0.2.1 PREMIUM
+# GlobalPulse v0.2.2 PREMIUM
 
 React/TypeScript/Vite, Leaflet + MarkerCluster, Express/Node 24 i SQLite. Jeden proces obsługuje dashboard, API i scheduler. v0.2 dodaje tabele `intel_*`, pełnotekstowy indeks i indeks kursora zdarzeń do istniejącego SQLite. Hasło i Nginx bez zmian. Filtry obserwowane i warstwy są zapisywane lokalnie w przeglądarce. Restart kończy sesje.
 
@@ -8,7 +8,7 @@ React/TypeScript/Vite, Leaflet + MarkerCluster, Express/Node 24 i SQLite. Jeden 
 
 Mikrus dawid141, https://globalpulse.bieda.it/. Wyślij `dist`, `reference`, `server`, `deploy`, `data/feeds.txt`, manifest i lockfile do `/opt/globalpulse/releases/<commit>`. Nadaj prawo odczytu plików wydania i wykonaj `npm ci --omit=dev`. Przed zmianą wydania wykonaj spójną kopię SQLite przez `node:sqlite.backup` i kopię konfiguracji z zachowaniem właściciela oraz trybu. Przełącz `/opt/globalpulse/current`, ustaw commit w `/etc/globalpulse/settings` i uruchom `globalpulse.service`. Dane /var/lib/globalpulse. Backend loopback 8793, istniejący Nginx TLS 8794. Login z /etc/globalpulse/login.json. Przy zmianie hasła w WebSSH użyj Basha do odczytu bez echa, przekaż hasło przez stdin do skryptu i zrestartuj usługę.
 
-GitHub `bgracz/WorldMonitor` (prywatny), gałąź rozwoju `feature/ai-premium-v021`. Origin zawiera też historyczną `globalpulse-v0.1`. Autoryzowany dashboard API podaje hash wydania.
+GitHub `bgracz/WorldMonitor` (prywatny), gałąź rozwoju `feature/ai-smart-scheduling-v022`. Origin zawiera też historyczną `globalpulse-v0.1`. Autoryzowany dashboard API podaje hash wydania.
 
 ## Dane
 
@@ -24,13 +24,13 @@ Retencja 90 dni wydarzeń, 365 dni agregatów i kursów, 350 tys. wydarzeń, mak
 
 World Monitor rozdziela katalog warstw od renderera, używa klastrów zależnych od zoomu, stopniowego pokazywania szczegółów i ustawień paneli. GlobalPulse adaptuje te mechanizmy na Leaflet (BSD), MarkerCluster (MIT), Leaflet.heat (BSD) i istniejącym API z zakresem widoku oraz kompresją. Kod World Monitor pozostaje pod AGPL-3.0; implementacja GlobalPulse jest niezależna. Presety, ulubione, przezroczystość, układ i siedem instrumentów są zapisane lokalnie. Brak WIG20 i złota zastępują odpowiednio Dow Jones i WTI. Test wizualny obejmuje 1440 × 900, 1920 × 1080 i emulację iPhone'a.
 
-## Intelligence v0.2.1 PREMIUM
+## Intelligence PREMIUM i historia v0.2.1
 
 Jeden worker, trwała kolejka w SQLite i ścieżka deterministyczna działająca także podczas awarii dostawcy. Pamięć FTS, alerty, powiązania i AI Analyst z historią. Harmonogram Europe/Warsaw, briefingi 07:00 i 21:00, tygodniowy w niedzielę 20:00. `GP_PAUSE_INTELLIGENCE=1` wyłącza worker do testów. Analizy 90 dni (`GP_AI_RETENTION_DAYS`, 14–90), briefingi 365 dni, statystyki pracy 400 dni. Oceny i rejestr finansowy pozostają w bazie. Diagnostyka wywołań 14 dni, plus ostatni błąd. Migracja dodaje `intel_premium_calls` i `intel_premium_meta`.
 
 Darmowe modele zastąpiono po powtarzających się 429. OpenRouter Chat Completions, `openai/gpt-oss-120b`, `only: ["google-vertex"]`, brak fallbacku i narzędzi, `require_parameters:true`, `data_collection:"deny"`, reasoning medium, 2048 tokenów wyjściowych łącznie z reasoning, 10 000 bajtów kontekstu i 60 s timeoutu. Strict JSON Schema zawiera enum rzeczywiście przekazanych dowodów. Backend samodzielnie sprawdza zakończenie, strukturę, liczby, daty i odwołania. Sprawdzenie automatyczne ma ograniczony zakres semantyczny. Testy jakości zawierają 32 scenariusze do przeglądu merytorycznego bez automatycznych wywołań płatnych.
 
-Cennik Vertex zweryfikowany przez API 10.12.2026: 0,09 USD / mln wejścia, 0,36 USD / mln wyjścia. Pułap żądania 0,10 i 0,40 USD / mln oraz 0 USD / wywołanie. Router sprawdza katalog, miesięczny limit klucza i saldo konta przez OpenRouter przed wysłaniem. Budget Guard używa całkowitych nanoUSD, transakcyjnej rezerwacji z zapasem na ramkowanie, limitów 3/min, 24/dobę, 600/miesiąc UTC z 6 próbami dziennie dla briefingu i analityka. Brak `usage.cost` i timeout pozostawiają rezerwację, także po zmianie miesiąca. Dla zapisanego ID generacji worker próbuje potwierdzić koszt w OpenRouter. Przypadek bez ID wymaga uzgodnienia z dostawcą. Płatne odrzucenia są rozliczane; kolejka po restarcie nie wysyła ponownie płatnego zadania o tym samym ID. Nie są przechowywane pełne prompty ani surowe odpowiedzi. [Routing OpenRouter](https://openrouter.ai/docs/guides/routing/provider-selection#max-price)
+Cennik Vertex zweryfikowany przez API 10.12.2026: 0,09 USD / mln wejścia, 0,36 USD / mln wyjścia. Pułap żądania 0,10 i 0,40 USD / mln oraz 0 USD / wywołanie. Router sprawdza katalog, miesięczny limit klucza i saldo konta przez OpenRouter przed wysłaniem. Budget Guard używa całkowitych nanoUSD, transakcyjnej rezerwacji z zapasem na ramkowanie, historycznych limitów v0.2.1 wynoszących 3/min, 24/dobę, 600/miesiąc UTC. Limity bieżącego wydania są poniżej. Brak `usage.cost` i timeout pozostawiają rezerwację, także po zmianie miesiąca. Dla zapisanego ID generacji worker próbuje potwierdzić koszt w OpenRouter. Przypadek bez ID wymaga uzgodnienia z dostawcą. Płatne odrzucenia są rozliczane; kolejka po restarcie nie wysyła ponownie płatnego zadania o tym samym ID. Nie są przechowywane pełne prompty ani surowe odpowiedzi. [Routing OpenRouter](https://openrouter.ai/docs/guides/routing/provider-selection#max-price)
 
 | Próba wcześniejsza | Tokeny wej. / wyj. / reasoning | Koszt USD | Wynik |
 |---|---:|---:|---|
@@ -49,8 +49,8 @@ GP_AI_AUTOMATION_ENABLED=0
 GP_AI_OPENROUTER_MODEL=openai/gpt-oss-120b
 GP_AI_OPENROUTER_PROVIDER=google-vertex
 GP_AI_MONTHLY_BUDGET_USD=1.00
-GP_AI_DAILY_REQUEST_LIMIT=24
-GP_AI_MONTHLY_REQUEST_LIMIT=600
+GP_AI_DAILY_REQUEST_LIMIT=48
+GP_AI_MONTHLY_REQUEST_LIMIT=1500
 GP_AI_MAX_OUTPUT_TOKENS=2048
 GP_AI_REASONING_EFFORT=medium
 ```
@@ -67,4 +67,20 @@ Sprawdzono 64 testy Node, kompilację i przebiegi Chromium 1440 × 900 oraz emul
 
 Wdrożenie 10.12.2026 na Mikrusie zachowało domenę, login, klucz i istniejące rekordy. Przed migracją zapisano spójną kopię bazy i konfiguracji w `/opt/globalpulse/pre-v021`; plik `release` wskazuje wydanie do rollbacku. Potwierdzono `PRAGMA quick_check`, start systemd, HTTP 200 na stronie oraz 401 dla prywatnego API i 403 dla zapisu bez odpowiedniego Origin. Test Connection przez produkcyjny router dał wynik zaakceptowany po 2,995 s, koszt 0,00026370 USD, tokeny 610 wejścia / 580 wyjścia, w tym 294 reasoning. Po sprawdzeniu rejestru włączono automatyzację.
 
-Commit produkcyjny i tag `v0.2.1` wskazują `9fb31aaa051a639b3ed7b9ef8b7c7b29efadcdac`. Pierwszy opublikowany briefing PREMIUM zawierał odwołania do 14 dowodów i wszystkie trzy sekcje. Trwał 5,537 s, kosztował 0,00056043 USD i zużył 1547 tokenów wejścia oraz 1170 wyjścia, w tym 737 reasoning. Trzy wcześniejsze płatne odpowiedzi briefingu odrzucono na walidacji liczb lub dat; pokazano wersję deterministyczną i rozliczono wywołania. Regresje obejmują wartości z separatorami tysięcy, zapis zakresów, odwołania i daty lokalne komunikatów względem UTC. Po publikacji raportu rejestr obejmował pięć prób za 0,00269388 USD i zero rezerwacji nierozliczonych. AI Analyst zweryfikowano w przeglądarce z kontrolowaną odpowiedzią testową.
+Historyczny tag `v0.2.1` wskazuje `9fb31aaa051a639b3ed7b9ef8b7c7b29efadcdac`. Pierwszy opublikowany briefing PREMIUM zawierał odwołania do 14 dowodów i wszystkie trzy sekcje. Trwał 5,537 s, kosztował 0,00056043 USD i zużył 1547 tokenów wejścia oraz 1170 wyjścia, w tym 737 reasoning. Trzy wcześniejsze płatne odpowiedzi briefingu odrzucono na walidacji liczb lub dat; pokazano wersję deterministyczną i rozliczono wywołania. Regresje obejmują wartości z separatorami tysięcy, zapis zakresów, odwołania i daty lokalne komunikatów względem UTC. Po publikacji raportu rejestr obejmował pięć prób za 0,00269388 USD i zero rezerwacji nierozliczonych. AI Analyst zweryfikowano w przeglądarce z kontrolowaną odpowiedzią testową.
+
+## Smart AI Scheduling v0.2.2
+
+Budget Guard rezerwuje atomowo 3 próby na minutę, 48 dziennie i 1500 miesięcznie oraz maksymalnie 1 USD miesięcznie. Pule to 24 wydarzenia (w tym Test Connection), 6 obszarów, 6 powiązań, 3 briefingi i 9 pytań. Rano i wieczorem są osobne rezerwy briefingu, w niedzielę również na raport tygodniowy. Jedna dodatkowa próba briefingu jest dostępna od poniedziałku do soboty. W pozostałej części miesiąca odkładamy miejsce i pesymistyczny koszt zaplanowanych briefingów, co najmniej jednego pytania dziennie i niewykorzystanych chronionych miejsc bieżącej doby. Limity konta i saldo weryfikowane są przed wysłaniem. Odroczenie ma jawny powód.
+
+Okna UTC przydzielają wydarzeniom dwie próby na dwie godziny, z jedną otwieraną na godzinę. Obszary otwierają się co cztery godziny od 00:00 UTC, powiązania od 02:00 UTC. Najwyżej jedna niewykorzystana próba przechodzi do następnego okna bez przenoszenia między dobami. Świeże zdarzenie o najwyższym priorytecie może przyspieszyć dwie przyszłe próby na dobę, które później obciążają właściwe okna. Profile sterują lokalnym przetwarzaniem i wyborem kandydatów. Warsaw obsługuje zmianę czasu dla 07:00, 21:00 i niedzieli 20:00.
+
+Selekcja bierze pod uwagę ważność, wiek danych, wpływ, zaufanie i niezależność źródeł, obserwowane obszary, relacje, istotność zmiany, czas oczekiwania i szacowany rozmiar danych. Porównuje fakty z ostatnią analizą oraz ostatnią próbą. Powielony artykuł i techniczna rewizja nie powodują wywołania. Po odrzuceniu automatyczne ponowienie wymaga istotnej zmiany. Zadania odroczone wracają w nowym oknie i są ponownie oceniane; nieaktualne pozycje są pomijane.
+
+Batch Intelligence używa maksymalnie trzech powiązanych tematycznie, geograficznie i czasowo grup. Kontrakt batch ma osobny obiekt i enum dowodów dla każdej grupy. Pojedyncze analizy zachowują poprzedni kontrakt. Tylko poprawne grupy są publikowane. Rejestr liczy pakiet i jego koszt raz. Walidator sprawdza jednostki, kontekst, daty i identyfikatory oraz dokładne przeliczenia skali i jednostek; niejednoznaczne zapisy wymagają zgodnego dowodu. Diagnostyka ogranicza się do identyfikatorów, przyczyny i oczyszczonych wielkości. AI Operations pokazuje 24 godziny doby UTC z godzinami warszawskimi, pule, blokady, skuteczność i szczegóły odrzucenia.
+
+Migracja zachowuje wszystkie wiersze rejestru. Historyczne kategorie obciążają odpowiadające pule. Dawne ręczne briefingi rozliczamy w dostępnym miejscu dodatkowym, a nadmiar obciąża wydarzenia. Historyczne wywołania wydarzeń obciążają najwcześniejsze wolne okna. Przed zmianami z produkcji odczytano 16 prób za 0,00617472 USD, 8 zaakceptowanych, 6 odrzuconych z powodu liczb, 1 dat i 1 schematu. Dawna diagnostyka liczb nie wskazuje zakwestionowanej wartości, więc nie da się wiarygodnie przypisać przyczyny każdemu odrzuceniu.
+
+Testy lokalne obejmują 48 godzin oraz pełne 31 dni. Przy stałym obciążeniu symulacja osiągnęła odpowiednio 96 i 1488 prób. Symulowane 1488 prób kosztowało 0,55056 USD przy zadanej stawce testowej; pomiar produkcji jest odrębny. Dwie doby bez kandydatów zużyły wyłącznie 24 prób chronionych. Weryfikacja obejmuje częściowe pakiety, brak mieszania dowodów, zmiany czasu, restart, błąd dostawcy, miesięczną rezerwę i limit finansowy.
+
+Rollback używa ścieżki zapisanej w `/opt/globalpulse/pre-v022/release` i kopii `settings` z tego katalogu. Zatrzymaj usługę, atomowo przełącz symlink, przywróć ustawienia i uruchom usługę. Pozostaw działającą bazę oraz klucz. Kopia SQLite jest przeznaczona do odtworzenia po uszkodzeniu bazy, ponieważ przy rutynowym rollbacku usunęłaby nowszą historię.

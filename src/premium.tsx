@@ -1,20 +1,23 @@
 import { useState } from 'react';
 import { Activity, ShieldCheck } from 'lucide-react';
 import { api, number, stamp } from './model';
+import { SmartSchedule,type Scheduler,type Selection,type BatchStats } from './smart-schedule';
 
+type NumericSource={value:string;unit:string;scale:number;context:string};
 type Diagnostic={phase?:string;http?:number;code?:string;limitSource?:string;providerName?:string;
-  providerCode?:string;description?:string;retryAfter?:number;finish?:string;section?:string;refs?:string};
+  providerCode?:string;description?:string;retryAfter?:number;finish?:string;section?:string;refs?:string;group?:string;number?:string;unit?:string;scale?:number;context?:string;validator?:string;cause?:string;
+  sourceNumbers?:NumericSource[];groups?:(Diagnostic&{code:string;group:string})[]};
 type Call={id:number;ts:number;kind:string;cost:number|null;reserved:number;elapsed:number|null;status:string;stage:number;
-  published:number;input:number|null;output:number|null;reasoning:number|null;cached:number|null;generation:string|null;diagnostic:Diagnostic|null};
+  published:number;groups_n:number|null;accepted_n:number|null;input:number|null;output:number|null;reasoning:number|null;cached:number|null;generation:string|null;diagnostic:Diagnostic|null};
 export type Premium={model:string;provider:string;configured:boolean;tested:boolean;status:string;reason:string|null;until:number|null;
-  guardBlocked:boolean;automatic:boolean;gate:{reason:string;until?:number}|null;error:{reason:string;at:number;diagnostic:Diagnostic}|null;
+  guardBlocked:boolean;automatic:boolean;testGate:{reason:string;until?:number}|null;gate:{reason:string;until?:number}|null;error:{reason:string;at:number;diagnostic:Diagnostic}|null;
   account:{limit:number;remaining:number;monthly:number;balance:number;at:number}|null;
   rates:{input:number;output:number;at:number}|null;limits:{budget:number;day:number;month:number;rpm:number;reserve:number};
   balance:{today:number;spent:number;remaining:number;held:number;unresolved:number;attemptsMonth:number;day:number;minute:number;reset:number};
-  stats:{attempts:number;http:number;technical:number;schema:number;evidence:number;accepted:number;published:number;apiErrors:number;rejected:number;
+  stats:{attempts:number;http:number;technical:number;schema:number;evidence:number;accepted:number;published:number;apiErrors:number;rejected:number;partial:number;
     input:number;output:number;reasoning:number;cached:number;mean:number;median:number;p95:number;averageSuccess:number|null};
   daily:{day:string;count:number;accepted:number;cost:number;tokens:number;elapsed:number;timed:number}[];
-  tasks:Record<string,{count:number;cost:number;accepted:number}>;last:number|null;history:Call[];projected:number};
+  tasks:Record<string,{count:number;cost:number;accepted:number}>;scheduler:Scheduler;batching:BatchStats;errors:Record<string,number>;last:number|null;history:Call[];projected:number};
 type Test={accepted:boolean;reason?:string;until?:number;elapsed?:number|null;cost?:number|null;stage?:number};
 
 const stages=['Brak odpowiedzi API','Odpowiedź HTTP','Poprawna technicznie','Poprawny schemat','Zgodne odwołania, liczby i daty'];
@@ -27,8 +30,9 @@ const when=(t:number|null|undefined)=>t?stamp.format(t):'—';
 const ms=(n:number|null|undefined)=>n==null?'—':number.format(n)+' ms';
 const percent=(part:number,whole:number)=>whole?number.format(100*part/whole)+'%':'—';
 const outcomes:Record<string,string>={ok:'Zaakceptowana',pending:'Oczekuje na rozliczenie'};
-const diagLabels:Record<keyof Diagnostic,string>={phase:'Etap',http:'HTTP',code:'Kod',limitSource:'Źródło limitu',providerName:'Dostawca',
-  providerCode:'Kod dostawcy',description:'Komunikat',retryAfter:'Retry-After',finish:'Zakończenie',section:'Sekcja odpowiedzi',refs:'Odwołania'};
+const diagLabels:Partial<Record<keyof Diagnostic,string>>={phase:'Etap',http:'HTTP',code:'Kod',limitSource:'Źródło limitu',providerName:'Dostawca',
+  providerCode:'Kod dostawcy',description:'Komunikat',retryAfter:'Retry-After',finish:'Zakończenie',section:'Sekcja odpowiedzi',refs:'Odwołania',group:'Grupa',number:'Zakwestionowana liczba',unit:'Jednostka',scale:'Mnożnik',
+  context:'Kontekst',validator:'Wersja walidatora',cause:'Przyczyna',sourceNumbers:'Wartości w dowodach'};
 
 function Metrics({rows}:{rows:[string,string|number][]}) {
   return <div className="coverage-grid premium-metrics">{rows.map(([label,value])=><div key={label}><span>{label}</span>
@@ -46,12 +50,14 @@ function Chart({title,points,show}:{title:string;points:{label:string;value:numb
 function DiagnosticRows({diagnostic}:{diagnostic:Diagnostic|null|undefined}) {
   if(!diagnostic)return null;
   const rows=(Object.keys(diagLabels) as (keyof Diagnostic)[]).filter(key=>diagnostic[key]!=null);
-  return <dl className="premium-diagnostic">{rows.map(key=><div key={key}><dt>{diagLabels[key]}</dt>
-    <dd>{key==='retryAfter'?ms(Number(diagnostic[key])):diagnostic[key]}</dd></div>)}</dl>;
+  return <><dl className="premium-diagnostic">{rows.map(key=><div key={key}><dt>{diagLabels[key]}</dt>
+    <dd>{key==='retryAfter'?ms(Number(diagnostic[key])):key==='sourceNumbers'?
+      diagnostic.sourceNumbers?.map(x=>[x.value,x.scale===1?'':'× '+x.scale,x.unit,x.context].filter(Boolean).join(' ')).join(' · ')||'—':
+      String(diagnostic[key])}</dd></div>)}</dl>
+    {diagnostic.groups?.map(group=><DiagnosticRows key={group.group} diagnostic={group}/>)} </>;
 }
-
-export function PremiumOperations({data,refresh,blocked,jobName}:{
-  data:Premium;refresh:()=>void;blocked:boolean;jobName:Record<string,string>}) {
+export function PremiumOperations({data,selection,active,refresh,blocked,jobName}:{
+  data:Premium;selection:Selection;active:boolean;refresh:()=>void;blocked:boolean;jobName:Record<string,string>}) {
   const [testing,setTesting]=useState(false);
   const [test,setTest]=useState<Test>();
   const [error,setError]=useState('');
@@ -62,11 +68,13 @@ export function PremiumOperations({data,refresh,blocked,jobName}:{
     finally{setTesting(false);refresh();}
   }
   const {stats,balance,account,limits}=data;
-  const until=Math.max(data.until||0,test?.until||0,data.gate?.until||0);
+  const until=Math.max(data.until||0,test?.until||0,data.testGate?.until||0);
   let cumulative=0;
   const series=(value:(day:Premium['daily'][number])=>number)=>data.daily.map(day=>({label:day.day,value:value(day)}));
   const names:Record<string,string>={...jobName,test:'Test Connection'};
   return <>
+    <SmartSchedule schedule={data.scheduler} selection={selection} batching={data.batching} remaining={balance.remaining}
+      attempts={stats.attempts} active={active&&data.automatic} errors={data.errors}/>
     <section className="panel premium-main">
       <div className="panel-title"><h2><ShieldCheck size={16}/>Model i dostawca</h2><span className="intel-badge">PREMIUM</span></div>
       <div className="intel-pad">
@@ -80,7 +88,7 @@ export function PremiumOperations({data,refresh,blocked,jobName}:{
           <DiagnosticRows diagnostic={data.error.diagnostic}/></details>}
         <div className="intel-actions"><button type="button" className="outline" disabled={testing||blocked||!data.configured||data.guardBlocked||until>Date.now()}
           onClick={()=>void connect()}>{testing?'Test w toku…':'Test Connection'}</button>
-          <small>Jedno rzeczywiste wywołanie ze wspólnego budżetu.</small></div>
+          <small>Jedna próba z puli wydarzeń i wspólnego budżetu.</small></div>
         {test&&<p className="intel-note" role="status">{test.accepted?'Walidacja zaliczona':test.reason||'Walidacja odrzucona'}
           {test.stage!=null?' · '+stages[test.stage]:''} · {ms(test.elapsed)} · {amount(test.cost)}</p>}
         {error&&<p className="error" role="alert">{error}</p>}
@@ -105,7 +113,7 @@ export function PremiumOperations({data,refresh,blocked,jobName}:{
             ['Próby w ostatniej minucie',balance.minute+' / '+limits.rpm],['Rezerwa pytań i briefingów/dobę',limits.reserve],
             ['Odpowiedzi HTTP',stats.http],['Poprawne technicznie',stats.technical],['Zgodne ze schematem',stats.schema],
             ['Zgodne odwołania i dane',stats.evidence],['Zaakceptowane',stats.accepted],['Opublikowane',stats.published],
-            ['Odrzucone odpowiedzi',stats.rejected],['Błędy API i transportu',stats.apiErrors],
+            ['Częściowo zaakceptowane pakiety',stats.partial],['Odrzucone odpowiedzi',stats.rejected],['Błędy API i transportu',stats.apiErrors],
             ['Skuteczność techniczna',percent(stats.technical,stats.attempts)],['Skuteczność walidacji',percent(stats.evidence,stats.technical)],
             ['Średni czas / mediana / p95',stats.attempts?[stats.mean,stats.median,stats.p95].map(ms).join(' / '):'—'],
             ['Tokeny wejścia / wyjścia',number.format(stats.input)+' / '+number.format(stats.output)],
@@ -133,11 +141,12 @@ export function PremiumOperations({data,refresh,blocked,jobName}:{
         </div>
         {!data.history.length&&<p className="intel-pad intel-meta">Brak prób w tym miesiącu.</p>}
         {data.history.map(row=><details className="premium-call" key={row.id}><summary>
-          <span>{when(row.ts)}</span><strong>{names[row.kind]||row.kind}</strong><span>GPT-OSS 120B</span><span>Google Vertex</span>
+          <span>{when(row.ts)}</span><strong>{names[row.kind]||row.kind}{row.groups_n&&row.groups_n>1?' · '+row.groups_n+' grup':''}</strong><span>GPT-OSS 120B</span><span>Google Vertex</span>
           <span>{outcomes[row.status]||row.status}</span><span>{ms(row.elapsed)}</span>
           <span>{row.input??'—'}</span><span>{row.output??'—'}</span><span>{row.reasoning??'—'}</span><span>{usd(row.cost)}</span>
         </summary>
           <div className="intel-pad"><small>Próba #{row.id} · {stages[row.stage]} · {row.published?'Opublikowana':'Bez publikacji'} · {row.cost==null?'Rezerwacja '+amount(row.reserved):amount(row.cost)}
+            {row.groups_n&&row.groups_n>1?' · Zaakceptowane grupy: '+(row.accepted_n??0)+' / '+row.groups_n:''}
             {row.cached!=null?' · Cache: '+row.cached+' tokenów':''}{row.generation?' · '+row.generation:''}</small>
             <DiagnosticRows diagnostic={row.diagnostic}/></div>
         </details>)}
