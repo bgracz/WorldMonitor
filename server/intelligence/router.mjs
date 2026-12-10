@@ -32,11 +32,36 @@ const fail=(code,diagnostic={})=>Object.assign(new Error(code),{code,diagnostic}
 const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&
   Object.keys(value).length===keys.length&&keys.every(k=>Object.hasOwn(value,k));
 const months='stycznia lutego marca kwietnia maja czerwca lipca sierpnia września października listopada grudnia'.split(' ');
-const calendar=/\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4})\b/g;
+const englishMonths='January February March April May June July August September October November December'.toLowerCase().split(' ');
+const calendar=/\b(?:\d{4}-\d{2}-\d{2}(?=\b|T\d)|\d{1,2}[./]\d{1,2}[./]\d{4}\b)/g;
 const calendarPl=new RegExp(String.raw`\b(\d{1,2})\s+(${months.join('|')})(?:\s+(\d{4}))?\b`,'gi');
+const calendarEn=new RegExp(String.raw`\b(${englishMonths.map(name=>name.length>3?name.slice(0,3)+'(?:'+name.slice(3)+')?':name).join('|')})\s+(\d{1,2})(?:,\s*(\d{4}))?\b`,'gi');
 const cve=/\bCVE-\d{4}-\d{4,}\b/gi;
-const dates=text=>(text.match(calendar)||[])
-  .map(s=>s.includes('-')?s:s.split(/[./]/).reverse().map(v=>v.padStart(2,'0')).join('-'));
+const datePart=(month,day)=>String(month).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+function dates(text) {
+  const values=(text.match(calendar)||[]).map(s=>{
+    const [year,month,day]=s.includes('-')?s.split('-'):s.split(/[./]/).reverse();
+    return {year,pair:datePart(month,day)};
+  });
+  for(const [,day,month,year] of text.matchAll(calendarPl))
+    values.push({year,pair:datePart(months.indexOf(month.toLowerCase())+1,day)});
+  for(const [,month,day,year] of text.matchAll(calendarEn))
+    values.push({year,pair:datePart(englishMonths.findIndex(name=>name.startsWith(month.toLowerCase()))+1,day)});
+  return values.filter(({year,pair})=>{
+    const test=(year||'2000')+'-'+pair;
+    const parsed=Date.parse(test+'T00:00:00Z');
+    return Number.isFinite(parsed)&&new Date(parsed).toISOString().slice(0,10)===test;
+  });
+}
+function evidenceDates(text,observed) {
+  return dates(text).map(mark=>{
+    if(mark.year||!observed)return mark;
+    // A provider can report the local date without a year alongside an observation in UTC.
+    const epoch=Date.parse(observed),year=Number(observed.slice(0,4));
+    const inferred=[year-1,year,year+1].find(y=>Math.abs(Date.parse(y+'-'+mark.pair+'T00:00:00Z')-epoch)<=36*3_600_000);
+    return inferred?{...mark,year:String(inferred)}:mark;
+  });
+}
 const numeric=text=>(text.match(/[+−-]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?/g)||[])
   .map(s=>Number(s.replace(/[ \u00a0\u202f]/g,'').replace(',','.').replace('−','-')));
 const timestamp=value=>Number.isFinite(value)&&Math.abs(value)<=8.64e15?new Date(value).toISOString():undefined;
@@ -65,19 +90,20 @@ function validateEvidence(value,evidence) {
     const text=row.text.trim();
     if(/https?:\/\/|[<>{}]|\b(?:curl|sudo|bash|powershell|sk-[a-z0-9_-]{8,})\b/iu.test(text)||
       redact(text)!==text||isReasoning(text))throw fail('błędna-treść',diagnostic);
-    const support=row.refs.map(id=>{
-      const e=lookup.get(id);
-      return [e.title,e.detail,e.source,e.date||timestamp(e.ts),timestamp(e.published)||e.published||''].join(' ');
-    }).join(' ');
-    const dateSet=dates(support);
-    if(dates(text).some(d=>!dateSet.includes(d)))throw fail('błędne-daty',diagnostic);
-    for(const [,d,month,y] of text.matchAll(calendarPl)) {
-      const pair=String(months.indexOf(month.toLowerCase())+1).padStart(2,'0')+'-'+d.padStart(2,'0');
-      if(!dateSet.some(date=>date.endsWith(pair)&&(!y||date.startsWith(y+'-'))))throw fail('błędne-daty',diagnostic);
-    }
+    const inputs=row.refs.map(id=>{
+      const e=lookup.get(id),observed=e.date||timestamp(e.ts);
+      const data=[e.title,e.detail,e.source,observed,timestamp(e.published)||e.published||''].join(' ');
+      return {data,dates:evidenceDates(data,observed)};
+    });
+    const support=inputs.map(x=>x.data).join(' ');
+    const dateSet=inputs.flatMap(x=>x.dates);
+    const dateCount=[calendar,calendarPl,calendarEn].reduce((count,pattern)=>count+(text.match(pattern)||[]).length,0);
+    const requestedDates=dates(text);
+    if(dateCount!==requestedDates.length||requestedDates.some(mark=>!dateSet.some(d=>d.pair===mark.pair&&(!mark.year||mark.year===d.year))))
+      throw fail('błędne-daty',diagnostic);
     const ids=(support.match(cve)||[]).map(x=>x.toUpperCase());
     if((text.match(cve)||[]).some(x=>!ids.includes(x.toUpperCase())))throw fail('błędne-odwołania',diagnostic);
-    const strip=s=>s.replace(calendar,'').replace(calendarPl,'').replace(cve,'');
+    const strip=s=>s.replace(calendar,'').replace(calendarPl,'').replace(calendarEn,'').replace(cve,'');
     const supportedNumbers=numeric(strip(support));
     if(numeric(strip(text)).some(n=>!supportedNumbers.includes(n)))throw fail('błędne-liczby',diagnostic);
     row.text=text;
@@ -222,7 +248,7 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
   }
   function build(task,question,evidence,recent) {
     const isBrief=['morning','evening','weekly'].includes(task);
-    const briefRule=isBrief?' Dokładne wartości i daty podawaj tylko wtedy, gdy są potrzebne do wniosku i występują w cytowanym dowodzie. Tabela źródeł pokazuje odczyty. Unikaj wyliczania nowych wartości i pisania identyfikatorów dowodów w polu text.':'';
+    const briefRule=isBrief?' W narracji używaj określeń jakościowych. Dokładne daty, kody i wartości udostępnia tabela dowodów. Unikaj wyliczania nowych wartości i pisania identyfikatorów dowodów w polu text.':'';
     const prompt=systemPrompt+'\n'+taskInstructions[task]+briefRule;
     const payload={task,question:redact(question).slice(0,420),
       evidence:evidence.slice(0,14).map(({id,title,source,detail,ts,published,verification})=>

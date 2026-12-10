@@ -55,3 +55,16 @@ test('Benchmark · schemat bez błędów, odpowiedź po angielsku',()=>{
   const raw=JSON.stringify({interpretation:item,hypotheses:item,uncertainties:item});
   assert.throws(()=>validateAnswer(raw,[{id:'E1',title:'Raport o zmianie ruchu'}]),{code:'niepolska-odpowiedź'});
 });
+
+test('Benchmark · lokalna data ostrzeżenia NWS oraz data UTC odczytu',()=>{
+  const evidence=[{id:'E3',title:'Flood Warning issued December 9 at 7:41PM CST',date:'2026-12-10T01:41:00Z'}];
+  const response=text=>JSON.stringify({
+    interpretation:[{text,refs:['E3']}],
+    hypotheses:[{text:'Dalsze obserwacje mogą wpłynąć na ostrzeżenie.',refs:['E3']}],
+    uncertainties:[{text:'Odczyt wskazuje na konieczność dalszej weryfikacji.',refs:['E3']}]
+  });
+  for(const date of ['9 grudnia 2026','9 grudnia','10.12.2026'])
+    assert.ok(validateAnswer(response('Ostrzeżenie odnotowano '+date+'.'),evidence));
+  for(const date of ['8 grudnia 2026','9 grudnia 2025','31 listopada 2026'])
+    assert.throws(()=>validateAnswer(response('Ostrzeżenie odnotowano '+date+'.'),evidence),{code:'błędne-daty'});
+});
