@@ -5,3 +5,11 @@ Używaj bieżącego checkoutu. Przed zmianami przeczytaj HANDOVER.md. Utrzymuj j
 Weryfikuj każdą rezerwację w SQLite względem pul i okien UTC. Briefingi mają odrębne terminy Europe/Warsaw. Testy harmonogramu używają atrap dostawcy. Zmiany walidatora wymagają testów równoważnych jednostek oraz odrzucenia fałszywych wartości.
 
 Odczyty Feed i wyników korzystają wyłącznie z SQLite. Wiąż publikację z dokładnym identyfikatorem wywołania w tej samej transakcji co zapis dokumentu. Przy odtwarzaniu historii opieraj odnośniki na zachowanych identyfikatorach.
+
+Knowledge Engine używa tej samej bazy SQLite i jednego workera. Migracje
+muszą zachować kształt tabel używanych w poprzednim wydaniu. Zachowuj
+oddzielnie czasy pomiaru, publikacji, pobrania i indeksowania. Publikowana
+krawędź wymaga odtwarzalnego dowodu. Graf i Feed nigdy nie zlecają
+dodatkowego GPT-OSS. Testy historii i obciążenia wykonuj na kopii lub
+danych testowych poza produkcją. Progi i procedurę rollbacku opisuje
+`docs/knowledge.md`.

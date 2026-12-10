@@ -130,3 +130,18 @@ Etap 4. Knowledge Graph, Inspektor, Chronologia i ścieżki dostępne spod AI.
 AI Intelligence Feed i istniejące karty prowadzą do dowodów. AI Operations
 pokazuje próbki CPU, pamięci i dysku. Test Chromium 1440 × 900, 1920 × 1080,
 390 × 844 z emulacją iPhone zaliczony na lokalnych danych testowych.
+
+Etap 5. Kod v0.3.0 na `feature/knowledge-graph-v030`. Architektura,
+kontrakty, Graph Explorer, Storage/Resource Guard, testy i rollback
+w `docs/knowledge.md`. Kontekst grafu za `GP_KG_AI_CONTEXT=1`,
+przez obecny router. Brak osobnych zadań modelu. Retencja grafu i
+ustawienia nie wymagają zmiany systemd. Wydanie zachowuje strukturę
+tabel używanych przez v0.2.3.
+
+Pomiar poza Mikrusem, dane testowe. 100 000 zdarzeń i 7 693 grup.
+Indeksowanie 46,2 s, odtworzenie 9,4 s, p50 BFS 8,68 ms, p95 18,73 ms.
+Ponowne przetwarzanie dało identyczne liczby krawędzi i dowodów.
+Zestaw kontraktowy 118 encji i 120 wariantów relacji. Encje P/R/F1
+1,00/1,00/1,00, relacje 0,923/1,00/0,960, cztery fałszywe
+dopasowania wspólnej organizacji. Zestaw nie zastępuje niezależnej
+oceny relacji na rzeczywistych materiałach produkcyjnych.

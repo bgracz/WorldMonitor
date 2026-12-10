@@ -4,6 +4,7 @@ import { initIntelligence, DAY,HOUR,hash,encode,decode,cleanSettings } from './s
 import { makeProcessing,tokens } from './events.mjs';
 import { makeRouter,redact,MODEL } from './router.mjs';
 import { makeSelection,related } from './selection.mjs';
+import { safeGraphContext,graphConnections } from '../knowledge/context.mjs';
 
 const windows={ECO:{processing:15,analysis:60,regions:360,n:1},BALANCED:{processing:10,analysis:30,regions:180,n:3},INTENSIVE:{processing:5,analysis:15,regions:120,n:5}};
 const tz=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',
@@ -112,7 +113,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     memory.stats(kind==='brief'?'briefs':'analyses',1,now());
   }
   async function completeDocument(spec) {
-    const {job:j,kind,scope,title,cat,country,start,end,evidence,context=[],cacheKey,review}=spec;
+    const {job:j,kind,scope,title,cat,country,start,end,context=[],cacheKey,review}=spec;
     if(db.prepare('SELECT 1 FROM intel_document WHERE id=?').get(j.id))return;
     if(cacheKey&&kind==='answer') {
       const cached=db.prepare('SELECT * FROM intel_document WHERE cache_key=? AND model=? ORDER BY created DESC LIMIT 1').get(cacheKey,MODEL);
@@ -123,6 +124,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         return;
       }
     }
+    const evidence=safeGraphContext(db,spec,now());
     const callKind=kind==='analysis'?'event':kind==='country'?'country':j.kind;
     const report=j.kind==='brief'&&!j.payload.manual?j.payload.mode:undefined;
     const expired=report&&j.payload.at&&Math.floor(j.payload.at/DAY)!==Math.floor(now()/DAY);
@@ -135,7 +137,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       selection.record(review,now(),ai.reason);
       return {skip:ai.reason||'brak-danych'};
     }
-    memory.transaction(()=>saveDocument(spec,ai));
+    memory.transaction(()=>saveDocument({...spec,evidence},ai));
   }
   function eventSpec(j,g,review) {
     const earlier=memory.documents({kind:'analysis',scope:g.id,limit:2}).map(d=>d.body.summary);
@@ -159,8 +161,8 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       return postponement(j,gate)??{skip:gate.reason};
     }
     const batch=[head,...ready.slice(1).filter(x=>related(head.group,x.group)).slice(0,2)];
-    const specs=batch.map(item=>eventSpec(j,item.group,item));
-    if(specs.length===1)return completeDocument(specs[0]);
+    if(batch.length===1)return completeDocument(eventSpec(j,head.group,head));
+    const specs=batch.map(item=>{const spec=eventSpec(j,item.group,item);return {...spec,evidence:safeGraphContext(db,spec,t)};});
     const ai=await router.analyze({kind:'event',task:'event',job:j.id,scheduled:!j.payload.manual,critical:head.critical,
       question:'Oceń każdą grupę z osobna i uzasadnij znaczenie na podstawie jej dowodów.',
       groups:specs.map(s=>({id:s.scope,title:s.title,evidence:s.evidence}))});
@@ -214,10 +216,12 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   function connections(t,settings) {
     const primary=memory.groups({since:t-48*HOUR,limit:settings.profile==='INTENSIVE'?100:65,priority:1});
     let added=0;
+    const linked=graphConnections(db,t);
     for(const a of primary) {
       if(!a.country||added>=8)continue;
       for(const b of primary) {
         if(a.id>=b.id||a.country!==b.country||a.cat===b.cat||Math.abs(a.last-b.last)>30*HOUR)continue;
+        if(linked!==null&&!linked.some(x=>x.a===a.id&&x.b===b.id||x.a===b.id&&x.b===a.id))continue;
         const rule=pairThemes.find(([lhs,rhs])=>(lhs.includes(a.cat)&&rhs.includes(b.cat))||(lhs.includes(b.cat)&&rhs.includes(a.cat)));
         if(!rule)continue;
         const [earlier,later]=a.last<=b.last?[a,b]:[b,a], shared=tokens(a.title).filter(x=>tokens(b.title).includes(x));
@@ -234,9 +238,19 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         if(added>=8)break;
       }
     }
+    for(const edge of linked||[]) {
+      if(added>=8)break;
+      const a=memory.group(edge.a),b=memory.group(edge.b);
+      if(!a||!b)continue;
+      const body={summary:edge.reason,ordering:[a,b].sort((x,y)=>x.last-y.last).map(x=>({id:x.id,ts:x.last})),
+        alternative:'Wspólna tematyka może wynikać z niezależnych zdarzeń.',evidence:scopeEvidence([a,b],5),graph:edge.id};
+      added+=db.prepare('INSERT OR IGNORE INTO intel_connections VALUES(?,?,?,?,?,?,?)')
+        .run(hash([a.id,b.id].sort().join('')),a.id,b.id,t,edge.reason,encode(body),'niski').changes;
+      if(added>=8)break;
+    }
     if(added)memory.stats('connections',added,t);
     if(settings.profile==='ECO'||!router.ready()||pendingJob('pair'))return;
-    const proposals=db.prepare('SELECT * FROM intel_connections WHERE created>=? ORDER BY created DESC LIMIT 20').all(t-2*DAY);
+    const proposals=db.prepare("SELECT * FROM intel_connections WHERE created>=? AND json_extract(body,'$.graph') IS NULL ORDER BY created DESC LIMIT 20").all(t-2*DAY);
     const candidates=proposals.flatMap(pair=>{
       const spec=connectionCandidate(pair,t,settings);
       return spec?.review.change?[{pair,review:spec.review}]:[];
