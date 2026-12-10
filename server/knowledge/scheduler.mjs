@@ -68,6 +68,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
     const rows=archive[kind].all(cursor[0],cursor[1],upper,limit);
     return batch(()=>{
       for(const row of rows)graph.ingest(kind,row,t);
+      progress.version=VERSION;
       progress.processed+=rows.length;
       if(rows.length===limit)progress.cursor=[rows.at(-1)[col],rows.at(-1).input_row];
       else {

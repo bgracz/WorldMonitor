@@ -30,7 +30,7 @@ export function identify(label,type,code) {
   if(type!=='COUNTRY')return {status:'unresolved'};
   if(code)return country(code)?{status:'resolved',entity:country(code)}:{status:'unresolved'};
   const n=normalize(label);
-  if(['georgia','kong o','congo','kongo','korea'].includes(n))return {status:'ambiguous'};
+  if(['georgia','congo','kongo','korea'].includes(n))return {status:'ambiguous'};
   const matching=ref.filter(row=>[row.code,row.code3,row.name,...(aliases[row.code]||[])].some(a=>normalize(a)===n));
   return matching.length===1?{status:'resolved',entity:country(matching[0].code)}:{status:matching.length?'ambiguous':'unresolved'};
 }
@@ -39,7 +39,7 @@ export const themes={
   energy:node('SECTOR','sector:energy','Energetyka'),
   shipping:node('SECTOR','sector:shipping','Transport morski'),
   trade:node('TOPIC','topic:trade','Handel międzynarodowy'),
-  sanctions:node('TOPIC','topic:sanctions','Sankcje i ograniczenia handlu'),
+  sanctions:node('TOPIC','topic:sanctions','Sankcje międzynarodowe'),
   crude:node('COMMODITY','commodity:crude','Ropa naftowa',{aliases:['crude oil','ropa naftowa']}),
   aviation:node('SECTOR','sector:aviation','Lotnictwo cywilne'),
   climate:node('TOPIC','topic:climate','Pogoda i środowisko'),
@@ -54,11 +54,18 @@ const orgs=[
   ['opec','OPEC',['opec','organization of the petroleum exporting countries']],
   ['iea','Międzynarodowa Agencja Energetyczna',['international energy agency','miedzynarodowa agencja energetyczna']],
 ];
+export function tradeTopic(value) {
+  const title=normalize(value);
+  const external=/\b(trade policy|trade agreement|trade deals?|trade balance|imports?|exports?|cla importowe|handel miedzynarodowy)\b/;
+  if(external.test(title))return true;
+  if(/\b(kwh|mwh|electricity rates?|feed in tariff|solar tariff|power tariff)\b/.test(title))return false;
+  return /\b(tariffs?|cla|clo)\b/.test(title)&&/\b(g20|customs|trade|customs duties|duties|retaliation|retaliatory|border tax|importow\w*)\b/.test(title);
+}
 const markers=[
   [themes.crude,/\b(crude oil|ropa naftowa|ropy naftowej|brent crude|wti crude|oil prices?)\b/],
   [themes.energy,/\b(energy prices?|electricity|gas supplies|energetyk\w*|dostaw\w* gazu)\b/],
   [themes.shipping,/\b(shipping|maritime transport|sea freight|port calls?|transport morski|zeglug\w*)\b/],
-  [themes.trade,/\b(tariffs?|trade policy|trade agreement|imports?|exports?|cla importowe|handel miedzynarodowy)\b/],
+  [themes.trade,{test:tradeTopic}],
   [themes.sanctions,/\b(sanctions?|embargo|sankcj\w*)\b/],
   [themes.goods,/\b(oil tankers?|tanker traffic|tankowc\w*)\b/],
   [themes.connectivity,/\b(internet outages?|internet shutdowns?|internet disruptions?|awaria internetu)\b/],

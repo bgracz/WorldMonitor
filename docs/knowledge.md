@@ -10,7 +10,7 @@ Wyzwalacze zapisują klucze zmienionych danych do `kg_inbox` w transakcji
 priorytet mają nowe dane. Stała kotwica i kursory `(czas,rowid)` wyznaczają
 przedziały 7, 30 i 90 dni. Skan nie pobiera ponownie źródeł. Zmiana
 algorytmu wymaga własnego kursora oraz przygotowanego zakresu rekonstrukcji.
-Kontrakt wersjonowany jest przez `kg-1`.
+Kontrakt wersjonowany jest przez `kg-2`.
 
 | Tabela | Kontrakt |
 | --- | --- |
@@ -46,7 +46,7 @@ pomiar. `PRECEDES` dotyczy rozłącznych okresów zgodnej serii.
 `EXPOSED_TO` nazywa mierzony surowiec. `DEPENDS_ON` wskazuje walutę
 kwotowaną. `CONTRADICTS` zachowuje nowszy i poprzedni różny odczyt tej
 samej serii i okresu. Powielenie sygnału nie nadaje mu niezależności.
-Hipotezy GPT-OSS nie zapisują krawędzi grafu. Typy statystyczne i
+Hipotezy GPT-OSS nie zapisują krawędzi grafu. Korekta v2 odróżnia stawki energii od ceł. Oznacza poprzednie błędne krawędzie jako nieaktualne i zachowuje ich dowody oraz rewizje. Typy statystyczne i
 przyczynowe mają deklaracje dla kolejnych wersji i nie powstają w v0.3.0.
 
 ## Graph Explorer i API

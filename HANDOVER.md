@@ -145,3 +145,7 @@ Zestaw kontraktowy 118 encji i 120 wariantów relacji. Encje P/R/F1
 1,00/1,00/1,00, relacje 0,923/1,00/0,960, cztery fałszywe
 dopasowania wspólnej organizacji. Zestaw nie zastępuje niezależnej
 oceny relacji na rzeczywistych materiałach produkcyjnych.
+
+Kontrola przykładowych relacji na Mikrusie wykryła pomylenie taryfy za
+energię z cłem. Reguła `kg-2` ogranicza dopasowania do kontekstu handlu i
+zachowuje ślad korekty w istniejących krawędziach.

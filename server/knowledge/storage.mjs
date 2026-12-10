@@ -1,4 +1,4 @@
-export const VERSION='kg-1';
+export const VERSION='kg-2';
 export const DAY=86_400_000;
 export const types=['LOCATED_IN','PART_OF','MENTIONED_IN','OBSERVED_FOR','RELATED_TO','PRECEDES','SAME_TOPIC',
   'EXPOSED_TO','DEPENDS_ON','SUPPORTS','CONTRADICTS'];
