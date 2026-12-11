@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CAPS,NANO,MAX_WIRE_BYTES,makeBudget,money } from './budget.mjs';
+import { CAPS,NANO,AI_LIMITS,MAX_WIRE_BYTES,compactRequest,estimatePrice,makeBudget,money } from './budget.mjs';
 import { unsupportedQuantity } from './numbers.mjs';
 
 const HOST='https://openrouter.ai/api/v1';
 export const MODEL='openai/gpt-oss-120b', PROVIDER='google-vertex';
-const MAX_CONTEXT=10_000;
+
 const fields=['interpretation','hypotheses','uncertainties'];
 const taskInstructions={
   event:'Ustal znaczenie wydarzenia, uwzględnij świeżość i wiarygodność źródeł.',
@@ -69,7 +69,7 @@ const timestamp=value=>Number.isFinite(value)&&Math.abs(value)<=8.64e15?new Date
 const isReasoning=text=>/<\/?(?:think|analysis|reasoning)\b|\b(?:chain of thought|proces rozumowania)\s*:|^\s*(?:analysis|reasoning|rozumowanie)\s*:/iu.test(text);
 function json(raw) {
   if(typeof raw!=='string'||!raw.trim())throw fail('pusta-odpowiedź');
-  if(raw.length>9000||isReasoning(raw))throw fail('treść-techniczna');
+  if(Buffer.byteLength(raw)>48_000||isReasoning(raw))throw fail('treść-techniczna');
   let value;
   try {value=JSON.parse(raw);} catch {throw fail('błędny-json');}
   return value;
@@ -152,11 +152,12 @@ function configuration(env) {
   const day=cap(env.GP_AI_DAILY_REQUEST_LIMIT,CAPS.day,CAPS.reserve);
   const month=cap(env.GP_AI_MONTHLY_REQUEST_LIMIT,CAPS.month);
   const enabled=env.GP_AI_PREMIUM_ENABLED==='1';
+  const output=cap(env.GP_AI_MAX_OUTPUT_TOKENS,CAPS.output,compactRequest.output);
   const valid=budget>0&&budget<=NANO&&day&&month&&
     (env.GP_AI_OPENROUTER_MODEL??MODEL)===MODEL&&(env.GP_AI_OPENROUTER_PROVIDER??PROVIDER)===PROVIDER&&
     (env.GP_AI_REASONING_EFFORT??'medium')==='medium'&&
-    (env.GP_AI_MAX_OUTPUT_TOKENS??String(CAPS.output))===String(CAPS.output);
-  const limits={budget:valid?budget:NANO,day:day||CAPS.day,month:month||CAPS.month,rpm:CAPS.rpm,reserve:CAPS.reserve};
+    output;
+  const limits={budget:valid?budget:NANO,day:day||CAPS.day,month:month||CAPS.month,rpm:CAPS.rpm,reserve:CAPS.reserve,output:output||CAPS.output};
   const path=env.GP_AI_OPENROUTER_KEY_FILE||(env.CREDENTIALS_DIRECTORY&&join(env.CREDENTIALS_DIRECTORY,'ai-openrouter.key'));
   let key='';
   if(enabled&&valid&&path)try{key=readFileSync(path,'utf8').trim();}catch{}
@@ -231,7 +232,7 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     return state;
   }
   const errorOf=e=>e.code&&e.diagnostic?e:fail(e.name==='TimeoutError'||e.name==='AbortError'?'timeout':'błąd-połączenia');
-  async function preflight(amount) {
+  async function preflight() {
     const get=async(path,phase)=>{
       const {response,body}=await request(path,{headers:authorization});
       if(!response.ok||body?.error)throw diagnose(response,body,phase);
@@ -248,8 +249,6 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     if(credit===null||used===null)throw fail('saldo-niezweryfikowane',{phase:'saldo'});
     const balance=credit-used;
     budget.set('account',{limit,remaining,monthly,balance,at:now()});
-    if(balance<amount)throw fail('brak-środków',{phase:'saldo'});
-    if(remaining<amount)throw fail('limit-klucza',{phase:'klucz'});
     const rate=vertex(await get('/models/'+MODEL+'/endpoints','cennik'));
     if(!rate)throw fail('cennik-lub-trasa-niezweryfikowana',{phase:'cennik'});
     budget.set('rates',{input:money(rate.pricing.prompt),output:money(rate.pricing.completion),at:now()});
@@ -267,7 +266,7 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
       } catch { /* The reservation continues to cover a charge that cannot yet be verified. */ }
     }
   }
-  function build(task,question,evidence,recent,groups) {
+  function build(task,question,evidence,recent,groups,compact=false) {
     const isBrief=['morning','evening','weekly'].includes(task);
     const briefRule=isBrief?' W polu text opisuj znaczenie i niepewność jakościowo, bez liczb, dat, identyfikatorów i wyliczeń. Tabela dowodów zawiera wartości, nazwy instrumentów oraz kody. Określenia typu „wzrost”, „spadek” i „rozbieżne sygnały” mogą opisywać tylko zacytowane dowody. Identyfikatory podawaj wyłącznie w refs.':'';
     const instruction=groups?'\nDla każdej grupy zwróć osobny obiekt według formatu powyżej. Użyj klucza analyses z obiektem, w którym klucze to identyfikatory grup. Dowody i wnioski przypisuj wyłącznie do właściwej grupy. Pisz zwięźle.':'';
@@ -276,24 +275,42 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     const clean=({id,title,source,detail,ts,published,verification})=>
       ({id,title:redact(title).slice(0,185),source:redact(source).slice(0,80),detail:redact(detail).slice(0,210),
         date:timestamp(ts),published:timestamp(published),verification:redact(verification).slice(0,32)});
-    let serial=0;
-    const batch=groups?.slice(0,3).map(group=>({id:group.id,title:redact(group.title).slice(0,160),
-      evidence:group.evidence.slice(0,4).map(e=>clean({...e,id:'E'+(++serial)}))}));
+    const maxEvidence=compact?12:AI_LIMITS.evidence;
+    const n=Math.min(groups?.length??0,AI_LIMITS.groups);
+    const batch=groups?.slice(0,n).map(group=>{
+      const sourceCount=group.evidence.findIndex(e=>e.graphFact);
+      const slice=Math.min(Math.floor(maxEvidence/n),sourceCount<0?Infinity:sourceCount+Math.floor(AI_LIMITS.graphFacts/n));
+      return {id:group.id,title:redact(group.title).slice(0,160),evidence:group.evidence.slice(0,slice).map(clean)};
+    });
     const payload={task,question:redact(question).slice(0,420),
-      evidence:batch?undefined:evidence.slice(0,14).map(clean),groups:batch,
+      evidence:batch?undefined:evidence.slice(0,maxEvidence).map(clean),groups:batch,
       memory:recent.slice(0,3).map(x=>redact(x).slice(0,160))};
-    const length=()=>Buffer.byteLength(prompt+JSON.stringify(payload));
-    if(batch){while(length()>MAX_CONTEXT&&batch.length>1)batch.pop();}
-    else{while(length()>MAX_CONTEXT&&payload.evidence.length>1)payload.evidence.pop();}
-    if(length()>MAX_CONTEXT)return null;
-    const body=JSON.stringify({model:MODEL,messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(payload)}],
-      max_tokens:CAPS.output,reasoning:{effort:'medium'},stream:false,response_format:format(payload.evidence,batch),
-      provider:{only:[PROVIDER],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:.10,completion:.40,request:0}}});
-    // One token per UTF-8 byte plus provider framing is a conservative reservation.
-    const wire=Buffer.byteLength(body);
-    if(wire>MAX_WIRE_BYTES)return batch?.length>1?build(task,question,evidence,recent,groups.slice(0,batch.length-1)):null;
-    const amount=(wire+2048)*CAPS.inputPrice+CAPS.output*CAPS.outputPrice;
-    return {body,amount,evidence:payload.evidence,batch};
+    const shrink=()=>{
+      if(payload.memory.length){payload.memory.pop();return true;}
+      if(!batch){if(payload.evidence.length===1)return false;payload.evidence.pop();return true;}
+      const largest=batch.reduce((a,b)=>a.evidence.length>=b.evidence.length?a:b);
+      if(largest.evidence.length>1){largest.evidence.pop();return true;}
+      return false;
+    };
+    do {
+      const blocks=batch?batch.map(g=>g.evidence):[payload.evidence];
+      let serial=0;
+      for(const rows of blocks)for(const e of rows)e.id='E'+(++serial);
+      const content=JSON.stringify(payload),context=Buffer.byteLength(prompt)+Buffer.byteLength(content);
+      if(context>AI_LIMITS.context)continue;
+      const maxTokens=Math.min(limits.output,compact?compactRequest.output:
+        blocks.length>1?blocks.length*1200+400:serial>18||context>13_000?CAPS.output:serial>12?3072:2048);
+      const body=JSON.stringify({model:MODEL,messages:[{role:'system',content:prompt},{role:'user',content}],
+        max_tokens:maxTokens,reasoning:{effort:'medium'},stream:false,response_format:format(payload.evidence,batch),
+        provider:{only:[PROVIDER],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:.10,completion:.40,request:0}}});
+      const wire=Buffer.byteLength(body);
+      if(wire>(compact?compactRequest.wire:MAX_WIRE_BYTES))continue;
+      const prepared={contextBytes:context,wireBytes:wire,maxTokens,evidenceCount:serial,
+        graphFacts:(batch?groups.flatMap((g,i)=>g.evidence.slice(0,batch[i]?.evidence.length||0)):evidence.slice(0,serial))
+          .filter(e=>e.graphFact).length};
+      return {body,amount:estimatePrice(wire,maxTokens),evidence:payload.evidence,batch,prepared};
+    }while(shrink());
+    return null;
   }
   async function analyze({kind,task,question,evidence=[],recent=[],job,scheduled=false,critical=false,report,groups,groupId,target}) {
     if(configError)return {reason:configError};
@@ -303,24 +320,41 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     if(!evidence.length&&!groups?.length)return {reason:'brak dowodów'};
     if(groups?.some(g=>!/^[a-z0-9_-]{1,48}$/i.test(g.id)||!g.evidence?.length)||
       groups&&new Set(groups.map(g=>g.id)).size!==groups.length)return {reason:'błędne-grupy'};
-    const payload=build(Object.hasOwn(taskInstructions,task)?task:Object.hasOwn(taskInstructions,kind)?kind:'event',question,evidence,recent,groups);
-
+    const taskName=Object.hasOwn(taskInstructions,task)?task:Object.hasOwn(taskInstructions,kind)?kind:'event';
+    const make=compact=>build(taskName,question,evidence,recent,groups,compact);
+    let payload=make(false);
     if(!payload)return {reason:'limit-kontekstu'};
-    const batchIds=payload.batch?.map(g=>g.id);
-    const targets=payload.batch?.map(({id,title})=>({scope:id,title}))??(target?[target]:[]);
-    const options={critical,report,groups:payload.batch?.length??(kind==='event'?1:null),keys:batchIds??(groupId?[groupId]:[]),targets};
-    const blocked=budget.check(now(),kind,payload.amount,job,options);
+    const preOptions={critical,report};
+    let blocked=budget.check(now(),kind,payload.amount,job,preOptions);
+    const financial=reason=>['rezerwa-finansowa-briefingów-i-analyst','budżet-miesięczny','brak-środków','limit-klucza'].includes(reason);
+    if(financial(blocked?.reason)) {
+      const smaller=make(true);
+      if(smaller&&smaller.amount<payload.amount) {
+        payload=smaller;
+        blocked=budget.check(now(),kind,payload.amount,job,preOptions);
+      }
+    }
     if(blocked)return blocked;
-    let id,t,cost=null,stage=0,usage={},http=null;
+    let id,t,cost=null,stage=0,usage={},http=null,batchIds;
     try {
-      const account=await preflight(payload.amount);
+      const account=await preflight();
+      const cash=Math.min(account.accountRemaining,account.accountBalance);
+      const accountGate=budget.check(now(),kind,payload.amount,job,{...preOptions,...account});
+      if(financial(accountGate?.reason)) {
+        const smaller=make(true);
+        if(smaller&&smaller.amount<payload.amount)payload=smaller;
+      }
       if(!canWrite())return {reason:'limit-dysku'};
       t=now();
+      batchIds=payload.batch?.map(g=>g.id);
+      const targets=payload.batch?.map(({id,title})=>({scope:id,title}))??(target?[target]:[]);
+      const options={...preOptions,groups:payload.batch?.length??(kind==='event'?1:null),keys:batchIds??(groupId?[groupId]:[]),targets};
+      if(cash<payload.amount)throw fail(account.accountBalance<payload.amount?'brak-środków':'limit-klucza',{phase:'saldo'});
       const reservation=budget.reserve(t,kind,payload.amount,job,{...options,...account});
       if(!reservation.id)return reservation;
       id=reservation.id;
       const {response,body}=await request('/chat/completions',
-        {method:'POST',headers:{...authorization,'Content-Type':'application/json'},body:payload.body},60_000);
+        {method:'POST',headers:{...authorization,'Content-Type':'application/json'},body:payload.body},AI_LIMITS.timeout);
       stage=1;
       http=response.status;
       if(typeof body?.id==='string'&&/^gen-[\w-]{1,120}$/.test(body.id))budget.receive(id,body.id);
@@ -354,17 +388,17 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
       }
       stage=4;
       if(cost===null)throw fail('koszt-nierozliczony');
-      if(usage.output>CAPS.output)budget.set('stop',{reason:'odpowiedź-przekroczyła-limit-tokenów',id});
-      if(cost>payload.amount||usage.output>CAPS.output)throw fail('koszt-lub-tokeny-poza-rezerwacją');
+      if(usage.output>payload.prepared.maxTokens)budget.set('stop',{reason:'odpowiedź-przekroczyła-limit-tokenów',id});
+      if(cost>payload.amount||usage.output>payload.prepared.maxTokens)throw fail('koszt-lub-tokeny-poza-rezerwacją');
       const elapsed=now()-t, status=rejected.length?'częściowa':'ok';
       budget.settle(id,{status,cost,usage,stage,elapsed,acceptedGroups:payload.batch?results.length:kind==='event'?1:null,
-        diagnostic:{phase:'generacja',http,providerName:safe(body.provider,80),finish:'stop',groups:rejected.length?rejected:undefined}},now());
+        diagnostic:{...payload.prepared,phase:'generacja',http,providerName:safe(body.provider,80),finish:'stop',groups:rejected.length?rejected:undefined}},now());
       budget.set('backoff',null);
       if(kind==='test')budget.set('tested',fingerprint);
-      return {id,result,results,batchIds,rejected,model:MODEL,provider:PROVIDER,elapsed,cost,usage,stage};
+      return {id,result,results,batchIds,rejected,model:MODEL,provider:PROVIDER,elapsed,cost,usage,stage,evidenceCount:payload.prepared.evidenceCount};
     } catch (error) {
       const e=errorOf(error);
-      const diagnostic={...e.diagnostic,http:e.diagnostic.http??http};
+      const diagnostic={...payload.prepared,...e.diagnostic,http:e.diagnostic.http??http};
       if(!diagnostic.group&&typeof groupId==='string')diagnostic.group=groupId;
       if(id)budget.settle(id,{status:e.code,cost,usage,stage:Math.max(stage,Number(!!diagnostic.http)),diagnostic,elapsed:now()-t},now());
       const backoff=stop(fail(e.code,diagnostic));
@@ -380,11 +414,11 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
   }
   function overview() {
     const t=now();
-    const gate=budget.check(t,'analyst',CAPS.output*CAPS.outputPrice);
-    const testGate=budget.check(t,'test',CAPS.output*CAPS.outputPrice);
-    return {...status(),...budget.overview(t),gate,testGate};
+    const gate=budget.check(t,'analyst',0);
+    const testGate=budget.check(t,'test',0);
+    return {...status(),...budget.overview(t),configuration:{...AI_LIMITS,output:limits.output,compact:compactRequest},gate,testGate};
   }
   const test=()=>analyze({kind:'test',task:'test',question:'Co można wnioskować o zależności między ceną ropy a ruchem statków?',
     evidence:testEvidence,target:{scope:'',title:'Test Connection'}});
-  return {analyze,test,status,overview,reconcile,backfill:()=>budget.backfill(MODEL),gate:(kind,options)=>budget.check(now(),kind,CAPS.output*CAPS.outputPrice,null,options),publish:budget.publish,prune:budget.prune,ready:tested};
+  return {analyze,test,status,overview,reconcile,backfill:()=>budget.backfill(MODEL),gate:(kind,options)=>budget.check(now(),kind,0,null,options),publish:budget.publish,prune:budget.prune,ready:tested};
 }

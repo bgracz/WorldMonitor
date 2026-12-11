@@ -7,11 +7,12 @@ import { SmartSchedule,type Scheduler,type Selection,type BatchStats } from './s
 type NumericSource={value:string;unit:string;scale:number;context:string};
 type Diagnostic={phase?:string;http?:number;code?:string;limitSource?:string;providerName?:string;
   providerCode?:string;description?:string;retryAfter?:number;finish?:string;section?:string;refs?:string;group?:string;number?:string;unit?:string;scale?:number;context?:string;validator?:string;cause?:string;
+  contextBytes?:number;wireBytes?:number;maxTokens?:number;evidenceCount?:number;graphFacts?:number;
   sourceNumbers?:NumericSource[];groups?:(Diagnostic&{code:string;group:string})[]};
 type LinkedResult={title:string;scope:string;status:string;reason:string|null;documentId:string|null;publication:'available'|'expired'|'unknown'|'none'};
 type Call={id:number;ts:number;kind:string;cost:number|null;reserved:number;elapsed:number|null;status:string;stage:number;
   results:LinkedResult[];published:number;groups_n:number|null;accepted_n:number|null;input:number|null;output:number|null;reasoning:number|null;cached:number|null;generation:string|null;diagnostic:Diagnostic|null};
-export type Premium={model:string;provider:string;configured:boolean;tested:boolean;status:string;reason:string|null;until:number|null;
+export type Premium={configuration:{context:number;wire:number;evidence:number;graphFacts:number;groups:number;timeout:number;output:number;compact:{wire:number;output:number}};model:string;provider:string;configured:boolean;tested:boolean;status:string;reason:string|null;until:number|null;
   guardBlocked:boolean;automatic:boolean;testGate:{reason:string;until?:number}|null;gate:{reason:string;until?:number}|null;error:{reason:string;at:number;diagnostic:Diagnostic}|null;
   account:{limit:number;remaining:number;monthly:number;balance:number;at:number}|null;
   rates:{input:number;output:number;at:number}|null;limits:{budget:number;day:number;month:number;rpm:number;reserve:number};
@@ -86,6 +87,9 @@ export function PremiumOperations({data,selection,active,refresh,blocked,jobName
         <p className="intel-meta">OpenRouter · Google Vertex · Reasoning Medium</p>
         <Metrics rows={[['Ostatnia zweryfikowana odpowiedź',when(data.last)],['Ostatni błąd',data.reason||'—'],
           ['Najwcześniejsza kolejna próba',until>Date.now()?when(until):'Bez przerwy dostawcy'],['Budżet',data.gate?.reason||'Limit aktywny'],
+          ['Kontekst / limit odpowiedzi',number.format(data.configuration.context)+' B / '+number.format(data.configuration.output)+' tok.'],
+          ['Dowody / fakty grafu',data.configuration.evidence+' / '+data.configuration.graphFacts],
+          ['Pakiet chroniony · żądanie / odpowiedź',number.format(data.configuration.compact.wire)+' B / '+number.format(data.configuration.compact.output)+' tok.'],
           ['Analizy automatyczne',data.automatic?'Włączone':'Wstrzymane'],
           ['Odczyt limitu i salda',when(account?.at)],['Weryfikacja cennika',when(data.rates?.at)]]}/>
         {data.error&&<details className="premium-call"><summary>{when(data.error.at)} · {data.error.reason}</summary>
@@ -152,6 +156,9 @@ export function PremiumOperations({data,selection,active,refresh,blocked,jobName
           <div className="intel-pad"><small>Próba #{row.id} · {stages[row.stage]} · {row.published?'Opublikowana':'Bez publikacji'} · {row.cost==null?'Rezerwacja '+amount(row.reserved):amount(row.cost)}
             {row.groups_n&&row.groups_n>1?' · Zaakceptowane grupy: '+(row.accepted_n??0)+' / '+row.groups_n:''}
             {row.cached!=null?' · Cache: '+row.cached+' tokenów':''}{row.generation?' · '+row.generation:''}</small>
+            {row.diagnostic?.contextBytes!==undefined&&<p className="intel-meta">Kontekst {number.format(row.diagnostic.contextBytes)} B ·
+              Żądanie {number.format(row.diagnostic.wireBytes??0)} B · {row.diagnostic.evidenceCount} dowodów ·
+              {row.diagnostic.graphFacts} z grafu · limit {row.diagnostic.maxTokens} tokenów</p>}
             <DiagnosticRows diagnostic={row.diagnostic}/>
             {row.results.length?<ul className="premium-linked-results">{row.results.map((result,i)=><li key={i}>
               <strong>{result.title||result.scope||'Tytuł niedostępny'}</strong>

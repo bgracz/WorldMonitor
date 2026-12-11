@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync,rmSync } from 'node:fs';
+import { mkdtempSync,rmSync,writeFileSync,truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -13,7 +13,7 @@ import { assess,candidate } from './knowledge/graph.mjs';
 import { reviseTradeMentions } from './knowledge/corrections.mjs';
 import { safeGraphContext } from './knowledge/context.mjs';
 import { graphQueries,graphFilters } from './knowledge/queries.mjs';
-import { guardDecision,MiB,thresholds,enforcePageBudget } from './knowledge/resources.mjs';
+import { guardDecision,MiB,thresholds,enforcePageBudget,storageAdmission,graphLimits,profiles } from './knowledge/resources.mjs';
 
 export const sampleTime=Date.UTC(2026,11,10,12);
 function fixture() {
@@ -127,11 +127,12 @@ test('older observations are pruned and new source traces survive maintenance',(
     const t=sampleTime;
     record('fred-brent',{quotes:[{symbol:'Brent USD',ts:t-95*DAY,value:72},{symbol:'Brent USD',ts:t-DAY,value:71}]},t);
     const runner=knowledgeScheduler(db,path,{now:()=>t});
+    db.prepare('INSERT INTO quotes VALUES(?,?,?,?,?)').run('Brent USD','fred-brent',t-731*DAY,70,t);
     runner.live(10,t);
-    assert.equal(db.prepare('SELECT count(*) n FROM kg_observations').get().n,2);
+    assert.equal(db.prepare('SELECT count(*) n FROM kg_observations').get().n,3);
     runner.cycle({maintenance:true});
-    const rows=db.prepare('SELECT value FROM kg_observations').all();
-    assert.deepEqual(rows.map(x=>x.value),[71]);
+    const rows=db.prepare('SELECT value FROM kg_observations ORDER BY value').all();
+    assert.deepEqual(rows.map(x=>x.value),[71,72]);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
     assert.equal(db.prepare(`SELECT count(*) n FROM kg_relations r WHERE NOT EXISTS
       (SELECT 1 FROM kg_relation_evidence l WHERE l.relation=r.id)`).get().n,0);
@@ -193,5 +194,80 @@ test('trade correction expires the wrong edge without deleting its evidence',()=
   assert.equal(relation.status,'nieaktualna');
   assert.equal(relation.evidence[0].id,ev);
   assert.deepEqual(relation.revisions.map(r=>r.status),['nieaktualna','ograniczona']);
+  close();
+});
+
+test('upserts merge work already queued by the same event, group or quote',()=>{
+  const {db,record,knowledge,close}=fixture(),t=sampleTime;
+  const raw={symbol:'Brent USD',ts:t-DAY,value:70};
+  record('fred-brent',{quotes:[raw]},t);
+  record('fred-brent',{quotes:[{...raw,value:71}]},t+1);
+  const statement=db.prepare(`INSERT INTO intel_groups VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,updated=excluded.updated`);
+  for(const revision of ['a','b'])statement.run('one','Group','geo','PL','Europe',t,t,t,3,2,'','reported','[]',revision,1,1,'event-one',null,null);
+  assert.equal(db.prepare('SELECT count(*) n FROM kg_inbox').get().n,2);
+  assert.equal(knowledge.live(profiles.BALANCED.batch,t+5),2);
+  assert.equal(db.prepare('SELECT value FROM kg_observations').get().value,71);
+  close();
+});
+test('archive expansion preserves the prior checkpoint and replays stored quotes exactly once',()=>{
+  const {db,record,knowledge,close}=fixture(),t=sampleTime;
+  const stamp={anchor:t,phase:3,processed:123,version:'kg-2',cursor:null};
+  state(db).set('backfill',stamp);
+  record('fred-brent',{quotes:[{symbol:'Brent USD',ts:t-650*DAY,value:70}]},t);
+  knowledge.olderQuotes(1,t);
+  const checkpoint=state(db).get('backfill-quotes-730-v1');
+  assert.equal(checkpoint.processed,1);
+  const restarted=knowledgeScheduler(db,':memory:',{now:()=>t});
+  restarted.olderQuotes(10,t);
+  restarted.live(10,t);
+  assert.equal(db.prepare('SELECT count(*) n FROM kg_observations').get().n,1);
+  assert.equal(state(db).get('backfill-quotes-730-v1').done,true);
+  assert.deepEqual(state(db).get('backfill'),stamp);
+  close();
+});
+test('admission counts allocated and sparse DB, WAL, SHM and operational cache with one limit',()=>{
+  const directory=mkdtempSync(join(tmpdir(),'gp-kg-admission-')),file=join(directory,'main.sqlite');
+  try{
+    for(const name of [file,file+'-wal',file+'-shm',join(directory,'tmp.cache')])writeFileSync(name,'a');
+    truncateSync(file,thresholds.sqlite);
+    truncateSync(join(directory,'tmp.cache'),150*MiB);
+    const allowed=storageAdmission(file,0);
+    truncateSync(file+'-wal',9*MiB);
+    assert.ok(allowed());
+    truncateSync(file+'-wal',12*MiB);
+    assert.equal(allowed(),false);
+    assert.equal(thresholds.stop,thresholds.limit-thresholds.reserve);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
+test('six-hop graph traversal and stronger evidence for wider relation windows',()=>{
+  const {db,knowledge,close}=fixture(),t=sampleTime,g=knowledge.graph;
+  const fact=g.evidence({source:'fixture',title:'Published reading',url:'https://example.test/series',excerpt:'Verified',kind:'official',quality:90,indexed:t,precision:'event'});
+  for(let i=0;i<7;i++)g.entity(node('TOPIC','topic:n'+i,'Topic '+i),t);
+  for(let i=0;i<6;i++)g.relation('topic:n'+i,'topic:n'+(i+1),'PART_OF',[fact],t);
+  const queries=graphQueries(db);
+  assert.equal(queries.traverse('topic:n0','topic:n6',graphFilters({depth:'99'},t)).path.length,graphLimits.manualDepth);
+  assert.equal(queries.traverse('topic:n0','topic:n6',graphFilters({depth:'99'},t,true)).path.length,0);
+  const a={id:'a',seen:t,country:'PL',category:'geo',fingerprint:'one',title:'Baltic container terminal trade'},
+    b={id:'b',seen:t-18*DAY,country:'DE',category:'transport',fingerprint:'two',title:'Trade in raw materials'};
+  assert.equal(candidate(a,b,themes.trade,30,7),null);
+  assert.equal(candidate(a,{...b,title:'Baltic container terminal trade volumes'},themes.trade,30,7)?.type,'SAME_TOPIC');
+  close();
+});
+
+test('series returns at most 2000 ordered observations',()=>{
+  const {db,knowledge,close}=fixture(),t=sampleTime,g=knowledge.graph;
+  const target=g.entity(node('MARKET_INSTRUMENT','market:series','Series'),t);
+  const evidence=g.evidence({source:'fixture',title:'Published reading',url:'https://example.test/series',
+    excerpt:'Verified',kind:'measurement',quality:90,indexed:t,precision:'snapshot'});
+  const put=db.prepare('INSERT INTO kg_observations VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+  for(let i=0;i<2003;i++){
+    const id=g.entity(node('OBSERVATION','sample:'+i,'Observation '+i),t);
+    put.run(id,target,'fixture','value',i,'test',null,'snapshot',t-i*3600,t-i*3600,t,t,t,evidence,'source','test',1,null);
+  }
+  const result=graphQueries(db).series(target,{cutoff:t,limit:999999});
+  assert.equal(result.length,graphLimits.series);
+  assert.equal(result[0].value,0);
+  assert.equal(result.at(-1).value,1999);
   close();
 });

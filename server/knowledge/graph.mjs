@@ -1,5 +1,6 @@
 import { clean,normalize,key,country,reg,node,quote,snapshot,eventEvidence,mentions,structuredEvent,themes } from './normalization.mjs';
 import { DAY,VERSION,types,transaction } from './storage.mjs';
+import { graphLimits } from './resources.mjs';
 
 const symmetric=new Set(['RELATED_TO','SAME_TOPIC']);
 const flags=(support,opposition,options)=>({
@@ -18,16 +19,25 @@ export function assess(support,opposition,options={}) {
   const status=opposition.length?'sporna':score>=75?'udokumentowana':score>=50?'ograniczona':'niepotwierdzona';
   return {quality:score,status,components};
 }
-export function candidate(left,right,shared,days) {
+const words=(value,excluded)=>new Set(normalize(value).split(' ').filter(x=>x.length>=4&&
+  !excluded.has(x)&&!['says','said','from','with','that','this','global','latest','after','before','over','sankcje','handel'].includes(x)));
+export function candidate(left,right,shared,days,originalDays=days) {
   if(left.id===right.id||Math.abs(left.seen-right.seen)>days*DAY)return null;
   if(left.fingerprint===right.fingerprint||shared.type==='COUNTRY'||shared.type==='REGION')return null;
+  if(Math.abs(left.seen-right.seen)>originalDays*DAY) {
+    // Older matches require additional shared context beyond the topic/organization name.
+    const excluded=words([shared.name,...shared.aliases||[]].join(' '),new Set());
+    const a=words(left.title,excluded),b=words(right.title,excluded);
+    const overlap=[...a].filter(word=>b.has(word)).length;
+    if(overlap<2||overlap/(a.size+b.size-overlap)<.35)return null;
+  }
   const type=['TOPIC','SECTOR'].includes(shared.type)?'SAME_TOPIC':'RELATED_TO';
   if(type==='SAME_TOPIC'&&left.category===right.category&&left.country===right.country)return null;
   return {type,reason:'Oba materiały jawnie wskazują: '+shared.name+'.',options:{origin:'deterministic',temporal:true,
     geography:left.country&&right.country?left.country===right.country:null,identity:shared.confidence}};
 }
 
-export function buildGraph(db,{windows={markets:3,trade:7,policy:10}}={}) {
+export function buildGraph(db,{windows=graphLimits.windows}={}) {
   const prepared=new Map();
   const stmt=sql=>{if(!prepared.has(sql))prepared.set(sql,db.prepare(sql));return prepared.get(sql);};
   const get=(sql,...args)=>stmt(sql).get(...args);
@@ -68,11 +78,20 @@ export function buildGraph(db,{windows={markets:3,trade:7,policy:10}}={}) {
     const row=get('SELECT * FROM kg_relations WHERE id=?',id);
     const incoming=[...new Set(ids.filter(Boolean))].slice(0,4);
     const known=row?all(`SELECT e.*,l.polarity FROM kg_relation_evidence l JOIN kg_evidence e ON e.id=l.evidence
-      WHERE l.relation=? ORDER BY l.polarity,e.quality DESC LIMIT 16`,id):[];
+      WHERE l.relation=? ORDER BY l.polarity,e.quality DESC LIMIT ${2*graphLimits.evidence}`,id):[];
     const polarity=options.polarity||'support';
-    if(row&&known.filter(x=>x.polarity===polarity).length>=8)return id;
-    const novel=incoming.filter(e=>!known.some(x=>x.id===e&&x.polarity===polarity))
-      .map(e=>get('SELECT * FROM kg_evidence WHERE id=?',e)).filter(Boolean);
+    const previous=known.filter(x=>x.polarity===polarity);
+    const room=graphLimits.evidence-previous.length;
+    if(room<=0)return id;
+    const fingerprints=new Set(previous.map(x=>x.fingerprint));
+    const novel=[];
+    for(const id of incoming) {
+      const fact=get('SELECT * FROM kg_evidence WHERE id=?',id);
+      if(!fact||fingerprints.has(fact.fingerprint))continue;
+      fingerprints.add(fact.fingerprint);
+      novel.push(fact);
+      if(novel.length>=room)break;
+    }
     if(row&&!novel.length)return id;
     const facts=[...known,...novel.map(x=>({...x,polarity}))];
     if(!facts.some(x=>x.polarity==='support'))return null;
@@ -94,17 +113,11 @@ export function buildGraph(db,{windows={markets:3,trade:7,policy:10}}={}) {
       counters.updated++;
       if(row.status!=='sporna'&&status==='sporna')counters.contested++;
     }
-    for(const fact of novel) {
-      // Keep direct evidence on stable structural edges without accumulating every fresh readout.
-      const count=facts.filter(x=>x.polarity===polarity).length;
-      if(polarity==='support'&&(count>8||known.some(x=>x.fingerprint===fact.fingerprint&&x.polarity===polarity)))continue;
-      if(polarity==='oppose'&&count>8)continue;
-      run('INSERT OR IGNORE INTO kg_relation_evidence VALUES(?,?,?)',id,fact.id,polarity);
-    }
+    for(const fact of novel)run('INSERT OR IGNORE INTO kg_relation_evidence VALUES(?,?,?)',id,fact.id,polarity);
     if(!row||row.status!==status||Math.abs(row.quality-quality)>=8) {
       run('INSERT OR IGNORE INTO kg_revisions VALUES(?,?,?,?,?,?)',id,updated,status,quality,JSON.stringify(components),VERSION);
       if(row)run(`DELETE FROM kg_revisions WHERE relation=? AND updated NOT IN
-        (SELECT updated FROM kg_revisions WHERE relation=? ORDER BY updated DESC LIMIT 8)`,id,id);
+        (SELECT updated FROM kg_revisions WHERE relation=? ORDER BY updated DESC LIMIT ${graphLimits.revisions})`,id,id);
     }
     return id;
   }
@@ -185,9 +198,9 @@ export function buildGraph(db,{windows={markets:3,trade:7,policy:10}}={}) {
     const seen=base.eventAt??base.published??base.fetched;
     if(seen===null)return true;
     const fact=get('SELECT fingerprint FROM kg_evidence WHERE id=?',ev);
-    const left={id:subject,seen,fingerprint:fact.fingerprint,country:iso?.country,category:row.cat};
-    let remaining=50;
-    for(const item of candidates) {
+    const left={id:subject,seen,fingerprint:fact.fingerprint,country:iso?.country,category:row.cat,title:row.title};
+    let remaining=graphLimits.candidates;
+    for(const [index,item] of candidates.entries()) {
       const id=entity(item,now);
       const old=get('SELECT evidence FROM kg_mentions WHERE entity=? AND subject=?',id,subject);
       if(old?.evidence===ev)continue;
@@ -195,16 +208,17 @@ export function buildGraph(db,{windows={markets:3,trade:7,policy:10}}={}) {
         id,subject,ev,seen);
       relation(id,subject,'MENTIONED_IN',[ev],now,{from:seen,to:seen+1,reason:'Jawne dopasowanie nazwy lub aliasu w nagłówku źródła.'});
       if(!group||remaining<=0||item.type==='SECTOR')continue;
-      const days=item.id===themes.crude.id?windows.markets:item.id===themes.trade.id?windows.trade:windows.policy;
-      const matches=all(`SELECT m.subject AS id,m.seen,m.evidence,e.country,x.fingerprint,g.cat AS category
+      const window=item.id===themes.crude.id?'markets':item.id===themes.trade.id?'trade':'policy';
+      const days=windows[window],originalDays={markets:3,trade:7,policy:10}[window];
+      const matches=all(`SELECT m.subject AS id,m.seen,m.evidence,e.country,x.fingerprint,g.title,g.cat AS category
         FROM kg_mentions m JOIN kg_entities e ON m.subject=e.id JOIN kg_evidence x ON x.id=m.evidence
         JOIN intel_groups g ON g.id=e.external_id AND e.type='EVENT_GROUP'
         WHERE m.entity=? AND m.seen BETWEEN ? AND ? AND m.subject<>? ORDER BY m.seen DESC LIMIT ?`,
-      id,seen-days*DAY,seen+days*DAY,subject,Math.min(12,remaining));
+      id,seen-days*DAY,seen+days*DAY,subject,Math.ceil(remaining/(1+candidates.slice(index+1).filter(x=>x.type!=='SECTOR').length)));
       remaining-=matches.length;
       let added=0;
       for(const right of matches) {
-        const c=candidate(left,right,item,days);
+        const c=candidate(left,right,item,days,originalDays);
         if(!c||added>=2){counters.rejected++;continue;}
         relation(subject,right.id,c.type,[ev,right.evidence],now,{...c.options,reason:c.reason,
           from:Math.min(seen,right.seen),to:Math.max(seen,right.seen)+1});

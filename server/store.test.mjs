@@ -28,8 +28,8 @@ test('Retention removes details first and keeps daily counts until their own cut
     store.maintain(now+91*DAY);
     assert.equal(store.events(filters).length,0);
     assert.equal(store.dashboard(now+91*DAY).daily[0].n,1);
-    store.maintain(now+366*DAY);
-    assert.deepEqual(store.dashboard(now+366*DAY).daily,[]);
+    store.maintain(now+731*DAY);
+    assert.deepEqual(store.dashboard(now+731*DAY).daily,[]);
   } finally {store.close();}
 });
 test('Updates moving a natural event across days preserve totals and new priority',()=>{

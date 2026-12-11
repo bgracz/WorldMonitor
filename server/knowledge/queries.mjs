@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { DAY,types } from './storage.mjs';
+import { graphLimits,retention } from './resources.mjs';
 import { normalize } from './normalization.mjs';
 
 export const cases={
@@ -26,7 +27,7 @@ export function graphFilters(q,now=Date.now(),automated=false) {
   const cutoff=asNumber(q.asOf)??now;
   const from=asNumber(q.from);
   const to=asNumber(q.to);
-  return {depth:bounded(q.depth,1,automated?3:4,2),quality:bounded(q.quality,0,100,0),
+  return {depth:bounded(q.depth,1,automated?graphLimits.autoDepth:graphLimits.manualDepth,2),quality:bounded(q.quality,0,100,0),
     entity:allowedEntity.has(q.entity)?q.entity:null,relation:types.includes(q.type)?q.type:null,
     from,to,cutoff:Math.min(now,cutoff),historical:q.history==='1'||from!==null||to!==null||q.asOf!==undefined};
 }
@@ -42,11 +43,13 @@ export function graphQueries(db) {
   const all=(sql,...args)=>stmt(sql).all(...args);
   const get=(sql,...args)=>stmt(sql).get(...args);
   const rawEntity=id=>validId(id)?get('SELECT * FROM kg_entities WHERE id=?',id):null;
-  const edgeFacts=(ids,cutoff)=>{
+  const edgeFacts=(ids,cutoff,preview=false)=>{
     if(!ids.length)return [];
-    return all(`SELECT l.relation,l.polarity,e.* FROM kg_relation_evidence l JOIN kg_evidence e ON e.id=l.evidence
+    const select=`SELECT l.relation,l.polarity,e.* ${preview?',row_number() OVER(PARTITION BY l.relation,l.polarity ORDER BY e.quality DESC,e.indexed_at DESC) AS position':''}
+      FROM kg_relation_evidence l JOIN kg_evidence e ON e.id=l.evidence
       WHERE l.relation IN (${marks(ids.length)}) AND e.indexed_at<=? AND coalesce(e.available_at,e.indexed_at)<=?
-      ORDER BY l.polarity,e.quality DESC,e.indexed_at DESC`,...ids,cutoff,cutoff);
+      ORDER BY l.polarity,e.quality DESC,e.indexed_at DESC`;
+    return all(preview?`SELECT * FROM (${select}) WHERE position=1`:select,...ids,cutoff,cutoff);
   };
   function search(query,type) {
     const n=normalize(typeof query==='string'?query.slice(0,100):'');
@@ -64,11 +67,11 @@ export function graphQueries(db) {
     if(f.relation){filter+=' AND type=?';args.push(f.relation);}
     if(f.from!=null){filter+=' AND (valid_to IS NULL OR valid_to>=?)';args.push(f.from);}
     if(f.to!=null){filter+=' AND (valid_from IS NULL OR valid_from<=?)';args.push(f.to);}
-    if(!f.historical){filter+=" AND status<>'nieaktualna' AND (valid_to IS NULL OR valid_to>=?)";args.push(f.cutoff-90*DAY);}
+    if(!f.historical){filter+=" AND status<>'nieaktualna' AND (valid_to IS NULL OR valid_to>=?)";args.push(f.cutoff-retention.graphRelations*DAY);}
     else if(f.cutoff<Date.now()-5000){filter+=' AND updated<=?';args.push(f.cutoff);}
     const read=side=>all(`SELECT ${edgeColumns} FROM kg_relations WHERE ${side}=?${filter}
-      ORDER BY quality DESC,updated DESC LIMIT 25`,id,...args);
-    return [...read('a'),...read('b')].sort((a,b)=>b.quality-a.quality||b.updated-a.updated).slice(0,25);
+      ORDER BY quality DESC,updated DESC LIMIT 40`,id,...args);
+    return [...read('a'),...read('b')].sort((a,b)=>b.quality-a.quality||b.updated-a.updated).slice(0,40);
   }
   function traverse(start,end,filters) {
     const anchor=rawEntity(start),dest=end?rawEntity(end):null;
@@ -80,19 +83,19 @@ export function graphQueries(db) {
     const before=performance.now();
     let truncated=false;
     for(let i=0;i<queue.length;i++) {
-      if(visited.size>=84||edges.size>=120||performance.now()-before>45){truncated=true;break;}
+      if(visited.size>=graphLimits.nodes||edges.size>=graphLimits.edges||performance.now()-before>graphLimits.traversalMs*.8){truncated=true;break;}
       const [id,depth]=queue[i];
       if(depth>=filters.depth)continue;
       for(const row of adjacent(id,filters)) {
         const neighbor=row.a===id?row.b:row.a;
         if(!visited.has(neighbor)){
-          if(visited.size>=84){truncated=true;break;}
+          if(visited.size>=graphLimits.nodes){truncated=true;break;}
           const entity=rawEntity(neighbor);
           if(!entity||entity.first_seen>filters.cutoff||filters.entity&&entity.type!==filters.entity&&neighbor!==target)continue;
           visited.set(neighbor,entity);queue.push([neighbor,depth+1]);parents.set(neighbor,{node:id,edge:row.id});
         }
         edges.set(row.id,row);
-        if(edges.size>=120){truncated=true;break;}
+        if(edges.size>=graphLimits.edges){truncated=true;break;}
       }
       if(target&&visited.has(target))break;
     }
@@ -101,7 +104,7 @@ export function graphQueries(db) {
       let at=target;
       while(at!==origin){const parent=parents.get(at);path.unshift(parent.edge);at=parent.node;}
     }
-    const proof=edgeFacts([...edges.keys()],filters.cutoff);
+    const proof=edgeFacts([...edges.keys()],filters.cutoff,true);
     const groups=new Map();
     for(const fact of proof){if(!groups.has(fact.relation))groups.set(fact.relation,[]);groups.get(fact.relation).push(fact);}
     const supported=[...edges.values()].filter(e=>groups.get(e.id)?.some(x=>x.polarity==='support'));
@@ -113,7 +116,7 @@ export function graphQueries(db) {
     if(!validId(id))return null;
     const r=get('SELECT * FROM kg_relations WHERE id=?',id);
     if(!r)return null;
-    const revisions=all('SELECT * FROM kg_revisions WHERE relation=? ORDER BY updated DESC LIMIT 8',id)
+    const revisions=all('SELECT * FROM kg_revisions WHERE relation=? ORDER BY updated DESC LIMIT ' + graphLimits.revisions,id)
       .map(x=>({...x,components:parse(x.components)}));
     const nodes=[rawEntity(r.a),rawEntity(r.b)];
     const relatedDocs=nodes.filter(n=>n.type==='EVENT_GROUP').flatMap(n=>all(`SELECT id,title,kind,created,model
@@ -132,7 +135,7 @@ export function graphQueries(db) {
     if(!validId(id))return [];
     return all(`SELECT o.*,e.url,e.title,e.excerpt FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
       WHERE o.target=? AND o.period_start BETWEEN ? AND ? AND o.indexed_at<=? AND coalesce(o.available_at,o.indexed_at)<=?
-      ORDER BY o.period_start DESC,o.indexed_at DESC LIMIT ?`,id,from,to,cutoff,cutoff,Math.min(200,limit));
+      ORDER BY o.period_start DESC,o.indexed_at DESC LIMIT ?`,id,from,to,cutoff,cutoff,bounded(limit,1,graphLimits.series,32));
   }
   function timeline(ids,filters) {
     const rows=[];

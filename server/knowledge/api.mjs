@@ -1,6 +1,6 @@
 import { graphQueries,graphFilters,validId } from './queries.mjs';
 import { state,VERSION } from './storage.mjs';
-import { thresholds } from './resources.mjs';
+import { graphLimits,profiles,resourceLimits,retention,thresholds } from './resources.mjs';
 
 export function knowledgeApi(app,store,engine) {
   const root='/api/knowledge';
@@ -12,6 +12,7 @@ export function knowledgeApi(app,store,engine) {
     next();
   });
   const reply=(res,item)=>item==null?res.status(404).json({error:'Brak w grafie.'}):res.json(item);
+  app.get(root+'/limits',(req,res)=>res.json(graphLimits));
   app.get(root+'/search',(req,res)=>res.json(queries.search(req.query.q,req.query.entity)));
   app.get(root+'/entity/:id',(req,res)=>reply(res,queries.entity(req.params.id)));
   app.get(root+'/relation/:id',(req,res)=>reply(res,queries.relation(req.params.id)));
@@ -22,7 +23,7 @@ export function knowledgeApi(app,store,engine) {
   });
   app.get(root+'/series/:id',(req,res)=>{
     const f=graphFilters(req.query);
-    reply(res,validId(req.params.id)?queries.series(req.params.id,{from:f.from??0,to:f.to??f.cutoff,cutoff:f.cutoff,limit:200}):null);
+    reply(res,validId(req.params.id)?queries.series(req.params.id,{from:f.from??0,to:f.to??f.cutoff,cutoff:f.cutoff,limit:req.query.limit===undefined?graphLimits.series:req.query.limit}):null);
   });
   app.get(root+'/cases/:name',(req,res)=>reply(res,queries.caseView(req.params.name)));
   app.get(root+'/insights',(req,res)=>{
@@ -40,7 +41,7 @@ export function knowledgeApi(app,store,engine) {
       overviewCache={at:now,summary:hour?JSON.parse(hour.info):null,disk,daily};
     }
     res.json({...overviewCache,...status,settings:state(db).get('settings',{profile:'BALANCED',paused:false}),
-      thresholds,version:VERSION,context:process.env.GP_KG_AI_CONTEXT==='1'});
+      thresholds,profiles,resourceLimits,retention,graphLimits,revision:'Resource Expansion',release:process.env.GP_RELEASE||'dev',version:VERSION,context:process.env.GP_KG_AI_CONTEXT==='1'});
   });
   app.post(root+'/control',(req,res)=>{
     if(!['pause','resume','maintenance','profile','report'].includes(req.body?.action))return res.sendStatus(400);

@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { buildGraph } from './graph.mjs';
 import { DAY,state,transaction,VERSION } from './storage.mjs';
 import { snapshotLayers } from './normalization.mjs';
-import { thresholds,MiB,systemSample,guardDecision,profiles } from './resources.mjs';
+import { thresholds,MiB,systemSample,guardDecision,profiles,resourceLimits,retention } from './resources.mjs';
 
 const HOUR=3_600_000;
 const inputs={event:['events','ts'],group:['intel_groups','last'],quote:['quotes','ts'],
@@ -25,71 +25,99 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
     elapsed_ms=elapsed_ms+excluded.elapsed_ms,batches=batches+1`);
   let lastSample=0;
   let previousCpu=null;
+  let batchMs=0;
+  let guardReason=null;
+  let nextPressureCheck=0,pagePressure=false;
+  const statsOfWork={cycles:0,milliseconds:0,records:0};
 
   function batch(runner,t) {
     const start=performance.now();
     const before={...graph.counters};
     try {
-      return transaction(db,()=>{
-        const n=runner();
+      const result=transaction(db,()=>{
+        const n=runner(()=>performance.now()-start>=resourceLimits.writeMs);
         if(n) {
           const values=Object.keys(before).map(k=>graph.counters[k]-before[k]);
           addStats.run(Math.floor(t/DAY),n,...values,Math.max(1,Math.round(performance.now()-start)));
         }
         return n;
       });
+      batchMs=performance.now()-start;
+      if(result){statsOfWork.cycles++;statsOfWork.milliseconds+=batchMs;statsOfWork.records+=result;}
+      return result;
     } catch(error) {
       Object.assign(graph.counters,before);
       throw error;
     }
   }
   function live(limit,t) {
-    const pending=select.all(limit);
-    if(!pending.length)return 0;
-    return batch(()=>{
-      for(const row of pending) {
+    if(!select.get(1))return 0;
+    return batch(expired=>{
+      const current=select.all(limit);
+      let count=0;
+      for(const row of current) {
         const input=reads[row.kind]?.get(row.source_row);
         graph.ingest(row.kind,input,t,row.queued);
         dequeue.run(row.kind,row.source_row);
+        count++;
+        if(expired())break;
       }
-      return pending.length;
+      return count;
+    },t);
+  }
+  function scan(progress,kind,upper,floor,limit,t,save) {
+    const col=inputs[kind][1];
+    const cursor=progress.cursor||[floor-1,0];
+    const rows=archive[kind].all(cursor[0],cursor[1],upper,limit);
+    return batch(expired=>{
+      let count=0;
+      for(const row of rows) {
+        graph.ingest(kind,row,t);
+        count++;
+        if(expired())break;
+      }
+      progress.processed+=count;
+      const more=count<rows.length||rows.length===limit;
+      progress.cursor=more?[rows[count-1][col],rows[count-1].input_row]:null;
+      save(more);
+      return count;
     },t);
   }
   function history(limit,t) {
     const progress=saved.get('backfill',{anchor:t,phase:0,index:0,cursor:null,processed:0,version:VERSION});
     if(progress.phase>=phases.length||progress.paused)return 0;
-    // Name order gives energy, transport and finance useful coverage in the first few batches.
     const order=['quote','snapshot','event','group','pair'];
     const upper=progress.anchor-(phases[progress.phase-1]||0)*DAY;
     const floor=progress.anchor-phases[progress.phase]*DAY;
-    const kind=order[progress.index];
-    const col=inputs[kind][1];
-    const cursor=progress.cursor||[floor-1,0];
-    const rows=archive[kind].all(cursor[0],cursor[1],upper,limit);
-    return batch(()=>{
-      for(const row of rows)graph.ingest(kind,row,t);
+    return scan(progress,order[progress.index],upper,floor,limit,t,more=>{
       progress.version=VERSION;
-      progress.processed+=rows.length;
-      if(rows.length===limit)progress.cursor=[rows.at(-1)[col],rows.at(-1).input_row];
-      else {
-        progress.cursor=null;
-        if(++progress.index>=order.length){progress.phase++;progress.index=0;}
-      }
+      if(!more&&++progress.index>=order.length){progress.phase++;progress.index=0;}
       saved.set('backfill',progress);
-      return rows.length;
-    },t);
+    });
+  }
+  function olderQuotes(limit,t) {
+    const history=saved.get('backfill');
+    if(!history||history.phase<phases.length||history.paused)return 0;
+    const key='backfill-quotes-730-v1';
+    const progress=saved.get(key,{anchor:history.anchor,processed:0,cursor:null,done:false});
+    if(progress.done)return 0;
+    return scan(progress,'quote',progress.anchor-90*DAY-1,t-retention.observations*DAY,limit,t,more=>{
+      progress.done=!more;
+      saved.set(key,progress);
+    });
   }
   function tidy(t,urgent) {
     const start=systemSample(path).disk.total;
-    const recent=t-90*DAY;
-    const eligible=t-(urgent?2:14)*DAY;
+    const recent=t-retention.events*DAY;
+    const eligible=t-(urgent?2:retention.candidates)*DAY;
     transaction(db,()=>{
+      if(urgent)db.prepare(`DELETE FROM events WHERE rowid IN (SELECT rowid FROM events ORDER BY ts ASC LIMIT 1200)`).run();
       db.prepare('DELETE FROM kg_unresolved WHERE id IN (SELECT id FROM kg_unresolved WHERE seen<? LIMIT 500)').run(eligible);
       db.prepare(`DELETE FROM kg_relations WHERE id IN (SELECT id FROM kg_relations WHERE
         status IN ('niepotwierdzona','ograniczona') AND updated<? LIMIT 350)`).run(eligible);
-      db.prepare(`DELETE FROM kg_relations WHERE id IN (SELECT id FROM kg_relations WHERE updated<? AND valid_to IS NOT NULL LIMIT 350)`).run(t-730*DAY);
+      db.prepare(`DELETE FROM kg_relations WHERE id IN (SELECT id FROM kg_relations WHERE updated<? ORDER BY updated LIMIT 350)`).run(t-retention.graphRelations*DAY);
       db.prepare(`DELETE FROM kg_entities WHERE id IN (SELECT o.id FROM kg_observations o WHERE period_start<?
-        AND NOT EXISTS(SELECT 1 FROM kg_hypotheses h WHERE h.cause=o.id OR h.effect=o.id) LIMIT 350)`).run(recent);
+        AND NOT EXISTS(SELECT 1 FROM kg_hypotheses h WHERE h.cause=o.id OR h.effect=o.id) LIMIT 350)`).run(t-retention.observations*DAY);
       db.prepare(`DELETE FROM kg_entities WHERE id IN (SELECT n.id FROM kg_entities n WHERE n.type IN ('EVENT','EVENT_GROUP','CLAIM')
         AND n.last_seen<? AND NOT EXISTS(SELECT 1 FROM kg_relations WHERE a=n.id)
         AND NOT EXISTS(SELECT 1 FROM kg_relations WHERE b=n.id) AND NOT EXISTS(SELECT 1 FROM kg_hypotheses WHERE cause=n.id OR effect=n.id)
@@ -103,7 +131,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
       saved.set('maintenance',{at:t,before:start,recovered:0});
     });
     db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get();
-    if(urgent&&systemSample(path).disk.free>750*MiB)db.exec('PRAGMA incremental_vacuum(128)');
+    if(urgent&&systemSample(path).disk.free>thresholds.minFree)db.exec('PRAGMA incremental_vacuum(128)');
     const end=systemSample(path).disk.total;
     saved.set('maintenance',{at:t,before:start,after:end,recovered:Math.max(0,start-end)});
   }
@@ -148,30 +176,41 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
     const t=now();
     const sample=makeSample(t,loopDelay);
     const guard=guardDecision({...sample,cpu:sample.cpuPercent,loopDelay});
+    if(guard.resource!==guardReason) {
+      if(guard.resource!=='normal')console.info('Knowledge Guard:',guard.resource);
+      guardReason=guard.resource;
+    }
+    if(t>=nextPressureCheck) {
+      const reusable=db.prepare('PRAGMA freelist_count').get().freelist_count*db.prepare('PRAGMA page_size').get().page_size;
+      pagePressure=sample.disk.sqlite-reusable>thresholds.sqlite-24*MiB;
+      nextPressureCheck=t+(pagePressure?10_000:60_000);
+    }
+    const pressure=pagePressure||sample.disk.total>=thresholds.optimization;
     const settings=saved.get('settings',{profile:'BALANCED',paused:false});
     const profile=profiles[settings.profile]||profiles.BALANCED;
     const lastMaintenance=saved.get('maintenance',{at:0});
     const date=Object.fromEntries(warsaw.formatToParts(t).map(x=>[x.type,x.value]));
     const civil=date.year+'-'+date.month+'-'+date.day;
     const daySlot=saved.get('daily');
-    const due=maintenance||sample.disk.total>=thresholds.optimization&&t-lastMaintenance.at>30*60_000
+    const due=maintenance||pressure&&t-lastMaintenance.at>15_000
       ||t-lastMaintenance.at>=6*HOUR||date.hour==='03'&&daySlot!==civil;
     let task='oczekiwanie',count=0,summary=null;
     const diskPressure=guard.resource==='rezerwa-zapisu';
     if(due&&(!guard.pause||diskPressure)&&sample.disk.free>450*MiB) {
-      task='konserwacja';tidy(t,sample.disk.total>=thresholds.optimization);
+      task='konserwacja';tidy(t,pressure);
       if(date.hour==='03')saved.set('daily',civil);
     } else if(!settings.paused&&!guard.pause) {
       if(sample.queue) {
         task='nowe dane';count=live(guard.resource==='normal'?profile.batch:profiles.ECO.batch,t);
-      } else if(guard.backfill&&sample.disk.total<thresholds.optimization) {
+      } else if(guard.backfill&&!pressure) {
         count=history(profile.batch,t);
         if(count)task='historia';
+        else if((count=olderQuotes(profile.batch,t)))task='historia notowań';
       }
     }
     if(!guard.pause&&(forceSummary||t-lastSample>(lastSample?3600_000:300_000)))summary=stats(sample,t);
     return {t,sample,guard,settings,task,count,summary,maintenance:saved.get('maintenance'),
-      progress:saved.get('backfill'),delay:guard.pause?15_000:task==='oczekiwanie'?8_000:profile.delay};
+      progress:saved.get('backfill'),olderQuotes:saved.get('backfill-quotes-730-v1'),batchMs,work:{...statsOfWork},delay:guard.pause?15_000:task==='oczekiwanie'?8_000:profile.delay};
   }
-  return {cycle,history,live,graph,stats};
+  return {cycle,history,olderQuotes,live,graph,stats};
 }

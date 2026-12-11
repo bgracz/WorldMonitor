@@ -3,8 +3,16 @@ import { dirname,join } from 'node:path';
 import { availableParallelism, freemem, loadavg, totalmem } from 'node:os';
 
 export const MiB=1024**2;
-export const thresholds={warning:800*MiB,optimization:900*MiB,limit:1024*MiB,sqlite:864*MiB,reserve:48*MiB};
-export const profiles={ECO:{batch:18,delay:2600},BALANCED:{batch:40,delay:1350},PERFORMANCE:{batch:60,delay:950}};
+export const thresholds={warning:1600*MiB,optimization:1800*MiB,limit:2048*MiB,sqlite:1792*MiB,
+  reserve:96*MiB,stop:1952*MiB,minFree:750*MiB,shorten:1500*MiB};
+export const resourceLimits={memoryRatio:.80,minRam:160*MiB,slowCpu:55,mainCache:32,workerCache:16,
+  worker:{maxOldGenerationSizeMb:96,maxYoungGenerationSizeMb:16,stackSizeMb:2},writeMs:90};
+export const retention={events:90,eventLimit:2_000_000,observations:730,aggregates:730,
+  graphRelations:730,candidates:14,groups:100_000,legacyRelations:12_000,analyses:180,
+  documentLimit:30_000,briefings:730,diagnostics:14};
+export const graphLimits={candidates:100,evidence:16,revisions:16,autoDepth:4,manualDepth:6,nodes:150,edges:250,
+  traversalMs:100,series:2000,windows:{markets:7,trade:30,policy:30}};
+export const profiles={ECO:{batch:30,delay:2600},BALANCED:{batch:100,delay:1350},PERFORMANCE:{batch:200,delay:950}};
 export const size=path=>{try{return statSync(path).size;}catch{return 0;}};
 
 function numeric(path) {
@@ -49,19 +57,27 @@ export function operationalFiles(path) {
 export function guardDecision({disk,available,memoryCurrent,memoryMax,cpu,cores,load,loopDelay=0}) {
   const storage=disk.total>=thresholds.limit?'limit':disk.total>=thresholds.optimization?'optimize':
     disk.total>=thresholds.warning?'warning':'normal';
-  const lowDisk=disk.free!==null&&disk.free<750*MiB;
-  const unsafe=storage==='limit'||disk.total>=thresholds.limit-thresholds.reserve||lowDisk;
+  const lowDisk=disk.free!==null&&disk.free<thresholds.minFree;
+  const unsafe=storage==='limit'||disk.total>=thresholds.stop||lowDisk;
   if(unsafe)return {storage,resource:lowDisk?'wolne-miejsce':'rezerwa-zapisu',pause:true,backfill:false};
-  const memoryPressure=available<160*MiB||memoryMax!==null&&memoryCurrent!==null&&memoryCurrent>=memoryMax*.76;
+  const memoryPressure=available<resourceLimits.minRam||memoryMax!==null&&memoryCurrent!==null&&memoryCurrent>=memoryMax*resourceLimits.memoryRatio;
   if(memoryPressure)return {storage,resource:'presja-pamięci',pause:true,backfill:false};
   if(load>cores*1.35||loopDelay>180)return {storage,resource:'presja-CPU',pause:true,backfill:false};
-  const slow=load>cores*.8||loopDelay>80||cpu>35;
+  const slow=load>cores*.8||loopDelay>80||cpu>resourceLimits.slowCpu;
   return {storage,resource:slow?'spowolnienie':'normal',pause:false,backfill:!slow&&storage!=='optimize'};
+}
+
+function availableMemory() {
+  try {
+    const amount=/^MemAvailable:\s+(\d+)/m.exec(readFileSync('/proc/meminfo','utf8'));
+    if(amount)return Number(amount[1])*1024;
+  }catch{}
+  return freemem();
 }
 
 export function systemSample(path) {
   const group=cgroup();
-  return {disk:operationalFiles(path),...group,available:freemem(),ramTotal:totalmem(),
+  return {disk:operationalFiles(path),...group,available:availableMemory(),ramTotal:totalmem(),
     cores:availableParallelism(),load:loadavg()[0],rss:process.memoryUsage().rss,
     threadHeap:process.memoryUsage().heapUsed};
 }
@@ -78,7 +94,7 @@ export function storageAdmission(path,minimumFree) {
       last=Date.now();
     }
     const total=size(path)+size(path+'-wal')+size(path+'-shm')+other;
-    return total<thresholds.limit-thresholds.reserve&&available>=minimumFree;
+    return total<thresholds.stop&&available>=minimumFree;
   };
 }
 

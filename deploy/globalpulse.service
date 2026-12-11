@@ -19,9 +19,9 @@ PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
 UMask=0077
-MemoryHigh=250M
-MemoryMax=320M
-CPUQuota=45%
+MemoryHigh=448M
+MemoryMax=512M
+CPUQuota=70%
 LogRateLimitIntervalSec=60s
 LogRateLimitBurst=20
 

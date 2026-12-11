@@ -95,7 +95,7 @@ const marketType=(symbol:string)=>{
   if (/CPI|Bezrobocie|Produkcja|Fed Funds/.test(symbol)) return 'Makroekonomia';
   return 'Indeksy giełdowe';
 };
-function Markets({data,names,energy=false,pins=defaultMarkets,onPins}:{data:Market[];names:Record<string,string>;energy?:boolean;pins?:string[];onPins?:(symbols:string[])=>void}) {
+function Markets({data,names,revision,energy=false,pins=defaultMarkets,onPins}:{data:Market[];names:Record<string,string>;revision:number;energy?:boolean;pins?:string[];onPins?:(symbols:string[])=>void}) {
   const [selected,setSelected]=useState('');
   const [window,setWindow]=useState(90);
   const [series,setSeries]=useState<Market['history']>([]);
@@ -106,7 +106,7 @@ function Markets({data,names,energy=false,pins=defaultMarkets,onPins}:{data:Mark
     const controller=new AbortController();
     api<Market['history']>('/api/market?symbol='+encodeURIComponent(selected),controller.signal).then(setSeries).catch(()=>{});
     return ()=>controller.abort();
-  },[selected]);
+  },[selected,revision]);
   const rows=energy?data.filter(m=>/Brent|WTI|Henry Hub|energii|Miedź|Pszenica/.test(m.symbol)):data.filter(m=>m.symbol!=='Indeks Kp');
   const bySymbol=new Map(rows.map(x=>[x.symbol,x]));
   const chosen=[...new Set([...pins,...rows.map(x=>x.symbol)])].filter(x=>bySymbol.has(x)).slice(0,7);
@@ -136,7 +136,7 @@ function Markets({data,names,energy=false,pins=defaultMarkets,onPins}:{data:Mark
     <PanelTitle icon={<Signal size={16}/>} title={energy?'Energia i surowce':'Monitor gospodarczy'}><span className="muted small">Odczyty okresowe</span></PanelTitle>
     {!rows.length&&<p className="empty">Brak dostępnych odczytów.</p>}
     {selected&&<div className="market-chart"><strong>{selected}</strong><div className="segments">
-      {[30,90,365].map(x=><button key={x} className={x===window?'active':''} onClick={()=>setWindow(x)}>{x} dni</button>)}
+      {[30,90,365,730].map(x=><button key={x} className={x===window?'active':''} onClick={()=>setWindow(x)}>{x} dni</button>)}
       <button onClick={()=>setSelected('')} aria-label="Zamknij wykres"><X size={14}/></button></div>
       <Spark history={chart} change={periodChange}/><small>{chart.length} odczytów{periodChange===null?'':' · Zmiana w okresie '+number.format(periodChange)+'%'}</small></div>}
     <div className="quote-list" aria-label={energy?'Ceny energii i surowców':'Siedem instrumentów'}>{primary.map(m=>row(m))}</div>
@@ -391,10 +391,10 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
           <div className="timeline-scroll"><EventRows {...timeline} names={names} onPick={e=>pick(e,true)}/></div>
           {(page>0||timeline.more)&&<div className="pager"><button disabled={page===0} onClick={()=>setPage(x=>x-1)}>Wstecz</button><span>Strona {page+1}</span><button disabled={!timeline.more} onClick={()=>setPage(x=>x+1)}>Dalej</button></div>}
         </section>),
-    markets:<Markets data={data?.markets||[]} names={names} pins={prefs.markets} onPins={markets=>setPrefs(old=>({...old,markets}))}/>,
+    markets:<Markets revision={revision} data={data?.markets||[]} names={names} pins={prefs.markets} onPins={markets=>setPrefs(old=>({...old,markets}))}/>,
     maritime:<MaritimePanel revision={revision} show={(point,name,layer)=>{setEnabled(old=>old.includes(layer)?old:[...old,layer]);showPoint(point,name);}}/>,
     activity:<ActivityPanel data={data}/>,
-    energy:<Markets data={data?.markets||[]} names={names} energy/>,
+    energy:<Markets revision={revision} data={data?.markets||[]} names={names} energy/>,
     live:<LiveNews/>,
     intelligence:<IntelligenceFeed visible={!intelView} onAnalyst={()=>navigateIntel('analyst')}
       onResults={()=>navigateIntel('intelligence')} onCountry={code=>{

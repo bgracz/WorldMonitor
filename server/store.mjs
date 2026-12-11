@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { countries, countryAt } from './reference.mjs';
-import { enforcePageBudget,storageAdmission } from './knowledge/resources.mjs';
+import { enforcePageBudget,storageAdmission,resourceLimits,retention as dataRetention,thresholds } from './knowledge/resources.mjs';
 
 export const DAY = 86_400_000;
 const digest = (s) => createHash('sha256').update(s).digest('hex');
@@ -25,13 +25,13 @@ function safeUrl(link) {
 }
 
 export function openStore(path) {
-  const retention=setting('GP_RETENTION_DAYS',90,1,90);
-  const aggregates=setting('GP_AGGREGATE_DAYS',365,retention,730);
-  const limit=setting('GP_EVENT_LIMIT',350_000,100,600_000);
-  const minFree=setting('GP_MIN_FREE_MB',750,200,3000)*1024*1024;
+  const retention=setting('GP_RETENTION_DAYS',dataRetention.events,1,dataRetention.events);
+  const aggregates=setting('GP_AGGREGATE_DAYS',dataRetention.aggregates,retention,dataRetention.aggregates);
+  const limit=setting('GP_EVENT_LIMIT',dataRetention.eventLimit,100,dataRetention.eventLimit);
+  const minFree=thresholds.minFree;
   const db=new DatabaseSync(path);
   db.exec(`PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2500;
-    PRAGMA cache_size=-16000; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=1048576;
+    PRAGMA cache_size=-${resourceLimits.mainCache*1024}; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=1048576;
     CREATE TABLE IF NOT EXISTS events (
       key TEXT PRIMARY KEY, source TEXT NOT NULL, ref TEXT, ts INTEGER NOT NULL, fetched INTEGER NOT NULL,
       cat TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, summary TEXT NOT NULL,
@@ -102,7 +102,7 @@ export function openStore(path) {
     const info=statfsSync(dirname(path));
     return info.bavail*info.bsize;
   };
-  const effective = () => free()<minFree*2 ? Math.min(retention,7) : retention;
+  const effective = () => free()<thresholds.shorten ? Math.min(retention,7) : retention;
   const originMatch=db.prepare('SELECT key FROM events WHERE url=? AND ts>=? AND cat=? LIMIT 1');
   const groupMatch=db.prepare('SELECT e.key,e.title FROM news_keys n JOIN events e ON e.key=n.key WHERE n.signature=? AND e.ts>=? ORDER BY e.ts DESC LIMIT 20');
   const putOrigin=db.prepare('INSERT OR IGNORE INTO event_sources VALUES(?,?,?,?,?,?)');
@@ -111,11 +111,22 @@ export function openStore(path) {
   const putMetric=db.prepare(`INSERT INTO source_hour VALUES(?,?,?,?,?) ON CONFLICT(hour,source) DO UPDATE SET
     received=received+excluded.received,added=added+excluded.added,duplicates=duplicates+excluded.duplicates`);
   const keywords=s=>new Set(normalize(s).split(' ').filter(x=>x.length>3));
+  // Keep the hard cap inexpensive even with a multi-million row archive.
+  transaction(()=>{
+    if(!db.prepare("SELECT 1 FROM limits WHERE name='event_rows'").get())
+      db.exec("INSERT INTO limits SELECT 'event_rows',count(*) FROM events");
+    db.exec(`CREATE TRIGGER IF NOT EXISTS event_limit_insert AFTER INSERT ON events BEGIN
+    UPDATE limits SET value=value+1 WHERE name='event_rows'; END;
+    CREATE TRIGGER IF NOT EXISTS event_limit_delete AFTER DELETE ON events BEGIN
+    UPDATE limits SET value=value-1 WHERE name='event_rows'; END;`);
+  });
+  const eventRows=db.prepare("SELECT value FROM limits WHERE name='event_rows'");
   const record = (id,{events=[],quotes=[],snapshots=[]},now=Date.now()) => {
     if (!canWrite()) throw new Error('Zapis wstrzymany · Storage Guard');
     const cutoff=Math.max(now-effective()*DAY,(db.prepare("SELECT value FROM limits WHERE name='event_floor'").get()?.value??0)+1);
     if (!events.length&&!quotes.length&&!snapshots.length) return 0;
     return transaction(()=>{
+      const eventRoom=events.length?Math.max(0,limit-eventRows.get().value):0;
       let count=0,added=0,duplicates=0;
       for (const event of events.slice(0,8000)) {
         const {ts,cat}=event;
@@ -142,6 +153,7 @@ export function openStore(path) {
         const point=bounded(event.lat,-90,90)&&bounded(event.lon,-180,180)&&Boolean(event.accuracy);
         const high=Number(Boolean(event.high));
         const old=exists.get(key);
+        if(!old&&added>=eventRoom)continue;
         const country=(/^[A-Z]{2}$/.test(event.country)?event.country:'')||(point?countryAt(event.lon,event.lat):'');
         const published=Number.isFinite(event.published)?event.published:null;
         const result=insert.get(key,id,ref,ts,now,cat,title,url,trim(event.summary,640),trim(event.location,140),
@@ -182,20 +194,22 @@ export function openStore(path) {
   };
   const maintain = (now=Date.now()) => {
     if (free()<minFree) return false;
+    const cutoff=now-effective()*DAY;
     transaction(()=>{
-      db.prepare('DELETE FROM events WHERE ts<?').run(now-effective()*DAY);
-      const overflow=db.prepare('SELECT max(count(*)-?,0) AS n FROM events').get(limit).n;
+      db.prepare(`DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE ts<? ORDER BY ts LIMIT 2000)`).run(cutoff);
+      const overflow=Math.max(0,eventRows.get().value-limit);
       if (overflow) {
-        const oldest=db.prepare('SELECT ts FROM events ORDER BY ts ASC LIMIT 1 OFFSET ?').get(overflow-1);
-        db.prepare('DELETE FROM events WHERE ts<=?').run(oldest.ts);
+        const oldest=db.prepare('SELECT ts FROM events ORDER BY ts,rowid LIMIT 1 OFFSET ?').get(Math.min(overflow,2000)-1);
+        db.prepare(`DELETE FROM events WHERE rowid IN (SELECT rowid FROM events ORDER BY ts,rowid LIMIT ?)`)
+          .run(Math.min(overflow,2000));
         db.prepare("INSERT INTO limits VALUES('event_floor',?) ON CONFLICT(name) DO UPDATE SET value=max(value,excluded.value)").run(oldest.ts);
       }
       db.prepare('DELETE FROM daily WHERE day<? OR total<=0').run(Math.floor(now/DAY)-aggregates+1);
       db.prepare('DELETE FROM quotes WHERE ts<?').run(now-aggregates*DAY);
       db.prepare('DELETE FROM snapshots WHERE expires<?').run(now);
-      db.prepare('DELETE FROM source_hour WHERE hour<?').run(Math.floor((now-90*DAY)/3_600_000));
+      db.prepare('DELETE FROM source_hour WHERE hour<?').run(Math.floor((now-aggregates*DAY)/3_600_000));
     });
-    db.exec('PRAGMA incremental_vacuum(128); PRAGMA wal_checkpoint(TRUNCATE)');
+    db.exec('PRAGMA incremental_vacuum(128); PRAGMA wal_checkpoint(PASSIVE)');
     return true;
   };
   const status = (id) => db.prepare('SELECT * FROM status WHERE id=?').get(id);
@@ -269,7 +283,7 @@ export function openStore(path) {
     daily:db.prepare('SELECT CAST(ts/86400000 AS INT) day,count(*) n FROM events WHERE country=? AND ts>=? GROUP BY 1 ORDER BY 1').all(code,now-30*DAY),
     population:db.prepare("SELECT value,detail year FROM snapshots WHERE layer='population' AND title=?").get(code)
   });
-  const market=symbol=>db.prepare('SELECT ts,value FROM quotes WHERE symbol=? ORDER BY ts LIMIT 1200').all(symbol);
+  const market=symbol=>db.prepare('SELECT ts,value FROM quotes WHERE symbol=? ORDER BY ts LIMIT 2000').all(symbol);
   const dashboard = (now) => {
     const window=now-DAY;
     const counts=db.prepare(`SELECT count(*) n,coalesce(sum(high),0) high FROM events WHERE ts>=?`).get(window);

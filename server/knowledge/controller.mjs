@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import { profiles } from './resources.mjs';
+import { profiles,resourceLimits } from './resources.mjs';
 import { state } from './storage.mjs';
 
 export function startKnowledge(store,path,{enabled=true}={}) {
@@ -39,7 +39,7 @@ export function startKnowledge(store,path,{enabled=true}={}) {
   }
   function start() {
     const instance=new Worker(new URL('./worker.mjs',import.meta.url),{
-      workerData:{path},resourceLimits:{maxOldGenerationSizeMb:35,maxYoungGenerationSizeMb:8,stackSizeMb:2}
+      workerData:{path},resourceLimits:resourceLimits.worker
     });
     worker=instance;
     instance.on('message',message=>{

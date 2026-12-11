@@ -9,6 +9,7 @@ import { schedule } from './scheduler.mjs';
 import { createAgent } from './intelligence/agent.mjs';
 import { startKnowledge } from './knowledge/controller.mjs';
 import { knowledgeApi } from './knowledge/api.mjs';
+import { migrate,registerInputs,transaction } from './knowledge/storage.mjs';
 import { intelligenceApi,intelligenceLayer } from './intelligence/api.mjs';
 import { sources,value } from './sources.mjs';
 import { countries, countryInfrastructure, findPlaces, reference, world, layerFeatures, within } from './reference.mjs';
@@ -24,9 +25,11 @@ const data=resolve(process.env.GP_DATA||'.gp-data');
 mkdirSync(data,{recursive:true,mode:0o700});
 const database=resolve(data,'globalpulse.sqlite');
 const store=openStore(database);
-const scheduler=process.env.GP_PAUSE_SOURCES==='1'?null:schedule(store);
 const agent=createAgent(store,{auto:process.env.GP_PAUSE_INTELLIGENCE!=='1'});
-const knowledge=startKnowledge(store,database,{enabled:process.env.GP_PAUSE_KNOWLEDGE!=='1'});
+const knowledgeEnabled=process.env.GP_PAUSE_KNOWLEDGE!=='1';
+if(knowledgeEnabled)transaction(store.db,()=>{migrate(store.db);registerInputs(store.db);});
+const knowledge=startKnowledge(store,database,{enabled:knowledgeEnabled});
+const scheduler=process.env.GP_PAUSE_SOURCES==='1'?null:schedule(store);
 const app=express();
 app.disable('x-powered-by');
 const cookie=secure?'__Host-gp':'gp';
@@ -171,7 +174,7 @@ app.get('/api/dashboard',(req,res)=>{
       state:disabled.has(id)?'disabled':!row?'pending':row.error?'error':now-row.last>interval*2.5?'stale':'ok'};
   });
   res.json({...store.dashboard(now),status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
-    version:process.env.GP_RELEASE||'dev'});
+    version:process.env.GP_RELEASE||'dev',revision:'Resource Expansion'});
 });
 let cachedCoverage;
 app.get('/api/coverage',(req,res)=>{

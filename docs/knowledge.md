@@ -3,21 +3,21 @@
 ## Architektura i kontrakty
 
 Express, React, SQLite. Bieżące źródła i agent PREMIUM działają w tym samym
-procesie co dotychczas. Jeden worker z limitem starej generacji V8 35 MiB i
-oddzielnym cache SQLite ok. 4,4 MiB przetwarza partie z tej samej bazy WAL.
+procesie co dotychczas. Jeden worker z limitem starej generacji V8 96 MiB, młodej generacji 16 MiB i
+oddzielnym cache SQLite 16 MiB przetwarza partie z tej samej bazy WAL.
 Wyzwalacze zapisują klucze zmienionych danych do `kg_inbox` w transakcji
 źródła. Worker zapisuje graf, licznik i pozycję wejścia atomowo. Wysoki
 priorytet mają nowe dane. Stała kotwica i kursory `(czas,rowid)` wyznaczają
 przedziały 7, 30 i 90 dni. Skan nie pobiera ponownie źródeł. Zmiana
 algorytmu wymaga własnego kursora oraz przygotowanego zakresu rekonstrukcji.
-Kontrakt wersjonowany jest przez `kg-2`.
+Kontrakt wersjonowany jest przez `kg-3` dla nowych relacji.
 
 | Tabela | Kontrakt |
 | --- | --- |
 | `kg_entities`, `kg_aliases`, `kg_unresolved` | Typowane identyfikatory z przestrzenią dostawcy. Alias ma pochodzenie. Niejednoznaczność nie powoduje scalenia. |
 | `kg_evidence`, `kg_sources`, `kg_mentions` | Kompaktowy fakt, URL, jakość, pochodzenie, fingerprint i odsyłacz do encji. Niezależność nieznanych publisherów nie jest liczona. |
 | `kg_observations` | Miara, jednostka, waluta, okres, częstotliwość, dostępność, jakość, link i rewizja. Ponowny identyczny odczyt zachowuje tożsamość. |
-| `kg_relations`, `kg_relation_evidence`, `kg_revisions` | Krawędź kierunkowa lub kanonicznie posortowana symetryczna. Do ośmiu wspierających i ośmiu podważających dowodów, maksymalnie osiem istotnych rewizji. |
+| `kg_relations`, `kg_relation_evidence`, `kg_revisions` | Krawędź kierunkowa lub kanonicznie posortowana symetryczna. Do 16 wspierających i 16 podważających dowodów oraz do 16 istotnych rewizji. |
 | `kg_hypotheses`, `kg_hypothesis_reviews` | Kontrakty na hipotezę i jej ocenę według stanu wiedzy na czas sformułowania. Przyszłe wersje dostarczą wykonanie. |
 | `kg_state`, `kg_inbox`, `kg_daily_metrics`, `kg_resource_metrics`, `kg_daily_resources` | Kursory, kolejka, metryki robocze, próbki godzinowe i podsumowania dzienne. |
 
@@ -31,9 +31,9 @@ spot i waluty kwotowane. Brak weekendowego odczytu pozostaje brakiem.
 
 ## Relacje i dowody
 
-Wspólne jawne encje i indeks czasu zawężają pulę do najwyżej 50 kandydatów
-na zdarzenie. Okna wynoszą 3 dni dla ropy, 7 dla handlu i 10 dla pozostałych
-kontrolowanych tematów. Okna są parametrem silnika. Filtr czasu, rodzaju
+Wspólne jawne encje i indeks czasu zawężają pulę do najwyżej 100 kandydatów
+na zdarzenie. Okna wynoszą 7 dni dla ropy, 30 dla handlu i 30 dla pozostałych
+kontrolowanych tematów. Okna są parametrem silnika. Dla dalszych czasowo dopasowań wymagany jest dodatkowy wspólny kontekst nagłówków. Filtr czasu, rodzaju
 encji, duplikacji treści i zgodności kontekstu ogranicza publikację.
 Geografia sama nie tworzy związku gospodarczego. Wynik jakości rozkłada się
 na jakość źródła, identyfikację, niezależne pochodzenia, kompletność, jednostki,
@@ -63,19 +63,19 @@ Wolumeny dostaw i skutki cenowe wymagają odrębnych danych.
 Całe `/api/knowledge` jest za wspólną sesją. Odczyty `search`, `entity/:id`,
 `relation/:id`, `graph?id=&target=&depth=&quality=&type=&from=&to=&asOf=`,
 `timeline?ids=`, `series/:id`, `cases/:name`, `insights`, `operations`
-są ograniczone. Czas w API to milisekundy UTC. BFS ma maks. 4 kroki ręcznie,
-3 dla zastosowań automatycznych, 84 węzły, 120 krawędzi i budżet 45 ms
-sprawdzany między krokami. `POST /control` wybiera profil, pauzę,
+są ograniczone. Czas w API to milisekundy UTC. BFS ma maks. 6 kroków ręcznie,
+4 dla zastosowań automatycznych, 150 węzłów, 250 krawędzi i budżet 100 ms
+sprawdzany między krokami. Series udostępnia do 2000 rekordów. `POST /control` wybiera profil, pauzę,
 konserwację lub raport przez zamknięty kontrakt i kontrolę Origin.
 
 ## Storage Guard i Resource Guard
 
-ECO 18, BALANCED 40, PERFORMANCE do 60 rekordów w partii. Worker wybiera
+ECO 30, BALANCED 100, PERFORMANCE do 200 rekordów w partii. Worker wybiera
 partię po pomiarze pamięci, CPU, obciążenia, opóźnienia event loop i stanu
-dysku. Wysokie obciążenie i próg 900 MiB ograniczają historię. Ostrzeżenie
-wynosi 800 MiB. Przy 976 MiB wstrzymywane są zapisy wzrostowe, co zostawia
-48 MiB rezerwy do granicy 1024 MiB. SQLite ma oddzielny limit 864 MiB
-ustawiany na obu połączeniach. Zachowano ochronę wolnej przestrzeni VPS.
+dysku. Wysokie obciążenie i próg 1800 MiB ograniczają historię. Ostrzeżenie
+wynosi 1600 MiB. Przy 1952 MiB wstrzymywane są zapisy wzrostowe, co zostawia
+96 MiB rezerwy do granicy 2048 MiB. SQLite ma oddzielny limit 1792 MiB
+ustawiany na obu połączeniach. Przy mniej niż 1500 MiB wolnego retencja źródeł skraca się do 7 dni, a przy mniej niż 750 MiB bramka odrzuca zapisy wzrostowe.
 GlobalPulse mierzy także WAL, SHM, pozostałe pliki w katalogu danych,
 strony wolne i kategorie SQLite przez `dbstat`.
 
@@ -85,14 +85,14 @@ Nie ma automatycznego pełnego `VACUUM`. Zegar Europe/Warsaw wykonuje
 dobowy punkt konserwacji raz na lokalną datę; regularna praca i wznowienie
 historii są ważniejsze od sztywnej godziny. Kandydaci o ograniczonym
 wsparciu mają 14 dni, przy presji 2 dni. Krawędzie czasowe mają do 730 dni,
-szczegółowe odczyty do 90 dni, godzinowe metryki 90, dobowe 730.
+szczegółowe odczyty i agregaty źródłowe do 730 dni, godzinowe metryki 90, dobowe 730.
 Standardowa retencja aplikacji i trwały rejestr kosztów pozostają odrębne.
 Starsze wartościowe krawędzie zachowują własne kompaktowe dowody.
 Logi systemd i katalogi wydań/kopii leżą poza katalogiem danych.
 
 ## Konfiguracja, weryfikacja i wdrożenie
 
-`GP_KG_AI_CONTEXT=1` dopuszcza do dwóch powiązanych faktów z adresem i
+`GP_KG_AI_CONTEXT=1` dopuszcza do sześciu powiązanych faktów z adresem i
 znanym czasem dostępności, wyłącznie w istniejących wywołaniach GPT-OSS.
 Router, dostęp, 48/1500 prób, budżet 1 USD, harmonogram i briefingi bez zmian.
 Propozycje wynikające wyłącznie z grafu nie planują płatnego wywołania.
@@ -128,3 +128,37 @@ v0.3.1 wykorzysta okresy pomiarów, częstotliwość, jakość i wersję do
 szeregów oraz badań opóźnienia. v0.3.2 wykorzysta historyczny stan wiedzy,
 hipotezy i wskazania alternatyw. v0.3.3 wymaga osobnego sprawdzenia
 metodologii, jakości i rozliczenia zasobów.
+
+## Rewizja Resource Expansion
+
+Produkcyjna usługa ma jeden worker. Systemd egzekwuje MemoryHigh 448 MiB,
+MemoryMax 512 MiB i CPUQuota 70%. Knowledge Engine spowalnia przy 55%
+CPU procesu, wstrzymuje pracę przy 80% pamięci cgroup lub gdy VPS ma
+poniżej 160 MiB RAM dostępnego. Czas operacji zapisu ogranicza profil do
+maksymalnie około 90 ms pracy na partię przed zatwierdzeniem. Cache
+głównego SQLite wynosi 32 MiB, a cache workera 16 MiB.
+
+Bieżące zdarzenia mają limit 2 mln i 90 dni, grupy 100 tys. i 90 dni,
+stare powiązania Intelligence 12 tys. Dokumenty poza briefingami mają
+limit 30 tys. i 180 dni. Briefingi mają 730 dni. Rejestr finansowy i
+oceny są bezterminowe. Diagnostyka techniczna ma 14 dni. Gdy baza zbliża
+się do limitu stron, konserwacja usuwa najpierw porcje najstarszych
+surowych zdarzeń i krótkotrwałe dane. Zachowuje to miejsce na szeregi i
+dowody. Oddzielny kursor `backfill-quotes-730-v1` uzupełnia wyłącznie
+notowania zachowane w SQLite i starsze niż pierwotne okno. Nie odtwarza
+usuniętych pomiarów. Pierwotny kursor pozostaje w bazie.
+
+GPT-OSS ma do 20 tys. B kontekstu, do 4096 tokenów wyjściowych,
+24 dowody, 6 faktów z grafu, 3 grupy i 90 s timeoutu. Rezerwacja liczy
+rzeczywisty rozmiar końcowego żądania z bezpiecznym narzutem i
+zadeklarowanym limitem odpowiedzi. Pakiet kompaktowy ma do 10 tys. B
+całego żądania i 2048 tokenów wyjścia. Do tego pakietu odnosi się
+rezerwa przyszłych briefingów i Analyst. Pełny pakiet korzysta z nadwyżki
+po zabezpieczeniu rezerw lub schodzi do wersji kompaktowej. Żadna
+ścieżka nie omija weryfikacji ceny, limitu klucza ani budżetu 1 USD.
+
+W konfiguracji Mikrusa tylko `70-resource-expansion.conf` zmienia limity
+systemd. Rollback do wcześniejszego v0.3.0 przywraca poprzedni symlink
+oraz kopię `settings`, usuwa ten drop-in i wykonuje daemon-reload. Bieżące
+SQLite i bezpieczne wyzwalacze zachowaj. Kopia SQLite jest przeznaczona do
+odtworzenia po uszkodzeniu. Zachowaj istniejący tag v0.3.0.

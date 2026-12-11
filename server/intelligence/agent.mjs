@@ -1,3 +1,5 @@
+import { AI_LIMITS } from './budget.mjs';
+import { retention as dataRetention } from '../knowledge/resources.mjs';
 import { randomUUID } from 'node:crypto';
 import { countries } from '../reference.mjs';
 import { initIntelligence, DAY,HOUR,hash,encode,decode,cleanSettings } from './storage.mjs';
@@ -48,7 +50,7 @@ const durationFor=q=>{
   const num=Number(q.match(/(\d{1,2})\s*(?:h\b|godz)/i)?.[1]);
   return num?Math.min(num,168)*HOUR:/tygod|\b7 dni|week/i.test(q)?7*DAY:DAY;
 };
-function uniqEvidence(items,max=14) {
+function uniqEvidence(items,max=AI_LIMITS.evidence) {
   const out=[],terms=new Set();
   for(const item of items) {
     const key=item.key||item.url+'|'+item.title;
@@ -67,13 +69,13 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   const router=makeRouter(db,{env,fetcher,now,canWrite});
   router.backfill();
   const selection=makeSelection(memory);
-  const retention=Math.max(14,Math.min(90,Number(env.GP_AI_RETENTION_DAYS)||90));
+  const retention=Math.max(14,Math.min(dataRetention.analyses,Number(env.GP_AI_RETENTION_DAYS)||dataRetention.analyses));
   let running=false,stopped=false,lastPrune=0,lastBriefPlan=0;
   if(auto) db.exec("UPDATE intel_jobs SET state='waiting',started=NULL WHERE state='running';");
   const count=(table)=>db.prepare('SELECT count(*) n FROM '+table).get().n;
   const job=(job)=>memory.enqueue({...job,priority:job.priority??rank[job.kind]??20,now:now(),due:job.due??now()});
   const done=(kind,scope)=>memory.documents({kind,scope,limit:1})[0];
-  const scopeEvidence=(groups,max=12)=>uniqEvidence(groups.flatMap(g=>g.evidence.slice(0,groups.length>6?1:3)),max);
+  const scopeEvidence=(groups,max=18)=>uniqEvidence(groups.flatMap(g=>g.evidence.slice(0,groups.length>10?1:3)),max);
   function quoteRows(end,start=end-2*DAY) {
     return Object.entries(markets).flatMap(([symbol,url])=>{
       const last=db.prepare('SELECT ts,value,source FROM quotes WHERE symbol=? AND ts<=? ORDER BY ts DESC LIMIT 1').get(symbol,end);
@@ -137,7 +139,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       selection.record(review,now(),ai.reason);
       return {skip:ai.reason||'brak-danych'};
     }
-    memory.transaction(()=>saveDocument({...spec,evidence},ai));
+    memory.transaction(()=>saveDocument({...spec,evidence:evidence.slice(0,ai.evidenceCount??evidence.length)},ai));
   }
   function eventSpec(j,g,review) {
     const earlier=memory.documents({kind:'analysis',scope:g.id,limit:2}).map(d=>d.body.summary);
@@ -333,7 +335,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       const earlier=memory.documents({kind:'brief',limit:3}).filter(d=>d.period_end<=end);
       const links=db.prepare('SELECT id,a,b,basis FROM intel_connections WHERE created BETWEEN ? AND ? ORDER BY created DESC LIMIT 4').all(start,end);
       return completeDocument({job:j,kind:'brief',scope:key,title:j.payload.manual?'Briefing na żądanie':mode.title,start,end,
-        evidence:uniqEvidence([...scopeEvidence(group,10),...quotes],14),
+        evidence:uniqEvidence([...scopeEvidence(group,18),...quotes],AI_LIMITS.evidence),
         summary:group.length?'Wybrano '+group.length+' grup z okresu. Priorytety obliczono na podstawie metadanych i obserwowanych obszarów.':
           'Brak wystarczających zdarzeń w okresie raportu.',
         sections:{...outputSections(group,start,end),quotes,connections:links,previousReports:earlier.map(x=>x.id)},
@@ -362,8 +364,8 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         WHERE m.thread=? AND m.id!=? ORDER BY m.created DESC LIMIT 2`).all(message.thread,message.id)
         .map(row=>({...row,body:decode(row.body,{})}));
       const relatedDocs=[...memory.documents({query:message.question,country:code,limit:3}),...prior].slice(0,4);
-      const evidence=uniqEvidence([...(marketQuestion?quoteRows(end,begin).slice(0,5):[]),...scopeEvidence(selected,8),
-        ...(!mena?topical.slice(0,5):[]),...relatedDocs.flatMap(x=>x.body.evidence?.slice(0,1)||[])],14);
+      const evidence=uniqEvidence([...(marketQuestion?quoteRows(end,begin).slice(0,5):[]),...scopeEvidence(selected,15),
+        ...(!mena?topical.slice(0,5):[]),...relatedDocs.flatMap(x=>x.body.evidence?.slice(0,1)||[])],AI_LIMITS.evidence);
       const cacheKey=hash(encode([q,evidence.map(x=>x.key)]));
       await completeDocument({job:{...j,payload:{...j.payload,question:message.question}},kind:'answer',scope:message.thread,
         title:message.question.slice(0,150),country:code,start:begin,end,evidence,

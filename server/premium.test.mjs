@@ -350,3 +350,43 @@ test('Fresh critical data wakes a paced rank job and uses one future event credi
   assert.equal(call.status,'ok');
   assert.equal(agent.operations().premium.balance.day,2);
 });
+
+test('Complex funded requests use up to 24 proofs and reserve for the serialized request',async t=>{
+  const {router,store}=setup(t,{predict:body=>{
+    if(JSON.parse(body.messages[1].content).task==='test')return validResponse();
+    assert.equal(body.max_tokens,4096);
+    assert.equal(JSON.parse(body.messages[1].content).evidence.length,24);
+    assert.ok(Buffer.byteLength(body.messages.map(m=>m.content).join(''))<=20_000);
+    const reserved=store.db.prepare("SELECT reserved FROM intel_premium_calls WHERE kind='analyst'").get().reserved;
+    assert.equal(reserved,(Buffer.byteLength(JSON.stringify(body))+2048)*100+4096*400);
+    return validResponse();
+  }});
+  await router.test();
+  const evidence=[...testEvidence,...Array.from({length:21},(_,i)=>({id:'E'+(i+4),title:'Source report on several observations '+i,
+    detail:'Opublikowane wyniki porównawcze w kilku sektorach. '.repeat(5),source:'Reference '+i,graphFact:i>=15}))];
+  const result=await router.analyze({kind:'analyst',evidence,question:'Co wynika z materiałów?',job:'complex'});
+  assert.equal(result.evidenceCount,24);
+  const diagnostic=router.overview().history[0].diagnostic;
+  assert.equal(diagnostic.evidenceCount,24);
+  assert.equal(diagnostic.graphFacts,6);
+});
+
+test('Near the protected budget floor a large Analyst request falls back to a compact package',async t=>{
+  const {router,store}=setup(t,{predict:body=>{
+    if(JSON.parse(body.messages[1].content).task!=='test'){
+      assert.ok(Buffer.byteLength(JSON.stringify(body))<=10_000);
+      assert.equal(body.max_tokens,2048);
+    }
+    return validResponse();
+  }});
+  await router.test();
+  const b=router.overview();
+  const used=b.balance.remaining-b.scheduler.protectedCost;
+  store.db.prepare("INSERT INTO intel_premium_calls(ts,kind,reserved,cost,status) VALUES(?,'event',?,?,'ok')")
+    .run(NOW-120_000,used,used);
+  const evidence=[...testEvidence,...Array.from({length:21},(_,i)=>({id:'E'+(i+4),title:'Zapis porównawczy '+i,detail:'Dowód źródłowy, oryginalny kontekst i pomiar. '.repeat(7)}))];
+  const result=await router.analyze({kind:'analyst',evidence,question:'Co wynika z materiałów?',job:'protected'});
+  assert.ok(result.result,result.reason);
+  assert.ok(result.evidenceCount<=12);
+  assert.ok(router.overview().balance.spent<=1e9);
+});

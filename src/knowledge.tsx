@@ -37,9 +37,11 @@ type Sample={disk:{sqlite:number;wal:number;shm:number;other:number;total:number
   memoryMax?:number;memoryCurrent?:number;memoryPeak?:number;cpu?:number;cpuPercent?:number;cores:number;load:number;threadHeap:number;loopDelay:number;queue:number;lag:number};
 type Summary={at:number;sample:Sample;counts:{type:string;n:number}[];usage:{area:string;bytes:number}[]|null;entities:number;observations:number;
   valuable:number;contested:number;unresolved:number;sources:number;indexBytes:number|null;freePages:number};
-type Operations={summary:Summary|null;ready:boolean;error?:string;task?:{started:number};settings:{profile:string;paused:boolean};context:boolean;version:string;
-  thresholds:{limit:number;warning:number;optimization:number;sqlite:number;reserve:number};
-  latest?:{sample:Sample;summary?:Summary;task:string;progress?:{anchor:number;phase:number;index:number;processed:number;cursor:[number,number]};count:number;
+type Operations={summary:Summary|null;ready:boolean;error?:string;task?:{started:number};settings:{profile:string;paused:boolean};context:boolean;version:string;revision:string;release:string;
+  thresholds:{limit:number;warning:number;optimization:number;sqlite:number;reserve:number;stop:number;minFree:number;shorten:number};
+  profiles:Record<string,{batch:number}>;resourceLimits:{memoryRatio:number;minRam:number;slowCpu:number;mainCache:number;workerCache:number;worker:{maxOldGenerationSizeMb:number;maxYoungGenerationSizeMb:number}};
+  retention:{events:number;observations:number;analyses:number;briefings:number;eventLimit:number};
+  latest?:{sample:Sample;summary?:Summary;task:string;progress?:{anchor:number;phase:number;index:number;processed:number;cursor:[number,number]};count:number;olderQuotes?:{processed:number;done:boolean};batchMs?:number;
     guard:{storage:string;resource:string;pause:boolean};maintenance?:{at:number;recovered:number}};
   disk:{day:number;disk:number;cpu?:number;rss:number;valuable:number}[];
   daily:{day:number;processed:number;added:number;updated:number;rejected:number;contested:number;elapsed_ms:number;batches:number}[]};
@@ -146,6 +148,7 @@ function Timeline({rows,select,edge}:{rows:TimelineRow[];select:(id:string)=>voi
 const caseNames={energy:'Energetyka i transport',trade:'Handel i infrastruktura',policy:'Geopolityka i gospodarka'};
 export function KnowledgeExplorer({selection}:{selection:string}) {
   const [rootId,setRootId]=useState(''),[target,setTarget]=useState(''),[inspect,setInspect]=useState(''),[edgeId,setEdgeId]=useState('');
+  const limits=read<{manualDepth:number}>('/limits');
   const [lookup,setLookup]=useState(''),[entity,setEntity]=useState(''),[type,setType]=useState(''),[depth,setDepth]=useState('2');
   const [quality,setQuality]=useState('0'),[from,setFrom]=useState(''),[to,setTo]=useState(''),[historical,setHistorical]=useState(false);
   const [compare,setCompare]=useState<string[]>([]),[tab,setTab]=useState<'graph'|'timeline'|'cases'|'ops'>('graph'),[example,setExample]=useState('energy');
@@ -178,7 +181,7 @@ export function KnowledgeExplorer({selection}:{selection:string}) {
           {Object.entries(entityNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
         <label>Typ relacji<select value={type} onChange={e=>setType(e.target.value)}><option value="">Wszystkie typy</option>
           {Object.entries(relationNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-        <label>Głębokość<select value={depth} onChange={e=>setDepth(e.target.value)}>{[1,2,3,4].map(n=><option key={n}>{n}</option>)}</select></label>
+        <label>Głębokość<select value={depth} onChange={e=>setDepth(e.target.value)}>{Array.from({length:limits.data?.manualDepth??4},(_,i)=>i+1).map(n=><option key={n}>{n}</option>)}</select></label>
         <label>Jakość od<select value={quality} onChange={e=>setQuality(e.target.value)}>{[0,50,65,75,90].map(n=><option key={n}>{n}</option>)}</select></label>
         <label>Od<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
         <label>Do<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
@@ -260,7 +263,20 @@ export function KnowledgeOperations() {
     ['SQLite / WAL / SHM',sample?[sample.disk.sqlite,sample.disk.wal,sample.disk.shm].map(mib).join(' / '):'—'],
     ['Pozostałe pliki / indeksy',sample?mib(sample.disk.other)+' / '+mib(summary?.indexBytes??undefined):'—'],
     ['Wolne miejsce VPS',mib(sample?.disk.free)],['Zmiana od wczoraj / tygodnia',day==null&&week==null?'Za mało pomiarów':mib(day??undefined)+' / '+mib(week??undefined)],
-    ['Prognoza według trendu tygodnia',forecast],['RSS procesu / limit cgroup',mib(sample?.rss)+' / '+mib(sample?.memoryMax)],
+    ['Prognoza według trendu tygodnia',forecast],
+    ['Pamięć cgroup / limit',mib(sample?.memoryCurrent)+' / '+mib(sample?.memoryMax)],
+    ['RSS procesu',mib(sample?.rss)],
+    ['Spowolnienie CPU / pauza RAM',x.resourceLimits.slowCpu+'% / '+Math.round(x.resourceLimits.memoryRatio*100)+'% cgroup'],
+    ['Worker V8 · old / young',x.resourceLimits.worker.maxOldGenerationSizeMb+' / '+x.resourceLimits.worker.maxYoungGenerationSizeMb+' MiB'],
+    ['Cache SQLite · aplikacja / worker',x.resourceLimits.mainCache+' / '+x.resourceLimits.workerCache+' MiB'],
+    ['SQLite max / rezerwa',mib(x.thresholds.sqlite)+' / '+mib(x.thresholds.reserve)],
+    ['Dysk · ostrzeżenie / optymalizacja / stop',[x.thresholds.warning,x.thresholds.optimization,x.thresholds.stop].map(mib).join(' / ')],
+    ['Wolne VPS · minimum / skrócenie',[x.thresholds.minFree,x.thresholds.shorten].map(mib).join(' / ')],
+    ['Retencja · wydarzenia / odczyty',x.retention.events+' / '+x.retention.observations+' dni'],
+    ['Retencja · analizy / briefingi',x.retention.analyses+' / '+x.retention.briefings+' dni'],
+    ['Limit wydarzeń',number.format(x.retention.eventLimit)],
+    ['Zachowane notowania historyczne',latest?.olderQuotes?number.format(latest.olderQuotes.processed)+(latest.olderQuotes.done?' · zakończono':' · w toku'):'Oczekują'],
+    ['Ostatnia partia',latest?.batchMs==null?'—':Math.round(latest.batchMs)+' ms'],
     ['Pamięć workera / RAM dostępny',mib(sample?.threadHeap)+' / '+mib(sample?.available)],['CPU / limit cgroup',sample?.cpuPercent==null?'—':sample.cpuPercent.toFixed(1)+'% / '+(sample.cpu==null?'—':(sample.cpu*100)+'%')],
     ['Load / opóźnienie event loop',sample?sample.load.toFixed(2)+' / '+sample.loopDelay.toFixed(0)+' ms':'—'],
     ['Storage Guard',latest?.guard.storage||'Pomiar w toku'],['Resource Guard',latest?.guard.resource||'Pomiar w toku'],
@@ -276,10 +292,10 @@ export function KnowledgeOperations() {
     ['Przepustowość / średni czas partii',last?number.format(Math.round(last.processed*1000/Math.max(1,last.elapsed_ms)))+'/s · '+Math.round(last.elapsed_ms/last.batches)+' ms':'—']
   ];
   return <section className="panel kg-box kg-ops"><div className="kg-heading"><h2><Database size={16}/> Knowledge Engine</h2><a href={knowledgeHref()}>Otwórz graf →</a></div>
-    <p className="intel-note">Algorytm {x.version} · Kontekst GPT-OSS {x.context?'włączony':'wyłączony'} · Podsumowanie {formatDate(summary?.at)}</p>
+    <p className="intel-note">{x.revision} · {x.release.slice(0,12)} · Algorytm {x.version} · Kontekst GPT-OSS {x.context?'włączony':'wyłączony'} · Podsumowanie {formatDate(summary?.at)}</p>
     <div className="intel-actions"><button disabled={busy} className="outline" onClick={()=>void change(x.settings.paused?'resume':'pause')}>{x.settings.paused?'Wznów':'Wstrzymaj'} analitykę</button>
       <label>Profil <select value={x.settings.profile} disabled={busy} onChange={e=>void change('profile',e.target.value)}>
-        {['ECO','BALANCED','PERFORMANCE'].map(p=><option key={p}>{p}</option>)}</select></label>
+        {Object.entries(x.profiles).map(([p,c])=><option key={p} value={p}>{p} · do {c.batch}</option>)}</select></label>
       <button disabled={busy} className="outline" onClick={()=>void change('maintenance')}>Konserwacja</button>
       <button disabled={busy} className="outline" onClick={()=>void change('report')}>Odśwież raport zasobów</button></div>
     {message&&<p role="status">{message}</p>}

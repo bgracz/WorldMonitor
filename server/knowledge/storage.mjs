@@ -1,4 +1,4 @@
-export const VERSION='kg-2';
+export const VERSION='kg-3';
 export const DAY=86_400_000;
 export const types=['LOCATED_IN','PART_OF','MENTIONED_IN','OBSERVED_FOR','RELATED_TO','PRECEDES','SAME_TOPIC',
   'EXPOSED_TO','DEPENDS_ON','SUPPORTS','CONTRADICTS'];
@@ -87,31 +87,39 @@ export function registerInputs(db) {
     CREATE INDEX IF NOT EXISTS kg_input_quotes ON quotes(ts);
     CREATE INDEX IF NOT EXISTS kg_input_snapshots ON snapshots(layer,ts);
     CREATE INDEX IF NOT EXISTS kg_input_pairs ON intel_connections(created);
+    DROP TRIGGER IF EXISTS kg_event_insert;
+    DROP TRIGGER IF EXISTS kg_event_update;
+    DROP TRIGGER IF EXISTS kg_group_insert;
+    DROP TRIGGER IF EXISTS kg_group_update;
+    DROP TRIGGER IF EXISTS kg_quote_insert;
+    DROP TRIGGER IF EXISTS kg_quote_update;
+    DROP TRIGGER IF EXISTS kg_snapshot_insert;
+    DROP TRIGGER IF EXISTS kg_pair_insert;
     CREATE TRIGGER IF NOT EXISTS kg_event_insert AFTER INSERT ON events BEGIN
-      INSERT OR REPLACE INTO kg_inbox VALUES('event',new.rowid,new.fetched);
+      INSERT INTO kg_inbox VALUES('event',new.rowid,new.fetched) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
     CREATE TRIGGER IF NOT EXISTS kg_event_update AFTER UPDATE OF title,ts,detail,country ON events
       WHEN old.title<>new.title OR old.ts<>new.ts OR old.detail<>new.detail OR old.country<>new.country BEGIN
-      INSERT OR REPLACE INTO kg_inbox VALUES('event',new.rowid,new.fetched);
+      INSERT INTO kg_inbox VALUES('event',new.rowid,new.fetched) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
     CREATE TRIGGER IF NOT EXISTS kg_group_insert AFTER INSERT ON intel_groups BEGIN
-      INSERT OR REPLACE INTO kg_inbox VALUES('group',new.rowid,new.updated);
+      INSERT INTO kg_inbox VALUES('group',new.rowid,new.updated) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
     CREATE TRIGGER IF NOT EXISTS kg_group_update AFTER UPDATE OF revision ON intel_groups WHEN old.revision<>new.revision BEGIN
-      INSERT OR REPLACE INTO kg_inbox VALUES('group',new.rowid,new.updated);
+      INSERT INTO kg_inbox VALUES('group',new.rowid,new.updated) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
     CREATE TRIGGER IF NOT EXISTS kg_quote_insert AFTER INSERT ON quotes BEGIN
-      INSERT OR REPLACE INTO kg_inbox VALUES('quote',new.rowid,new.fetched);
+      INSERT INTO kg_inbox VALUES('quote',new.rowid,new.fetched) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
     CREATE TRIGGER IF NOT EXISTS kg_quote_update AFTER UPDATE OF value ON quotes WHEN old.value<>new.value BEGIN
-      INSERT OR REPLACE INTO kg_inbox VALUES('quote',new.rowid,new.fetched);
+      INSERT INTO kg_inbox VALUES('quote',new.rowid,new.fetched) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
     CREATE TRIGGER IF NOT EXISTS kg_snapshot_insert AFTER INSERT ON snapshots
       WHEN new.layer IN ('port-activity','chokepoints','flightdensity','population','pm25','temp') BEGIN
-      INSERT OR REPLACE INTO kg_inbox VALUES('snapshot',new.rowid,CAST(unixepoch('subsec')*1000 AS INTEGER));
+      INSERT INTO kg_inbox VALUES('snapshot',new.rowid,CAST(unixepoch('subsec')*1000 AS INTEGER)) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
     CREATE TRIGGER IF NOT EXISTS kg_pair_insert AFTER INSERT ON intel_connections BEGIN
-      INSERT OR REPLACE INTO kg_inbox VALUES('pair',new.rowid,new.created);
+      INSERT INTO kg_inbox VALUES('pair',new.rowid,new.created) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
   `);
 }

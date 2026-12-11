@@ -1,10 +1,13 @@
 import { makeCallResults } from './call-results.mjs';
 import { DAY,debitHistory,protectedCalls,quota,scheduleView } from './scheduling.mjs';
 export const NANO=1_000_000_000;
-export const CAPS={rpm:3,day:48,month:1500,reserve:12,budget:NANO,output:2048,inputPrice:100,outputPrice:400};
+export const CAPS={rpm:3,day:48,month:1500,reserve:12,budget:NANO,output:4096,inputPrice:100,outputPrice:400};
 
-export const MAX_WIRE_BYTES=18_000;
-export const protectedPrice=(MAX_WIRE_BYTES+2048)*CAPS.inputPrice+CAPS.output*CAPS.outputPrice;
+export const AI_LIMITS={context:20_000,wire:28_000,evidence:24,graphFacts:6,groups:3,timeout:90_000};
+export const MAX_WIRE_BYTES=AI_LIMITS.wire;
+export const compactRequest={wire:10_000,output:2048};
+export const estimatePrice=(wire,output)=>(wire+2048)*CAPS.inputPrice+output*CAPS.outputPrice;
+export const protectedPrice=estimatePrice(compactRequest.wire,compactRequest.output);
 export function money(value,round=Math.ceil) {
   if(typeof value!=='number'&&typeof value!=='string')return null;
   const parts=/^(\d{1,20})(?:\.(\d{1,30}))?(?:e([+-]?\d{1,2}))?$/i.exec(String(value));

@@ -211,3 +211,12 @@ test('Production regression · Brent subject from cited heading applies to the r
   assert.equal(unsupportedQuantity('Ropa Brent kosztowała 101,36 USD za tonę.',[brent])?.cause,'niezgodna-jednostka');
   assert.equal(unsupportedQuantity('Ropa Brent kosztowała 101,36 USD za baryłkę.',[brent]),null);
 });
+
+test('Resource Expansion can sustain the full protected schedule and daily pools at a higher mock cost',()=>{
+  const start=Date.UTC(2026,11,1);
+  const result=simulate(31,{start,cost:550_000});
+  assert.equal(result.sent,1488);
+  assert.equal(result.protectedSent,372);
+  assert.equal(result.spent,818_400_000);
+  assert.ok(result.spent<CAPS.budget);
+});

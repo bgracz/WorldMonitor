@@ -1,4 +1,5 @@
 import { DAY } from './storage.mjs';
+import { AI_LIMITS } from '../intelligence/budget.mjs';
 
 // Input for the existing paid router. Runs only inside an existing analysis and never submits a job.
 export function graphContext(db,spec,now=Date.now()) {
@@ -11,7 +12,7 @@ export function graphContext(db,spec,now=Date.now()) {
     FROM kg_mentions m JOIN kg_relations r ON r.b=m.entity AND r.type='EXPOSED_TO'
     JOIN kg_observations o ON o.target=r.a JOIN kg_evidence e ON e.id=o.evidence
     WHERE m.subject=? AND o.period_start BETWEEN ? AND ? AND o.indexed_at<=? AND o.available_at<=?
-    AND o.current=1 ORDER BY o.period_start DESC LIMIT 2`);
+    AND o.current=1 ORDER BY o.period_start DESC LIMIT 6`);
   const facts=[];
   const from=Math.max(spec.start||0,cutoff-7*DAY);
   for(const scope of [...scopes].slice(0,5))facts.push(...selection.all(scope,from,cutoff,now,now));
@@ -19,19 +20,22 @@ export function graphContext(db,spec,now=Date.now()) {
     SELECT e.id,e.source,e.title,e.excerpt,e.url,e.measured_at,e.published_at,e.event_at
     FROM kg_entities n JOIN kg_observations o ON o.target=n.id JOIN kg_evidence e ON e.id=o.evidence
     WHERE n.country=? AND n.type='PORT' AND o.period_start BETWEEN ? AND ? AND o.indexed_at<=? AND o.available_at<=?
-    AND o.current=1 ORDER BY o.period_start DESC LIMIT 2`).all(spec.country,from,cutoff,now,now));
-  const evidence=[...spec.evidence];
-  const known=new Set(evidence.map(x=>x.url));
+    AND o.current=1 ORDER BY o.period_start DESC LIMIT 6`).all(spec.country,from,cutoff,now,now));
+  const selected=[];
+  const identity=x=>[x.url,x.ts,x.title].join('|');
+  const known=new Set(spec.evidence.map(identity));
   for(const fact of facts) {
-    if(evidence.length>=14||evidence.length>=spec.evidence.length+2)break;
-    if(!fact.url||known.has(fact.url))continue;
-    const candidate={key:fact.id,source:fact.source,title:fact.title,detail:fact.excerpt,
+    if(selected.length>=AI_LIMITS.graphFacts)break;
+    if(!fact.url)continue;
+    const candidate={key:fact.id,graphFact:true,source:fact.source,title:fact.title,detail:fact.excerpt,
       ts:fact.measured_at??fact.event_at??fact.published_at,url:fact.url,verification:'official'};
-    if(Buffer.byteLength(JSON.stringify([...evidence,candidate]))>7600)break;
-    evidence.push(candidate);
-    known.add(fact.url);
+    if(known.has(identity(candidate)))continue;
+    known.add(identity(candidate));
+    selected.push(candidate);
   }
-  return evidence;
+  const combine=()=>[...spec.evidence.slice(0,AI_LIMITS.evidence-selected.length),...selected];
+  while(selected.length&&Buffer.byteLength(JSON.stringify(combine()))>16_000)selected.pop();
+  return combine().map((item,i)=>({...item,id:'E'+(i+1)}));
 }
 
 

@@ -13,3 +13,8 @@ krawędź wymaga odtwarzalnego dowodu. Graf i Feed nigdy nie zlecają
 dodatkowego GPT-OSS. Testy historii i obciążenia wykonuj na kopii lub
 danych testowych poza produkcją. Progi i procedurę rollbacku opisuje
 `docs/knowledge.md`.
+
+Rewizja Resource Expansion stosuje 2048 MiB danych operacyjnych i 730 dni
+odczytów liczbowych. Utrzymuj atomowe kursory oraz UPSERT kolejki także
+wewnątrz wyzwalaczy. Chroń rezerwę briefingów i Analyst wersją kompaktową
+żądania. Testy rozbudowanego kontekstu i budżetu korzystają z atrap.

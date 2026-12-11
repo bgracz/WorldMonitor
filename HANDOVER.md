@@ -200,3 +200,23 @@ zachowuje ślad korekty w istniejących krawędziach.
   zasobów pozostają do zebrania. Brak automatycznej ekstrakcji relacji
   przyczynowych. Łączenie encji ma wąskie reguły i nie próbuje dopasować
   dowolnych organizacji lub spółek po podobieństwie.
+
+## v0.3.0 Resource Expansion
+
+Gałąź `feature/resource-expansion-v030`, oparta na produkcji `2c1308b`.
+Audyt 11.12 przed zmianą. VPS miał 1 rdzeń, 1024 MiB RAM, 474 MiB
+dostępne, bez swap i 5 616 MiB wolnego. GlobalPulse ok. 236 MiB pamięci
+cgroup i średnio ok. 1,19% rdzenia od ostatniego startu. Limity
+250/320 MiB (high/max) oraz 45%. DeskBuddy, nginx i PM2 łącznie zajmowały
+ok. 213 MiB. 0 restartów i OOM, 13 917 przekroczeń MemoryHigh,
+7 SQLITE_BUSY workera i 58 błędów grupowania. W 16 próbkach archiwalnych
+maks. ok. 228 MiB cgroup. Dawna telemetria nie zapisywała wszystkich
+przejść Resource Guard. SQLite 173 461 504 B, WAL 1 048 576 B.
+19 940 encji, 30 705 relacji, 8 841 obserwacji, kolejka 0 i ukończony
+backfill 45 845 rekordów. Rejestr PREMIUM obejmował 49 prób.
+
+Nowe progi, retencja, własny kursor notowań historycznych, pakiet
+kompaktowy PREMIUM i procedura rollbacku opisane w
+[docs/knowledge.md](docs/knowledge.md). Usunięto konflikt zagnieżdżonych
+UPSERT kolejki przez jawne `ON CONFLICT DO UPDATE` w wyzwalaczu.
+Ukończony backfill pozostaje otwarty do odczytu w dotychczasowym stanie.

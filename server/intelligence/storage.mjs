@@ -1,3 +1,4 @@
+import { retention as dataRetention } from '../knowledge/resources.mjs';
 import { createHash } from 'node:crypto';
 import { redact } from './router.mjs';
 
@@ -124,21 +125,23 @@ export function initIntelligence(db) {
   const skip=(id,reason,now)=>db.prepare("UPDATE intel_jobs SET state='skipped',finished=?,error=? WHERE id=?").run(now,reason,id);
   function prune(now,retention) {
     transaction(()=>{
-      db.prepare("DELETE FROM intel_jobs WHERE state IN ('done','failed','skipped') AND finished<?").run(now-15*DAY);
+      db.prepare("DELETE FROM intel_jobs WHERE state IN ('done','failed','skipped') AND finished<?").run(now-dataRetention.diagnostics*DAY);
       db.prepare("UPDATE intel_jobs SET state='skipped',finished=?,error='zadanie przeterminowane' WHERE state='waiting' AND created<?").run(now,now-DAY);
-      db.prepare('DELETE FROM intel_selection WHERE touched<?').run(now-retention*DAY);
+      db.prepare('DELETE FROM intel_selection WHERE touched<?').run(now-dataRetention.events*DAY);
       db.prepare('DELETE FROM intel_screen_daily WHERE day<?').run(Math.floor((now-400*DAY)/DAY));
-      db.prepare("DELETE FROM intel_document WHERE (kind='brief' AND created<?) OR (kind!='brief' AND created<?)").run(now-365*DAY,now-retention*DAY);
-      db.prepare('DELETE FROM intel_groups WHERE last<?').run(now-retention*DAY);
-      db.prepare('DELETE FROM intel_changes WHERE ts<?').run(now-retention*DAY);
-      db.prepare('DELETE FROM intel_alerts WHERE updated<?').run(now-retention*DAY);
-      db.prepare('DELETE FROM intel_threads WHERE created<?').run(now-retention*DAY);
-      db.prepare('DELETE FROM intel_calls WHERE ts<?').run(now-14*DAY);
+      db.prepare("DELETE FROM intel_document WHERE (kind='brief' AND created<?) OR (kind!='brief' AND created<?)").run(now-dataRetention.briefings*DAY,now-retention*DAY);
+      db.prepare('DELETE FROM intel_groups WHERE last<?').run(now-dataRetention.events*DAY);
+      db.prepare('DELETE FROM intel_changes WHERE ts<?').run(now-dataRetention.events*DAY);
+      db.prepare('DELETE FROM intel_alerts WHERE updated<?').run(now-dataRetention.events*DAY);
+      db.prepare(`DELETE FROM intel_threads WHERE created<? AND NOT EXISTS
+        (SELECT 1 FROM intel_messages m WHERE m.thread=intel_threads.id AND m.created>=?)`)
+        .run(now-retention*DAY,now-retention*DAY);
+      db.prepare('DELETE FROM intel_calls WHERE ts<?').run(now-dataRetention.diagnostics*DAY);
       db.prepare('DELETE FROM intel_usage WHERE day<?').run(new Date(now-400*DAY).toISOString().slice(0,10));
       db.prepare('DELETE FROM intel_daily WHERE day<?').run(Math.floor((now-400*DAY)/DAY));
-      db.exec(`DELETE FROM intel_connections WHERE id IN (SELECT id FROM intel_connections ORDER BY created DESC LIMIT -1 OFFSET 12000);
-        DELETE FROM intel_groups WHERE id IN (SELECT id FROM intel_groups ORDER BY last DESC LIMIT -1 OFFSET 20000);
-        DELETE FROM intel_document WHERE kind!='brief' AND id IN (SELECT id FROM intel_document WHERE kind!='brief' ORDER BY created DESC LIMIT -1 OFFSET 15000)`);
+      db.exec(`DELETE FROM intel_connections WHERE id IN (SELECT id FROM intel_connections ORDER BY created DESC LIMIT -1 OFFSET ${dataRetention.legacyRelations});
+        DELETE FROM intel_groups WHERE id IN (SELECT id FROM intel_groups ORDER BY last DESC LIMIT -1 OFFSET ${dataRetention.groups});
+        DELETE FROM intel_document WHERE kind!='brief' AND id IN (SELECT id FROM intel_document WHERE kind!='brief' ORDER BY created DESC LIMIT -1 OFFSET ${dataRetention.documentLimit})`);
     });
   }
   return {db,metadata,setMeta,stats,transaction,settings,group,groups,documents,putDocument,enqueue,claim,complete,defer,skip,prune};
