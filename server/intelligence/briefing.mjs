@@ -28,13 +28,24 @@ export function relevance(g,end,settings,previous,linked) {
     g.cat==='earthquake'&&/\bM(?:agnitude)?\s*[789](?:\.|\b)/i.test(text));
   const exploited=e.source==='kevcisa'||/actively exploited|exploited in the wild|aktywne wykorzyst|masowo wykorzystywan/iu.test(text);
   if(g.cat==='cyber'&&/\bCVE[ -]/i.test(text)&&!exploited&&!signals.includes(rules[2][1]))return null;
-  if(g.cat==='aviation'&&e.source==='faastatus'&&!/major|nationwide|widespread|hub|international airport/i.test(text))return null;
+  if(g.cat==='aviation'&&e.source==='faastatus'){
+    // FAA "Airport Closures" also contains restrictions on selected flights.
+    // The airport name alone says nothing about the scale of disruption.
+    const notice=e.detail||'';
+    const restricted=/\b(?:PPR|TRANSIENT|NON SKED|GENERAL AVIATION|DLY|DAILY)\b|\b(?:CLSD|CLOSED) TO (?!ALL\b)/i.test(notice);
+    const broad=/\b(?:nationwide|widespread|ground stop|all flights|all traffic|all aircraft|all acft|all operations)\b/i.test(notice);
+    const closed=/international airport/i.test(notice)&&/\b(?:AP CLSD|airport closed)\b(?! (?:EXC|TO|FOR|BTN)\b)/i.test(notice);
+    if(restricted||!(broad||closed))return null;
+  }
   if(g.cat==='warning'&&!disaster&&!signals.includes(rules[2][1]))return null;
   if(g.cat==='earthquake'&&!disaster&&g.level<3||['github','huggingface','hf'].includes(e.source)&&!signals.length)return null;
   if(['world','europe','poland','ai','science','space'].includes(g.cat)&&!signals.length&&g.independent<2&&!g.level)return null;
   const reasons=[...signals];
   let score=Math.min(g.score,70)*.36+Math.max(0,14-(end-g.last)/DAY*5)+signals.length*10;
   if(['energy','economy','trade','finance','geo','politics','conflict'].includes(g.cat)){score+=11;reasons.push('znaczenie przekrojowe');}
+  if(['maritime','trade','transport'].includes(g.cat)&&/\b(?:loading|shipping|exports?|cargo|tankers?|container ports?|imports?|freight)\b/i.test(text)){
+    score+=15;reasons.push('przepływ towarów');
+  }
   if(g.verification==='official'){score+=8;reasons.push('źródło urzędowe');}
   if(g.independent>1){score+=Math.min(10,3*g.independent);reasons.push('różni wydawcy');}
   if(disaster||exploited){score+=disaster?(g.cat==='warning'?17:80):25;reasons.push(disaster?'wysoka skala w komunikacie':'udokumentowane wykorzystanie');}
@@ -67,7 +78,7 @@ export function indicators(db,end,weekly) {
     WHERE o.target=? AND o.metric=coalesce(?,o.metric) AND o.period_start<=? AND o.indexed_at<=?
     AND coalesce(o.available_at,o.indexed_at)<=? ORDER BY o.period_start DESC,o.indexed_at DESC LIMIT 18`);
   const result=[];
-  for(const key of [...series,...ports.map(x=>x.target)]) {
+  for(const key of new Set([...series,...ports.map(x=>x.target)])) {
     const [a,...rest]=get.all(key,key.startsWith('port:')?'calls':null,end,end,end);
     if(!a||!validUrl(a.url))continue;
     const b=rest.find(r=>r.period_start<a.period_start&&(!weekly||a.frequency!=='daily'||r.period_start<=a.period_start-7*DAY)&&
@@ -85,8 +96,13 @@ export function indicators(db,end,weekly) {
   return result;
 }
 function similar(a,b) {
-  if(a.id===b.id||a.evidence[0].url===b.evidence[0].url&&a.title===b.title)return true;
-  if(a.cat==='warning'&&b.cat==='warning')return a.country===b.country&&a.title===b.title&&Math.abs(a.last-b.last)<DAY;
+  if(a.id===b.id)return true;
+  if(a.cat==='warning'&&b.cat==='warning'){
+    const area=g=>g.evidence[0].detail?.split(' · ')[0]||'';
+    const states=g=>g.evidence[0].source==='nws'?[...area(g).matchAll(/, ([A-Z]{2})(?=;|$)/g)].map(m=>m[1]):[];
+    const overlap=area(a)&&area(a)===area(b)||states(a).some(state=>states(b).includes(state));
+    return a.country===b.country&&overlap&&a.title===b.title&&Math.abs(a.last-b.last)<DAY;
+  }
   const terms=tokens(a.title),other=new Set(tokens(b.title));
   return a.title===b.title||terms.length>=4&&terms.filter(x=>other.has(x)).length>=Math.max(4,.59*Math.min(terms.length,other.size));
 }
@@ -132,6 +148,9 @@ export async function buildBriefing(memory,j,end,settings=memory.settings()) {
       if(match.id!==g.id&&g.cat==='warning'&&match.evidence.length<3&&!match.evidence.some(e=>e.key===g.evidence[0].key))match.evidence.push(g.evidence[0]);
       return;
     }
+    // A warning severity describes the hazard, not measured damage. Keep individual alerts in Natural Events.
+    if(g.cat==='warning'&&selected.some(x=>x.cat===g.cat&&x.title===g.title&&x.country===g.country)&&!/(?:mass evacuation|state of emergency|disaster declaration)/i.test(g.evidence[0].detail))return;
+    if(g.evidence[0].source==='faastatus'&&selected.some(x=>x.evidence[0].source==='faastatus'))return;
     if(!g.disaster&&selected.filter(x=>x.theme===g.theme).length>=(weekly?5:3))return;
     selected.push(g);
   }
@@ -149,6 +168,15 @@ export async function buildBriefing(memory,j,end,settings=memory.settings()) {
   for(const g of ranked)if(g.region&&!diverse.has(g.region)){pick(g);diverse.add(g.region);}
   for(const g of ranked){if(selected.length>=limit)break;pick(g);}
   selected.sort((a,b)=>b.relevance-a.relevance);
+  // Lead with different domains while keeping each exceptional catastrophe visible.
+  const fronts=new Set();
+  for(let i=0;i<Math.min(3,selected.length);i++){
+    if((!selected[i].disaster||selected[i].cat==='warning')&&fronts.has(selected[i].theme)){
+      const next=selected.findIndex((g,k)=>k>i&&!fronts.has(g.theme));
+      if(next>i)selected.splice(i,0,...selected.splice(next,1));
+    }
+    fronts.add(selected[i].theme);
+  }
   await yieldLoop();
   const metrics=hasGraph?indicators(db,end,weekly):[];
   // Put representative themes and key metrics into the first 24 IDs.

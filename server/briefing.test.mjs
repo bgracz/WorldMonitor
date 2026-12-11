@@ -101,11 +101,13 @@ test('A storm of local warnings and routine CVEs does not bury a disaster, trade
     add('energy','Future update','agency','oil',4,now+1000);
     for(let i=0;i<200;i++){
       add('warning','Small Craft Advisory','nws','Minor');
+      add('warning','Tornado Warning','nws','County '+i+', NC · Extreme');
       add('cyber','CVE-2026-'+(10000+i),'nvd','CVSS 9.9');
     }
     const result=await buildBriefing(memory,{payload:{mode:'evening'}},now);
-    assert.deepEqual(new Set(result.sections.group.map(g=>g.cat)),new Set(['earthquake','geo','trade','economy']));
+    assert.deepEqual(new Set(result.sections.group.map(g=>g.cat)),new Set(['earthquake','geo','trade','economy','warning']));
     assert.equal(result.sections.group[0].cat,'earthquake');
+    assert.equal(result.sections.group.filter(x=>x.cat==='warning').length,1);
     for(const g of result.sections.group)assert.equal(result.evidence.find(x=>x.id===g.ref).title,g.title);
   }finally{store.close();}
 });
@@ -114,4 +116,19 @@ test('No recycling a stale measurement as live, mixing years or borrowing from a
     {id:'E2',title:'WTI USD',measured:'2026-12-10',detail:'65 USD za baryłkę'}];
   for(const text of ['Obecnie Brent kosztuje 75 USD.','W 2026 roku Brent kosztowała 75 USD.','WTI kosztuje 75 USD.'])
     assert.throws(()=>run({...spec.example,summary:[point(text,['E1','E2'])]},data));
+});
+test('Restricted operations at international airports cannot be promoted as general closures',async()=>{
+  const store=openStore(':memory:');
+  try{
+    const memory=initIntelligence(store.db);
+    const notices=['AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR','AP CLSD TO TRANSIENT ACFT',
+      'AP CLSD TO SELECTED OPERATORS','AP CLSD DLY 0730-1415','AP CLSD TO ALL TRAFFIC'];
+    for(const [i,notice] of notices.entries()){
+      const id=String(i),title='Airport '+i+' · Airport Closures';
+      const e={title,source:'faastatus',detail:'International Airport · '+notice,key:id,ts:now,url:'https://example.test/airport/'+id};
+      store.db.prepare('INSERT INTO intel_groups VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id,title,'aviation','US','Americas',now,now,now,68,3,'','official',JSON.stringify([e]),id,1,1,id,null,null);
+    }
+    const result=await buildBriefing(memory,{payload:{mode:'evening'}},now);
+    assert.deepEqual(result.sections.group.map(g=>g.id),['4']);
+  }finally{store.close();}
 });

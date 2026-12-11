@@ -29,8 +29,10 @@ export function Briefing({doc,sources}:{doc:IntelDocument;sources:ReactNode}){
     return url&&/^https?:\/\//i.test(url)?<a key={ref} target="_blank" rel="noreferrer" href={url}>[{ref}]</a>:null;
   };
   const ai=(points?:Point[])=>points?.map((p,i)=><p key={i} className="br-ai"><small>GPT-OSS</small> {p.text} {p.refs.map(cite)}</p>);
+  const restricted=b.evidence.filter(e=>e.source==='faastatus'&&/\b(?:PPR|TRANSIENT|NON SKED|GENERAL AVIATION|DLY|DAILY)\b|\b(?:CLSD|CLOSED) TO (?!ALL\b)/i.test(e.detail));
   const parts:[string,ReactNode][]=[
     ['Synteza',<>
+      {restricted.length>0&&<p><strong>Uwaga na zakres komunikatów FAA.</strong> Ograniczenia dotyczą określonych lotów lub godzin. Same w sobie nie potwierdzają zamknięcia całych lotnisk ani skali zakłóceń. {restricted.map(e=>cite(e.id))}</p>}
       {b.interpretation.length?ai(b.interpretation):<p>{b.summary}</p>}
       <small>Wybór redakcyjny według reguł GlobalPulse · {s.group.length} tematów · {s.quotes.length} wskaźników</small>
     </>],
