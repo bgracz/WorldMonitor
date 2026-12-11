@@ -1,4 +1,8 @@
-# GlobalPulse v0.2.3 PREMIUM
+# GlobalPulse v0.3.0 · Resource Expansion
+
+Bieżąca produkcja to `e1039bebecc115c78c33e54153b8bc85b6b21625`
+z gałęzi `feature/resource-expansion-v030`. Parametry i rollback tej
+rewizji znajdują się w [docs/knowledge.md](docs/knowledge.md).
 
 React/TypeScript/Vite, Leaflet + MarkerCluster, Express/Node 24 i SQLite. Jeden proces obsługuje dashboard, API i scheduler. v0.2 dodaje tabele `intel_*`, pełnotekstowy indeks i indeks kursora zdarzeń do istniejącego SQLite. Hasło i Nginx bez zmian. Filtry obserwowane i warstwy są zapisywane lokalnie w przeglądarce. Restart kończy sesje.
 
@@ -219,4 +223,53 @@ Nowe progi, retencja, własny kursor notowań historycznych, pakiet
 kompaktowy PREMIUM i procedura rollbacku opisane w
 [docs/knowledge.md](docs/knowledge.md). Usunięto konflikt zagnieżdżonych
 UPSERT kolejki przez jawne `ON CONFLICT DO UPDATE` w wyzwalaczu.
-Ukończony backfill pozostaje otwarty do odczytu w dotychczasowym stanie.
+Zachowano ukończony kursor pierwotnego backfillu.
+
+Wdrożenie 11.12 na Mikrusie, commit produkcji
+`e1039bebecc115c78c33e54153b8bc85b6b21625`. Tag `v0.3.0` nadal
+wskazuje poprzednie wydanie. Spójna kopia i środowisko rollbacku w
+`/opt/globalpulse/pre-resource-v030`. Zachowano bazę roboczą i 50 prób
+PREMIUM, których koszt w kopii wynosi 0,01914372 USD. Limity cgroup
+po daemon-reload 448/512 MiB (high/max) oraz 70%. SQLite quick_check
+poprawny, brak naruszeń referencji, HTTPS 200 i prywatne API 401 bez sesji.
+
+Trzy powtórzenia izolowanego testu na rzeczywistych danych Mikrusa
+(1000 zdarzeń, 842 grupy, 600 notowań). Mediany przepustowości stary
+BALANCED / nowy BALANCED / PERFORMANCE wynoszą 2093 / 1857 / 1901
+rekordów na sekundę. Mediany p95 ścieżki zapisu partii wynoszą ok.
+76 / 95 / 107 ms. Liczba partii 62 / 30 / 20. Zysk PERFORMANCE nad
+BALANCED w tej próbie to ok. 2,4%, przy dłuższych partiach. BALANCED
+pozostaje profilem produkcyjnym. Ten test w pamięci nie mierzy blokad
+na rzeczywistym pliku pod równoległym ruchem.
+
+110 testów Node, build oraz odczyty przez Chromium 1440 × 900,
+1920 × 1080 i 390 × 844. W symulacji całego miesiąca 1488 prób,
+w tym 372 chronione, za 0,8184 USD według kosztu testowego.
+Nie uruchamiano płatnych benchmarków ani prób Analyst.
+
+Test syntetyczny 100 tys. zdarzeń plus 7 693 grup zachował liczbę relacji
+i dowodów po powtórzeniu. Indeksowanie trwało 53,9 s, ponowne
+przetworzenie 10,5 s, p95 zapytań grafu 14,0 ms. Regresje kontraktowe
+zachowały precision 92,3%, recall 100%, F1 96,0% dla 120 wariantów relacji.
+Dodatkowa regresja odrzuca związek odległy w czasie ze wspólnym tematem
+bez wspólnego kontekstu. Pełny korpus prawdy produkcyjnej nie jest
+częścią tej próby.
+
+Po pierwszym cyklu schedulera zakończyło się 11 zadań grupowania.
+Liczba grup wzrosła z 20 000 do 24 574, a kolejka grafu z puli 4 155
+spadła do 586. Osobny test odtworzył dwa pobrania 54 zdarzeń IODA
+i przeszedł bez konfliktu SQLite. Pojedyncza próba ponowienia na Mikrusie
+zapisała 55 rekordów IODA i wyzerowała licznik błędów tego źródła.
+W próbce o 10:12 UTC 26 533 encje, 43 770 relacji, 12 130 obserwacji.
+Baza 211 714 048 B, graf 70 647 808 B, WAL 1 MiB. RAM cgroup 236,5 MiB.
+W 15-sekundowej próbce po grupowaniu CPU 1,27%. Benchmark wykonano bez
+zmiany konfiguracji produkcyjnej. Zero restartów i OOM, jedna przejściowa
+blokada SQLite, 7 pauz przy presji CPU i 11 przejść do spowolnienia.
+Inne usługi pozostały aktywne. Oryginalny kursor 45 845 rekordów zachowany.
+
+Próbka 10:14 UTC. Kolejka po przetworzeniu zaległości spadła do zera.
+Graf zawierał 29 203 encje, 49 106 relacji i 13 465 obserwacji. Baza
+222 732 288 B, z czego 79 024 128 B w tabelach i indeksach grafu.
+WAL 1 MiB, RAM cgroup 219 MiB, zero OOM i restartów. Osobny kursor
+starszych notowań przetworzył 4 520 zachowanych rekordów i nadal pracował.
+Stan źródeł, koszt i zachowana kopia są opisane powyżej.

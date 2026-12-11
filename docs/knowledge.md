@@ -116,8 +116,8 @@ Starsze kopie mogą być rotowane oddzielnie po potwierdzeniu odtwarzania.
 
 Rollback bez cofania bazy. Ustaw `GP_KG_AI_CONTEXT=0` i
 `GP_PAUSE_KNOWLEDGE=1` dla ograniczonego rollbacku. Pełny rollback
-symlinku i ustawień wykonuje się z zatrzymaną usługą. Przed startem
-poprzedniego wydania usuń wyłącznie wyzwalacze `kg_*_insert` i
+symlinku i ustawień wykonuje się z zatrzymaną usługą. Przy powrocie
+do wydania sprzed Knowledge Engine usuń wyłącznie wyzwalacze `kg_*_insert` i
 `kg_*_update` powiązane z tabelami wejściowymi, aby nie rosła kolejka
 bez workera. Tabele grafu i rejestr kosztów zachowaj. Kopia jest
 awaryjnym źródłem przy uszkodzeniu DB, z analizą zmian od chwili jej wykonania.
@@ -162,3 +162,9 @@ systemd. Rollback do wcześniejszego v0.3.0 przywraca poprzedni symlink
 oraz kopię `settings`, usuwa ten drop-in i wykonuje daemon-reload. Bieżące
 SQLite i bezpieczne wyzwalacze zachowaj. Kopia SQLite jest przeznaczona do
 odtworzenia po uszkodzeniu. Zachowaj istniejący tag v0.3.0.
+
+Porównanie partii po wdrożeniu uruchamia `node scripts/resource-profile.mjs
+<tylko-odczyt.sqlite> <ścieżka-poprzedniego-releasu>`. Importuje ograniczoną
+próbkę zdarzeń, grup i notowań do trzech baz w pamięci, bez wywołań modelu
+i bez zmian profilu produkcji. Czas pakietu obejmuje też zatwierdzenie i
+wpływ schedulera systemowego. Nie jest ścisłym limitem transakcji.
