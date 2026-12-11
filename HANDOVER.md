@@ -4,7 +4,19 @@ Gałąź `feature/briefing-intelligence-v030`, baza wykonawcza `e1039be`.
 [Silnik, kontrakty i audyt](docs/briefing.md). Bez zmiany tagu v0.3.0,
 profilu BALANCED, dostawcy, budżetu, pamięci i limitów Resource Expansion.
 
-144 testy Node, build i Chromium 1440×900, 1920×1080 i iPhone 390×844.
+Na Mikrusie działa `c82e3a9aaa211737bb7a08ea5db0b18eeaa835c1`
+(11.12.2026 22:27 CET). HTTPS 200, chronione API 401 bez sesji,
+quick_check ok, brak naruszeń FK. Pierwsze przełączenie poprawki cofnęła
+kontrola gotowości z powodu praw odczytu. Przed przełączeniem następnych
+wydań sprawdzaj import agenta i odczyt dist jako użytkownik globalpulse.
+Wydanie 22ec730 wykonało jeden test #66, 4/4 sekcji, 0,00096390 USD.
+Kontrola treści ujawniła przecenianie komunikatów FAA. Poprawkę c82e3a9
+sprawdzono lokalnie na danych produkcyjnych bez następnego wywołania.
+Następny krok to ocena zwykłych briefingów od 12.12 o 07:00 w AI Reliability.
+Nie powtarzaj testu #66. Oryginał, rekonstrukcja i wydanie dodatkowe
+pozostają trzema osobnymi dokumentami.
+
+145 testów Node, build i Chromium 1440×900, 1920×1080 i iPhone 390×844.
 Test syntetyczny na rzeczywistym routerze z atrapą API obejmuje 31 dni,
 1468 prób, 66 zaplanowanych raportów, 279 pytań, 8 odrzuceń i 7 ponowień.
 Przy symulowanych tokenach i cenach 0,09/0,36 USD za milion zużycie wynosi
@@ -17,6 +29,9 @@ Przełącz symlink current, przywróć ustawienia i uruchom globalpulse.service.
 Zachowaj bieżącą SQLite z dodatkowymi kolumnami. Przy oczekującym retry
 wstrzymaj automatyzację PREMIUM na czas powrotu. Kopia before.sqlite służy
 wyłącznie do odtwarzania po uszkodzeniu. Nie cofaj rozliczeń.
+Nowsza zweryfikowana kopia published.sqlite obejmuje także wywołanie #66.
+Do cofnięcia samej poprawki selekcji służy wydanie
+`22ec730e755e7519d09dd153a332429c2251d21c` z settings-22ec730.
 
 ## GlobalPulse v0.3.0 · Resource Expansion
 

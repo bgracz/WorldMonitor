@@ -84,3 +84,35 @@ Wywołanie #62 miało status HTTP 200, etap 2, 15 dowodów, 5180 B kontekstu,
 7067 B żądania, 1818/1477 tokenów z 807 reasoning, limit 3072 i 0,00069534
 USD. Rejestr wskazuje 13,931 s, dokument 14,042 s. Pole błędu schematu
 pozostaje nieznane. Oryginał zawierał 4 grupy cyber i 3 ostrzeżenia na 10.
+
+## Kontrola po wdrożeniu 11.12.2026
+
+Oryginał #62 zachowano. Odtworzenie `replay:evening:2026-12-11:v030`
+z granicą 20:00 UTC wykorzystało 14 tematów, 39 dowodów, 21 wskaźników
+i jedno dopasowanie o ograniczonym wsparciu dotyczące ropy. W źródłach
+figurowały m.in. materiały o cenach ropy, regulacji taryf energetycznych
+i wymianie handlowej. Pięć serii portowych nie miało porównywalnej pary.
+Pierwotnie raport zawierał 10 tematów, 15 dowodów, pięć notowań i cztery
+ogólne powiązania. Odtworzenie trwało 144 ms bez OpenRouter. Zachowane
+wersje danych ograniczają rekonstrukcję.
+
+Dodatkowy raport `manual:brief:reliability-v030-20261211` dla późniejszego
+okresu użył wolnego miejsca w puli. Test #66 na 22ec730 zakończył się
+po 18,315 s w routerze, stop, pełny kontrakt evening-v1, bez normalizacji
+i ponowienia. Z 39 dowodów wysłano 24, kontekst 10 429 B, limit 4096,
+wejście 3618, wyjście 1773 z 867 reasoning. Koszt 0,00096390 USD,
+łącznie 0,02500164 USD, bez otwartych rezerwacji. Poprawna struktura
+czterech sekcji nie przesądza o trafności interpretacji.
+
+Problem jakościowy w #66 stanowiły trzy selektywne ograniczenia FAA.
+W c82e3a9 selektor pomija m.in. ograniczenia dla wybranych lotów,
+wymóg uprzedniej zgody i cykliczne przerwy. Zwraca maksymalnie jeden
+komunikat FAA oraz różnicuje trzy pierwsze tematy. Interfejs dodaje
+zastrzeżenie również podczas odczytu dotychczasowych raportów.
+Weryfikacja bez publikacji dla końca okresu #66 na produkcji dała
+11/14/22 tematy rano, wieczorem i w raporcie tygodniowym, odpowiednio
+121/106/1374 ms czasu całkowitego. Licznik API pozostał na 66. To pomiary
+jednorazowe. Przed aktualizacją RAM usługi wynosił 252,8 MiB i SQLite
+255,1 MiB. Po 58 s od startu 212,1 MiB i 256,2 MiB. CPU średnio 1,38%
+rdzenia w poprzednim wielogodzinnym oknie i 5,0% podczas pierwszej minuty
+z rozruchem. Porównanie trendów wymaga dłuższej obserwacji.
