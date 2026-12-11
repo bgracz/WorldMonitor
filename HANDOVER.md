@@ -273,3 +273,7 @@ Graf zawierał 29 203 encje, 49 106 relacji i 13 465 obserwacji. Baza
 WAL 1 MiB, RAM cgroup 219 MiB, zero OOM i restartów. Osobny kursor
 starszych notowań przetworzył 4 520 zachowanych rekordów i nadal pracował.
 Stan źródeł, koszt i zachowana kopia są opisane powyżej.
+
+Uzupełnienie z zachowanych notowań zakończyło się po 4 921 rekordach.
+Końcowy odczyt wykazał pustą kolejkę, 30 005 encji, 50 694 relacje,
+13 866 obserwacji i nadal 50 prób PREMIUM. SQLite quick_check poprawny.
