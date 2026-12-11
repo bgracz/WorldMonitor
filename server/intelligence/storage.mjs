@@ -22,6 +22,7 @@ export function initIntelligence(db) {
       first INTEGER NOT NULL,last INTEGER NOT NULL,updated INTEGER NOT NULL,score INTEGER NOT NULL,level INTEGER NOT NULL,
       rationale TEXT NOT NULL,verification TEXT NOT NULL,evidence TEXT NOT NULL,revision TEXT NOT NULL,
       articles INTEGER NOT NULL,independent INTEGER NOT NULL,event_key TEXT NOT NULL,lat REAL,lon REAL);
+    CREATE INDEX IF NOT EXISTS intel_group_category_time ON intel_groups(cat,last DESC);
     CREATE INDEX IF NOT EXISTS intel_group_rank ON intel_groups(level DESC,last DESC);
     CREATE INDEX IF NOT EXISTS intel_group_country ON intel_groups(country,last DESC);
     CREATE INDEX IF NOT EXISTS intel_group_region ON intel_groups(region,last DESC);

@@ -18,3 +18,10 @@ Rewizja Resource Expansion stosuje 2048 MiB danych operacyjnych i 730 dni
 odczytów liczbowych. Utrzymuj atomowe kursory oraz UPSERT kolejki także
 wewnątrz wyzwalaczy. Chroń rezerwę briefingów i Analyst wersją kompaktową
 żądania. Testy rozbudowanego kontekstu i budżetu korzystają z atrap.
+
+W rewizji Briefing Intelligence & AI Reliability buduj raport bazowy przed
+wywołaniem modelu. Zmieniaj kontrakty w `server/intelligence/contracts.mjs`
+razem z testami odwołań, liczb, dat i izolacji błędnych ustaleń. Nie publikuj
+odpowiedzi bez pewnego rozliczenia. Powtórzenie planowego briefingu wymaga
+osobnej rezerwacji i powiązania retry_of. Odtworzenie historyczne ogranicz
+do informacji dostępnych przed końcem raportu. Zachowuj poprzednie dokumenty.

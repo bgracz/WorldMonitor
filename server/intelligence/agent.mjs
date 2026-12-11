@@ -1,3 +1,4 @@
+import {buildBriefing} from './briefing.mjs';
 import { AI_LIMITS } from './budget.mjs';
 import { retention as dataRetention } from '../knowledge/resources.mjs';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +27,8 @@ const markets={
   'EUR/PLN':'https://api.nbp.pl/api/exchangerates/rates/a/eur/','USD/PLN':'https://api.nbp.pl/api/exchangerates/rates/a/usd/',
   'BTC/USD':'https://exchange.coinbase.com/trade/BTC-USD','VIX':'https://fred.stlouisfed.org/series/VIXCLS'
 };
+const routineBulletin=g=>g.evidence[0]?.source==='nvd'&&/^CVE-/i.test(g.title)&&!/actively exploited|in the wild/i.test(g.evidence[0].detail)
+  ||g.cat==='warning'&&g.level<4;
 const rank={cluster:98,analyst:90,brief:80,event:60,country:45,connections:30};
 const pairThemes=[
   [['geo','conflict','advisory','politics'],['energy','maritime','trade','economy','finance'],'Sytuacja międzynarodowa i gospodarka'],
@@ -106,10 +109,16 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   }
   function saveDocument(spec,ai,j=spec.job) {
     const {kind,scope,title,cat,country,start,end,evidence,summary,sections,cacheKey,review}=spec;
-    const body={summary,evidence,sections,mode:ai.result?'llm':'rules',reason:ai.reason??null,
-      interpretation:ai.result?.interpretation??[],hypotheses:ai.result?.hypotheses??[],uncertainties:ai.result?.uncertainties??[]};
+    const body={summary,evidence,sections,quality:ai.result?ai.quality:'rules',omitted:ai.omitted,contract:ai.contract,call:ai.id,retryOf:j.payload.retryOf,
+      developments:ai.result?.developments,watchlist:ai.result?.watchlist,mode:ai.result?'llm':'rules',reason:ai.reason??null,
+      interpretation:ai.result?.interpretation??ai.result?.summary??[],hypotheses:ai.result?.hypotheses??[],uncertainties:ai.result?.uncertainties??[]};
     memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:ai.model||'rules',body,elapsed:ai.elapsed||0,cacheKey});
     if(ai.result)router.publish(ai.id,scope,j.id,title);
+    if(kind==='brief'){
+      const fallback=db.prepare("UPDATE intel_call_results SET document_id=? WHERE call_id=? AND status='rejected' AND document_id IS NULL");
+      // A retry shares the same final document. Link the first attempt through retry_of, never mark fallback as AI.
+      if(!ai.result&&(ai.id||j.payload.retryOf))fallback.run(j.id,ai.id||j.payload.retryOf);
+    }
     if(review&&ai.id)selection.attempt(review,now(),!!ai.result,ai.result?review.reason:ai.reason);
     if(!ai.result&&evidence.length)memory.stats('deferred',1,now());
     memory.stats(kind==='brief'?'briefs':'analyses',1,now());
@@ -126,20 +135,28 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         return;
       }
     }
-    const evidence=safeGraphContext(db,spec,now());
+    const briefing=kind==='brief';
+    const evidence=briefing?spec.evidence:safeGraphContext(db,spec,now());
+    const retryOf=j.payload.retryOf;
     const callKind=kind==='analysis'?'event':kind==='country'?'country':j.kind;
-    const report=j.kind==='brief'&&!j.payload.manual?j.payload.mode:undefined;
+    const report=j.kind==='brief'&&!j.payload.manual&&!retryOf?j.payload.mode:undefined;
     const expired=report&&j.payload.at&&Math.floor(j.payload.at/DAY)!==Math.floor(now()/DAY);
     const ai=expired?{reason:'okno-briefingu-minęło'}:await router.analyze({kind:callKind,
-      task:j.kind==='brief'?j.payload.mode:callKind,job:j.id,scheduled:!j.payload.manual,critical:review?.critical,report,
+      task:j.kind==='brief'?j.payload.mode:callKind,job:retryOf?j.id+':retry':j.id,retryOf,reportAt:end,scheduled:!j.payload.manual,critical:review?.critical,report,
       groupId:review?.scope,target:{scope,title},question:j.payload.question??title,evidence,recent:context});
-    const pending=postponement(j,ai);
+    if(report&&ai.id&&ai.cost!=null&&['błędny-schemat','odpowiedź-ucięta','pusta-odpowiedź','błędny-json'].includes(ai.reason)&&
+      ai.until&&ai.until<end+3600000&&Math.floor(ai.until/DAY)===Math.floor(end/DAY)&&
+      router.overview().scheduler.pools.find(x=>x.pool==='brief')?.left>0&&new Date(end).getUTCDay()!==0){
+      db.prepare('UPDATE intel_jobs SET payload=? WHERE id=?').run(encode({...j.payload,retryOf:ai.id}),j.id);
+      return {due:ai.until,reason:'ponowienie-formatu'};
+    }
+    const pending=retryOf||briefing&&ai.reason!=='trwa-wywołanie'&&ai.reason!=='limit-minutowy'?null:postponement(j,ai);
     if(pending)return pending;
     if(review&&j.kind==='rank'&&!ai.id) {
       selection.record(review,now(),ai.reason);
       return {skip:ai.reason||'brak-danych'};
     }
-    memory.transaction(()=>saveDocument({...spec,evidence:evidence.slice(0,ai.evidenceCount??evidence.length)},ai));
+    memory.transaction(()=>saveDocument({...spec,evidence:briefing?evidence:evidence.slice(0,ai.evidenceCount??evidence.length)},ai));
   }
   function eventSpec(j,g,review) {
     const earlier=memory.documents({kind:'analysis',scope:g.id,limit:2}).map(d=>d.body.summary);
@@ -149,7 +166,8 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       context:earlier,review};
   }
   async function rankEvents(j,t,settings) {
-    const candidates=memory.groups({since:t-36*HOUR,priority:settings.profile==='ECO'?3:2,limit:settings.profile==='INTENSIVE'?60:36});
+    const candidates=memory.groups({since:t-36*HOUR,priority:settings.profile==='ECO'?3:2,limit:250})
+      .filter(x=>!routineBulletin(x)).slice(0,settings.profile==='INTENSIVE'?60:36);
     const checked=candidates.map(g=>selection.evaluate(g.id,g,t,settings));
     selection.screen(checked,t);
     const ready=checked.filter(x=>x.change&&x.group.evidence.length).sort((a,b)=>b.score-a.score||b.group.last-a.group.last||a.scope.localeCompare(b.scope));
@@ -179,7 +197,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         const accepted=ai.results?.find(x=>x.group===spec.scope);
         if(accepted) {
           const evidence=accepted.evidence.map((e,i)=>({...spec.evidence[i],id:e.id}));
-          saveDocument({...spec,evidence}, {...ai,result:accepted.result},{...j,id:j.id+':'+spec.scope});
+          saveDocument({...spec,evidence}, {...ai,result:accepted.result,quality:accepted.issues.length?"partial":ai.quality==="normalized"?"normalized":"full",omitted:accepted.issues.map(x=>x.path)},{...j,id:j.id+':'+spec.scope});
         } else {
           const rejection=ai.rejected?.find(x=>x.group===spec.scope)?.code??ai.reason??'batch-odrzucony';
           selection.attempt(spec.review,now(),false,rejection);
@@ -276,12 +294,6 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     for(const g of items)if(!seen.has(g.cat)){seen.add(g.cat);first.push(g);}
     return [...new Map([...first,...items].map(g=>[g.id,g])).values()].slice(0,max);
   };
-  function outputSections(group,start,end) {
-    const countsBefore=db.prepare('SELECT count(*) n FROM intel_groups WHERE last>=? AND last<?').get(start-(end-start),start).n;
-    const countsNow=db.prepare('SELECT cat,count(*) n FROM intel_groups WHERE last>=? AND last<=? GROUP BY cat ORDER BY n DESC LIMIT 12').all(start,end);
-    return {group:group.map(g=>({id:g.id,title:g.title,level:g.level,country:g.country,cat:g.cat,eventKey:g.event_key})),
-      counts:countsNow,previous:countsBefore,coverage:'Liczby dotyczą danych zgromadzonych przez GlobalPulse.'};
-  }
   function wakeCritical(t,settings) {
     if(!settings.active||!router.status().automatic||router.gate('event',{critical:true}))return;
     const fresh=memory.groups({since:t-6*HOUR,priority:4,limit:10}).find(g=>g.updated===t&&
@@ -328,18 +340,10 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       return completeDocument({...spec,job:j});
     }
     if(j.kind==='brief') {
-      const mode=layout[j.payload.mode]??layout.morning,key=j.payload.mode||'morning';
-      const end=j.payload.at||t,start=end-mode.duration;
-      const group=diversify(memory.groups({since:start,until:end,limit:40}),10);
-      const quotes=quoteRows(end,end-mode.duration).slice(0,5);
-      const earlier=memory.documents({kind:'brief',limit:3}).filter(d=>d.period_end<=end);
-      const links=db.prepare('SELECT id,a,b,basis FROM intel_connections WHERE created BETWEEN ? AND ? ORDER BY created DESC LIMIT 4').all(start,end);
-      return completeDocument({job:j,kind:'brief',scope:key,title:j.payload.manual?'Briefing na żądanie':mode.title,start,end,
-        evidence:uniqEvidence([...scopeEvidence(group,18),...quotes],AI_LIMITS.evidence),
-        summary:group.length?'Wybrano '+group.length+' grup z okresu. Priorytety obliczono na podstawie metadanych i obserwowanych obszarów.':
-          'Brak wystarczających zdarzeń w okresie raportu.',
-        sections:{...outputSections(group,start,end),quotes,connections:links,previousReports:earlier.map(x=>x.id)},
-        context:earlier.slice(0,2).map(d=>d.title+' · '+d.body.summary)});
+      if(db.prepare('SELECT 1 FROM intel_document WHERE id=?').get(j.id))return;
+      const spec=await buildBriefing(memory,j,j.payload.at||t,settings);
+      if(j.payload.localOnly)return memory.transaction(()=>saveDocument(spec,{}));
+      return completeDocument(spec);
     }
     if(j.kind==='country') {
       const spec=countryCandidate(j,t,settings);
@@ -378,7 +382,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   }
   function countryCandidate(j,t,settings) {
     const start=t-7*DAY,code=j.payload.region?'':j.scope,region=j.payload.region?j.scope:'';
-    const g=memory.groups({since:start,until:t,country:code,region,limit:32}),select=diversify(g,9);
+    const g=memory.groups({since:start,until:t,country:code,region,limit:180}),select=diversify(g.filter(x=>!routineBulletin(x)),9);
     const name=countries.get(code)?.name||j.scope;
     const previous=done('country',j.scope), evidence=scopeEvidence(select);
     const dayCount=memory.groups({since:t-DAY,country:code,region,limit:500}).length;

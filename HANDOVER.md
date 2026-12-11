@@ -1,6 +1,26 @@
-# GlobalPulse v0.3.0 · Resource Expansion
+# GlobalPulse v0.3.0 · Briefing Intelligence & AI Reliability
 
-Bieżąca produkcja to `e1039bebecc115c78c33e54153b8bc85b6b21625`
+Gałąź `feature/briefing-intelligence-v030`, baza wykonawcza `e1039be`.
+[Silnik, kontrakty i audyt](docs/briefing.md). Bez zmiany tagu v0.3.0,
+profilu BALANCED, dostawcy, budżetu, pamięci i limitów Resource Expansion.
+
+144 testy Node, build i Chromium 1440×900, 1920×1080 i iPhone 390×844.
+Test syntetyczny na rzeczywistym routerze z atrapą API obejmuje 31 dni,
+1468 prób, 66 zaplanowanych raportów, 279 pytań, 8 odrzuceń i 7 ponowień.
+Przy symulowanych tokenach i cenach 0,09/0,36 USD za milion zużycie wynosi
+0,70753086 USD. Konteksty briefingów 5368–10588 B. Cel 95% wymaga
+pomiarów produkcyjnych.
+
+Rollback z zatrzymaną usługą wykorzystuje ścieżkę z
+`/opt/globalpulse/pre-briefing-v030/release` i kopię settings obok niej.
+Przełącz symlink current, przywróć ustawienia i uruchom globalpulse.service.
+Zachowaj bieżącą SQLite z dodatkowymi kolumnami. Przy oczekującym retry
+wstrzymaj automatyzację PREMIUM na czas powrotu. Kopia before.sqlite służy
+wyłącznie do odtwarzania po uszkodzeniu. Nie cofaj rozliczeń.
+
+## GlobalPulse v0.3.0 · Resource Expansion
+
+Poprzednia produkcja to `e1039bebecc115c78c33e54153b8bc85b6b21625`
 z gałęzi `feature/resource-expansion-v030`. Parametry i rollback tej
 rewizji znajdują się w [docs/knowledge.md](docs/knowledge.md).
 

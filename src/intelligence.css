@@ -153,3 +153,19 @@
   .intel-result-region{flex-wrap:wrap;padding:0 6px 5px}
   .intel-result-region>.intel-result-row{flex-basis:100%}
 }
+.brief-paper{max-width:930px;margin:14px auto 20px;font-size:14px;line-height:1.55;color:#d4e0e7;overflow-wrap:anywhere}
+.brief-paper>details{border-bottom:1px solid #2c414d;padding:11px 0;scroll-margin-top:72px}
+.brief-paper summary{cursor:pointer;font-weight:650;font-size:15px;color:#e3edf3;line-height:1.6}
+.brief-paper p{margin:7px 0}.brief-paper small{font-size:12px;color:#aabfcb}
+.brief-paper a,.br-nav button{color:#8cd6de;font-size:12px;margin-right:5px}
+.br-nav button{padding:7px;text-align:left}.br-nav summary{font-size:13px;color:#a8bec9}
+.br-status,.br-ai small{color:#89dbc9;font:12px var(--mono)}.br-status.partial,.brief-paper em{color:#e6c286;font-style:normal}
+.br-ai{border-left:2px solid #449e91;padding-left:12px}
+.br-item{padding:10px 0}.br-item+.br-item{border-top:1px dotted #354b56}
+.br-item p{margin:2px 0}.br-table{overflow:auto;max-width:100%}.br-table table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.br-table td,.br-table th{text-align:right;border-top:1px solid var(--line);padding:7px}
+.br-table td:first-child,.br-table th:first-child{text-align:left}.br-table small{display:block}
+@media(max-width:650px){.br-table tr{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #405461;padding:6px 0}.br-table thead{display:none}.br-table td{border:0;text-align:left;padding:4px}.br-table td:first-child{grid-column:span 2;font-weight:600}.br-table td:before{display:block;font-size:11px;color:#aabfcb}.br-table td:nth-child(2):before{content:'Wartość'}.br-table td:nth-child(3):before{content:'Poprzednia'}.br-table td:nth-child(4):before{content:'Zmiana'}.br-table td:nth-child(5):before{content:'Dostępność'}.brief-paper summary{padding:4px 0}.br-nav button{min-height:44px}}
+.br-trend{max-height:225px;overflow:auto;display:grid;gap:3px}
+.br-trend>div,.br-err{display:grid;grid-template-columns:minmax(85px,1fr) minmax(38px,1fr) 48px;align-items:center;font:11px var(--mono);gap:8px;overflow-wrap:anywhere;color:#b9d1da;padding:2px 0}
+.br-trend meter,.br-err meter{width:100%;height:14px}.br-err meter::-webkit-meter-optimum-value{background:#e2a56f}.br-trend meter::-webkit-meter-optimum-value{background:#67cfb7}

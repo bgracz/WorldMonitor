@@ -5,14 +5,17 @@ import { resultHref } from './intelligence-data';
 import { SmartSchedule,type Scheduler,type Selection,type BatchStats } from './smart-schedule';
 
 type NumericSource={value:string;unit:string;scale:number;context:string};
-type Diagnostic={phase?:string;http?:number;code?:string;limitSource?:string;providerName?:string;
+type Reliability={days:number;full:number;normalized:number;partial:number;rejected:number;firstFull:number;first:number;retry:number;recovered:number;
+  valid:number;sections:number;briefOk:number;briefs:number;usefulCost:number;lostCost:number;unknownCost:number;input:number;output:number;reasoning:number;elapsed:number;timed:number;
+  timeline:{at:number;total:number;full:number;normalized:number;partial:number}[];errors:Record<string,number>};
+type Diagnostic={contract?:string;step?:string;issue?:string;path?:string;expected?:string;actual?:number|string;pack?:string;normalizations?:string[];issues?:Diagnostic[];phase?:string;http?:number;code?:string;limitSource?:string;providerName?:string;
   providerCode?:string;description?:string;retryAfter?:number;finish?:string;section?:string;refs?:string;group?:string;number?:string;unit?:string;scale?:number;context?:string;validator?:string;cause?:string;
   contextBytes?:number;wireBytes?:number;maxTokens?:number;evidenceCount?:number;graphFacts?:number;
   sourceNumbers?:NumericSource[];groups?:(Diagnostic&{code:string;group:string})[]};
 type LinkedResult={title:string;scope:string;status:string;reason:string|null;documentId:string|null;publication:'available'|'expired'|'unknown'|'none'};
-type Call={id:number;ts:number;kind:string;cost:number|null;reserved:number;elapsed:number|null;status:string;stage:number;
+type Call={quality?:string;retry_of?:number;id:number;ts:number;kind:string;cost:number|null;reserved:number;elapsed:number|null;status:string;stage:number;
   results:LinkedResult[];published:number;groups_n:number|null;accepted_n:number|null;input:number|null;output:number|null;reasoning:number|null;cached:number|null;generation:string|null;diagnostic:Diagnostic|null};
-export type Premium={configuration:{context:number;wire:number;evidence:number;graphFacts:number;groups:number;timeout:number;output:number;compact:{wire:number;output:number}};model:string;provider:string;configured:boolean;tested:boolean;status:string;reason:string|null;until:number|null;
+export type Premium={reliability:Reliability[];configuration:{context:number;wire:number;evidence:number;graphFacts:number;groups:number;timeout:number;output:number;compact:{wire:number;output:number}};model:string;provider:string;configured:boolean;tested:boolean;status:string;reason:string|null;until:number|null;
   guardBlocked:boolean;automatic:boolean;testGate:{reason:string;until?:number}|null;gate:{reason:string;until?:number}|null;error:{reason:string;at:number;diagnostic:Diagnostic}|null;
   account:{limit:number;remaining:number;monthly:number;balance:number;at:number}|null;
   rates:{input:number;output:number;at:number}|null;limits:{budget:number;day:number;month:number;rpm:number;reserve:number};
@@ -35,7 +38,7 @@ const percent=(part:number,whole:number)=>whole?number.format(100*part/whole)+'%
 const outcomes:Record<string,string>={ok:'Zaakceptowana',pending:'Oczekuje na rozliczenie',częściowa:'Częściowa'};
 const resultStates:Record<string,string>={accepted:'Zaakceptowana',rejected:'Odrzucona',pending:'W toku',unknown:'Status niedostępny',unavailable:'Zapis historyczny'};
 const publications:Record<LinkedResult['publication'],string>={available:'Opublikowana',expired:'Dokument po retencji',unknown:'Brak zachowanego odnośnika',none:'Bez publikacji'};
-const diagLabels:Partial<Record<keyof Diagnostic,string>>={phase:'Etap',http:'HTTP',code:'Kod',limitSource:'Źródło limitu',providerName:'Dostawca',
+const diagLabels:Partial<Record<keyof Diagnostic,string>>={contract:'Kontrakt',step:'Walidacja',issue:'Naruszenie',path:'Pole JSON',expected:'Oczekiwano',actual:'Typ lub długość',pack:'Pakiet',normalizations:'Normalizacja',phase:'Etap',http:'HTTP',code:'Kod',limitSource:'Źródło limitu',providerName:'Dostawca',
   providerCode:'Kod dostawcy',description:'Komunikat',retryAfter:'Retry-After',finish:'Zakończenie',section:'Sekcja odpowiedzi',refs:'Odwołania',group:'Grupa',number:'Zakwestionowana liczba',unit:'Jednostka',scale:'Mnożnik',
   context:'Kontekst',validator:'Wersja walidatora',cause:'Przyczyna',sourceNumbers:'Wartości w dowodach'};
 
@@ -59,7 +62,7 @@ function DiagnosticRows({diagnostic}:{diagnostic:Diagnostic|null|undefined}) {
     <dd>{key==='retryAfter'?ms(Number(diagnostic[key])):key==='sourceNumbers'?
       diagnostic.sourceNumbers?.map(x=>[x.value,x.scale===1?'':'× '+x.scale,x.unit,x.context].filter(Boolean).join(' ')).join(' · ')||'—':
       String(diagnostic[key])}</dd></div>)}</dl>
-    {diagnostic.groups?.map(group=><DiagnosticRows key={group.group} diagnostic={group}/>)} </>;
+    {diagnostic.issues?.map((issue,i)=><DiagnosticRows key={i} diagnostic={issue}/>)}{diagnostic.groups?.map(group=><DiagnosticRows key={group.group} diagnostic={group}/>)} </>;
 }
 export function PremiumOperations({data,selection,active,refresh,blocked,jobName}:{
   data:Premium;selection:Selection;active:boolean;refresh:()=>void;blocked:boolean;jobName:Record<string,string>}) {
@@ -78,6 +81,7 @@ export function PremiumOperations({data,selection,active,refresh,blocked,jobName
   const series=(value:(day:Premium['daily'][number])=>number)=>data.daily.map(day=>({label:day.day,value:value(day)}));
   const names:Record<string,string>={...jobName,test:'Test Connection'};
   return <>
+    {data.reliability&&<ReliabilityPanel items={data.reliability}/>}
     <SmartSchedule schedule={data.scheduler} selection={selection} batching={data.batching} remaining={balance.remaining}
       attempts={stats.attempts} active={active&&data.automatic} errors={data.errors}/>
     <section className="panel premium-main">
@@ -150,10 +154,10 @@ export function PremiumOperations({data,selection,active,refresh,blocked,jobName
         {!data.history.length&&<p className="intel-pad intel-meta">Brak prób w tym miesiącu.</p>}
         {data.history.map(row=><details className="premium-call" key={row.id}><summary>
           <span>{when(row.ts)}</span><strong>{names[row.kind]||row.kind}{row.groups_n&&row.groups_n>1?' · '+row.groups_n+' grup':''}</strong><span>GPT-OSS 120B</span><span>Google Vertex</span>
-          <span>{outcomes[row.status]||row.status}</span><span>{ms(row.elapsed)}</span>
+          <span>{row.quality==='normalized'?'Po normalizacji':outcomes[row.status]||row.status}</span><span>{ms(row.elapsed)}</span>
           <span>{row.input??'—'}</span><span>{row.output??'—'}</span><span>{row.reasoning??'—'}</span><span>{usd(row.cost)}</span>
         </summary>
-          <div className="intel-pad"><small>Próba #{row.id} · {stages[row.stage]} · {row.published?'Opublikowana':'Bez publikacji'} · {row.cost==null?'Rezerwacja '+amount(row.reserved):amount(row.cost)}
+          <div className="intel-pad"><small>Próba #{row.id} {row.retry_of?'· ponowienie #'+row.retry_of:'· pierwsza próba'} · {stages[row.stage]} · {row.published?'Opublikowana':'Bez publikacji'} · {row.cost==null?'Rezerwacja '+amount(row.reserved):amount(row.cost)}
             {row.groups_n&&row.groups_n>1?' · Zaakceptowane grupy: '+(row.accepted_n??0)+' / '+row.groups_n:''}
             {row.cached!=null?' · Cache: '+row.cached+' tokenów':''}{row.generation?' · '+row.generation:''}</small>
             {row.diagnostic?.contextBytes!==undefined&&<p className="intel-meta">Kontekst {number.format(row.diagnostic.contextBytes)} B ·
@@ -171,4 +175,29 @@ export function PremiumOperations({data,selection,active,refresh,blocked,jobName
       </div>
     </section>
   </>;
+}
+
+function ReliabilityPanel({items}:{items:Reliability[]}){
+  const [range,setRange]=useState(0);
+  const x=items[range];
+  return <section className="panel premium-main">
+    <div className="panel-title"><h2><Activity size={16}/>AI Reliability</h2>
+      <select aria-label="Okres skuteczności" value={range} onChange={e=>setRange(+e.target.value)}>
+        <option value="0">24 godz.</option><option value="1">7 dni</option><option value="2">30 dni</option></select></div>
+    <div className="intel-pad">
+      <Metrics rows={[['Pełne',x.full],['Po normalizacji',x.normalized],['Częściowe',x.partial],['Odrzucone',x.rejected],
+        ['Pierwsza próba · pełne',percent(x.firstFull,x.first)],['Ponowienia · użyteczne',x.recovered+' / '+x.retry],
+        ['Całe poprawne sekcje',percent(x.valid,x.sections)],['Briefingi · użyteczne',x.briefOk+' / '+x.briefs],
+        ['Koszt użytecznych',usd(x.usefulCost)],['Koszt odrzuconych',usd(x.lostCost)],['Śr. czas',x.timed?ms(Math.round(x.elapsed/x.timed)):'—'],
+        ['Tokeny wej. / wyj. / w tym reasoning',[x.input,x.output,x.reasoning].map(v=>number.format(v)).join(' / ')]]}/>
+      <h4>Użyteczne odpowiedzi w czasie · pełne i częściowe</h4>
+      <div className="br-trend">{x.timeline.map(d=><div key={d.at} title={when(d.at)}>
+        <span>{when(d.at)}</span><meter min={0} max={d.total||1} value={d.full+d.normalized+d.partial}/><b>{d.total? (d.full+d.normalized+d.partial)+' / '+d.total:'—'}</b>
+      </div>)}</div>
+      <h4>Przyczyny odrzuceń</h4>
+      {Object.entries(x.errors).sort((a,b)=>b[1]-a[1]).map(([code,n])=><div key={code} className="br-err"><span>{code}</span><meter min={0} max={x.rejected} value={n}/><b>{n}</b></div>)}
+      {!x.rejected&&<small>Brak odrzuceń w tym okresie.</small>}
+      <p className="intel-note">Wynik walidacji technicznej. Pełne po normalizacji liczą się do skuteczności pierwszej próby. Sekcje mierzone od rewizji Briefing Intelligence. Koszty nieuwzględnione z powodu braku rozliczenia · {x.unknownCost}.</p>
+    </div>
+  </section>;
 }

@@ -1,4 +1,4 @@
-export const VALIDATOR='0.2.2';
+export const VALIDATOR='brief-1';
 const currencies={usd:'USD','us$':'USD','\$':'dolar',eur:'EUR','€':'EUR',pln:'PLN','zł':'PLN','złotych':'PLN','złote':'PLN','dolarów amerykańskich':'USD','dolarów':'dolar',gbp:'GBP','£':'GBP',chf:'CHF',jpy:'JPY',cny:'CNY',cad:'CAD',aud:'AUD'};
 const units=[
   [/^(?:p\.?\s*p\.?|pkt\.?\s*proc\.?|punkty? procentowe|punktów procentowych|percentage points?)$/i,'p.p.',1],
@@ -24,6 +24,8 @@ const countPattern=new RegExp(String.raw`(?<![\p{L}\p{N}.,])(?:(${currencyPatter
 const roles=[
   ['magnituda',/magnitud|magnitude|\bm\s*[+-]?\d/i],
   ['cvss',/\bcvss\b/i],
+  ['brent',/\bbrent\b/i],['wti',/\bwti\b/i],
+  ['eur-pln',/\beur\/pln\b/i],['usd-pln',/\busd\/pln\b/i],['eur-usd',/\beur\/usd\b/i],
   ['ropa',/\b(?:rop\p{L}*|oil|brent|wti)\b/iu],
   ['ruch-statków',/statk|vessels?|shipping|port calls/i],
   ['inflacja',/inflac|inflation|\bcpi\b/i],
@@ -87,7 +89,7 @@ export function quantities(text,title='') {
     const context=input.slice(Math.max(0,start-42),Math.min(input.length,end+18)).split(/[;·]/);
     const near=context[Math.min(context.length-1,input.slice(Math.max(0,start-42),start).split(/[;·]/).length-1)];
     const nearbyRole=roleOf(near,unit), titleRole=roleOf(title,unit);
-    const role=!nearbyRole||nearbyRole==='zmiana'?titleRole||nearbyRole:nearbyRole;
+    const role=!nearbyRole||nearbyRole==='zmiana'||nearbyRole==='ropa'&&['brent','wti'].includes(titleRole)?titleRole||nearbyRole:nearbyRole;
     const hit={parsed,raw:raw.trim(),scale,unit,factor,role,end};
     if(inRange&&unit&&!previous.unit)Object.assign(previous,{unit,factor,role:previous.role||role,scale:magnitude?scale:previous.scale});
     if(inRange&&!unit&&previous.unit)Object.assign(hit,{unit:previous.unit,factor:previous.factor,role:role||previous.role});
@@ -115,7 +117,7 @@ function sameValue(a,b) {
   const [x,y]=amount(a),[u,v]=amount(b);
   return x*v===u*y;
 }
-const shareRole=(a,b)=>a.role===b.role||a.role==='zmiana'&&!!b.role&&b.unit==='%'||
+const shareRole=(a,b)=>a.role===b.role||a.role==='ropa'&&['brent','wti'].includes(b.role)||a.role==='zmiana'&&!!b.role&&b.unit==='%'||
   b.role==='zmiana'&&!!a.role&&a.unit==='%';
 const safeNumber=q=>q.raw.replace(/[ \u00a0\u202f]/g,'').slice(0,20);
 function show(q) {
@@ -123,6 +125,7 @@ function show(q) {
   return {value:safeNumber(q),unit:q.unit||'—',scale:q.scale,context:q.role||'—'};
 }
 export function unsupportedQuantity(text,sourceTexts) {
+  if(/\d{17,}/.test(text))return {validator:VALIDATOR,cause:'niejednoznaczny-format'};
   const requested=quantities(text);
   const source=sourceTexts.flatMap(proof=>typeof proof==='string'?quantities(proof):[
     ...quantities(proof.title),...quantities(proof.detail,proof.title)

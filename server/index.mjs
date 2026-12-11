@@ -174,7 +174,7 @@ app.get('/api/dashboard',(req,res)=>{
       state:disabled.has(id)?'disabled':!row?'pending':row.error?'error':now-row.last>interval*2.5?'stale':'ok'};
   });
   res.json({...store.dashboard(now),status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
-    version:process.env.GP_RELEASE||'dev',revision:'Resource Expansion'});
+    version:process.env.GP_RELEASE||'dev',revision:'Briefing Intelligence & AI Reliability'});
 });
 let cachedCoverage;
 app.get('/api/coverage',(req,res)=>{

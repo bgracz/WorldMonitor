@@ -253,7 +253,7 @@ test('Batch uses one reservation, validates groups independently and never publi
 test('Additive migration preserves legacy data and paid briefing/analyst publish through the same ledger',async t=>{
   const fixture=setup(t,{predict:body=>{
     const evidence=JSON.parse(body.messages[1].content).evidence;
-    const complete=evidence[0].source==='Scenariusz kontrolny'?answer:Object.fromEntries(Object.keys(answer).map(field=>[field,
+    const complete=evidence[0].source==='Scenariusz kontrolny'?answer:Object.fromEntries(body.response_format.json_schema.schema.required.map(field=>[field,
       [{text:'Zakres odczytu wymaga dalszej obserwacji.',refs:[evidence[0].id]}]]));
     const fixture={...priorTests.at(-1),content:JSON.stringify(complete)};
     return validResponse(fixture);
@@ -389,4 +389,116 @@ test('Near the protected budget floor a large Analyst request falls back to a co
   assert.ok(result.result,result.reason);
   assert.ok(result.evidenceCount<=12);
   assert.ok(router.overview().balance.spent<=1e9);
+});
+
+test('Scheduled briefing uses at most one extra slot after restart, preserves first diagnostic and links retry',async t=>{
+  let time=Date.UTC(2026,11,11,20),tries=0;
+  const fixture=setup(t,{time,predict:body=>{
+    if(JSON.parse(body.messages[1].content).task==='test')return validResponse();
+    tries++;
+    const p={text:'Dostępny materiał wymaga sprawdzenia.',refs:['E1','E1']};
+    const content=tries===1?'{}':'\ufeff'+JSON.stringify({summary:[p],developments:[],watchlist:[],uncertainties:[p]});
+    return validResponse({...priorTests.at(-1),content});
+  }});
+  const {router,store,config,fetcher}=fixture;
+  assert.ok((await router.test()).result);
+  const make=()=>createAgent(store,{auto:false,now:()=>time,fetcher,env:config});
+  const agent=make();
+  store.record('usgs',{events:[{id:'q',cat:'earthquake',title:'Earthquake M 6.8',ts:time-2000,
+    detail:'M 6.8',url:'https://example.test/quake',high:true}]},time);
+  const id='brief:evening:2026-12-11';
+  agent.job({id:'c',kind:'cluster'});
+  agent.job({id,kind:'brief',scope:'evening',payload:{mode:'evening',at:time}});
+  await agent.tick({scheduler:false});
+  assert.equal(tries,1);
+  assert.equal(agent.operations().premium.history[0].diagnostic.issue,'schema.missing_field');
+  time+=60000;
+  const resumed=make();
+  await resumed.tick({scheduler:false});
+  assert.equal(tries,2);
+  assert.equal(resumed.job({id,kind:'brief'}),false);
+  const ops=resumed.operations().premium;
+  assert.equal(ops.history[0].retry_of,ops.history[1].id);
+  assert.equal(ops.history[0].quality,'normalized');
+  assert.equal(ops.history[0].results[0].documentId,id);
+  assert.equal(ops.reliability[0].recovered,1);
+  assert.equal(ops.balance.spent,3*255420);
+  assert.equal(resumed.memory.documents({kind:'brief',before:time+1}).length,1);
+});
+test('Partial reports, truncation and unverified charges remain distinct',async t=>{
+  let mode='test';
+  const {router,advance}=setup(t,{predict:()=>{
+    if(mode==='test')return validResponse();
+    const p={text:'Informacje wymagają potwierdzenia.',refs:['E1']};
+    return validResponse({...priorTests.at(-1),usage:mode==='unknown'?{}:priorTests.at(-1).usage,
+      content:JSON.stringify({summary:[p],developments:[{text:'Cena ropy wzrosła o 96 procent.',refs:['E1']}],watchlist:[],uncertainties:[p]})},
+      {finish_reason:mode==='length'?'length':'stop'});
+  }});
+  await router.test();
+  for(mode of ['partial','length','unknown']){
+    advance(mode==='unknown'?172800000:86400000);
+    const ai=await router.analyze({kind:'brief',task:'weekly',job:mode,evidence:testEvidence});
+    if(mode==='partial'){
+      assert.equal(ai.quality,'partial');assert.equal(ai.result.developments.length,0);
+      assert.equal(router.overview().reliability[0].partial,1);
+    }else{
+      assert.ok(!ai.result);
+      assert.equal(ai.reason,mode==='unknown'?'koszt-nierozliczony':'odpowiedź-ucięta');
+    }
+  }
+  assert.ok(router.overview().balance.held>0);
+});
+
+test('31 days of real router serialization with simulated token bills, rejections and bounded retries',async t=>{
+  const {reportNames,reportTime,DAY}=await import('./intelligence/scheduling.mjs');
+  const start=Date.UTC(2026,11,1);
+  let clock=start,serial=0,retries=0,briefs=0,analysts=0,rejected=0;
+  let truncate=false;
+  const evidence=Array.from({length:24},(_,i)=>({id:'E'+(i+1),title:'Informacja z obszaru gospodarki i transportu',source:'test',
+    detail:'Obserwacja ze źródła kontrolnego. '.repeat(6),ts:start-i*DAY,verification:'official'}));
+  const fixture=setup(t,{time:clock,predict:body=>{
+    if(JSON.parse(body.messages[1].content).task==='test')return validResponse();
+    const input=Math.ceil(Buffer.byteLength(JSON.stringify(body))/3);
+    const output=body.max_tokens>2048?2100:880;
+    const content=JSON.stringify(Object.fromEntries(body.response_format.json_schema.schema.required.map(x=>[x,[{text:'Dostępny materiał wymaga sprawdzenia.',refs:['E1']}]])));
+    return validResponse({provider:'Google',content,usage:{prompt_tokens:input,completion_tokens:output,completion_tokens_details:{reasoning_tokens:470},
+      cost:(input*90+output*360)/1e9}},{finish_reason:truncate?'length':'stop'});
+  }});
+  const {router,advance,store}=fixture;
+  await router.test();
+  async function send(time,kind,report=null,retryOf=null){
+    advance(time-clock);clock=time;
+    const task=report||kind;
+    const result=await router.analyze({kind,task,report:retryOf?null:report,retryOf,job:retryOf?'job'+serial+':retry':'job'+(++serial),
+      evidence:kind==='brief'?evidence:evidence.slice(0,4)});
+    assert.ok(result.id,result.reason);
+    if(result.reason)rejected++;
+    return result;
+  }
+  for(let day=0;day<31;day++){
+    const at=start+day*DAY;
+    for(let hour=0;hour<24;hour++){
+      const time=at+hour*3600000;
+      if(day||hour)await send(time,'event');
+      if(hour%4===0)await send(time+65000,'country');
+      if(hour%4===2)await send(time+65000,'pair');
+      if(hour<9){await send(time+135000,'analyst');analysts++;}
+      for(const report of reportNames(at))if(reportTime(at,report)===time){
+        truncate=report==='evening'&&day%4===0;
+        const attempt=await send(time+200000,'brief',report);
+        briefs++;
+        if(truncate&&reportNames(at).length===2){
+          truncate=false;
+          const retry=await send(time+300000,'brief',report,attempt.id);
+          assert.equal(retry.quality,'full');retries++;
+        }
+        truncate=false;
+      }
+    }
+  }
+  const ops=router.overview();
+  const spans=store.db.prepare("select min(json_extract(diagnostic,'$.contextBytes')) lo,max(json_extract(diagnostic,'$.contextBytes')) hi from intel_premium_calls where kind='brief'").get();
+  assert.ok(ops.balance.spent<=1e9&&ops.balance.attemptsMonth<=1500);
+  assert.equal(analysts,279);assert.equal(briefs,66);assert.ok(retries>0);
+  console.log('Monthly mock',JSON.stringify({attempts:ops.balance.attemptsMonth,briefs,analysts,retries,rejected,spans,costNano:ops.balance.spent,reasoning:ops.stats.reasoning}));
 });

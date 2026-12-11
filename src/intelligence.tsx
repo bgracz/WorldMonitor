@@ -1,3 +1,4 @@
+import {Briefing,labels} from './briefing';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Activity, ArrowLeft, ArrowRight, Bell, Bookmark, Calendar, Check, ChevronRight, CirclePause, Clipboard, Crosshair, Filter, GitBranch, ListChecks, Play, Sparkles } from 'lucide-react';
 import { api, categories, number, palette, stamp, type Category } from './model';
@@ -22,9 +23,9 @@ type Statement={text:string;refs:string[]};
 export type Group={id:string;title:string;cat:Category;country:string;region:string;first:number;last:number;updated:number;score:number;level:number;
   rationale:string;verification:string;evidence:Evidence[];revision:string;articles:number;independent:number;event_key:string;lat:number|null;lon:number|null};
 export type IntelDocument={id:string;title:string;kind:string;scope:string;country:string;created:number;period_start:number;period_end:number;model:string;elapsed:number;feedback?:string|null;
-  body:{summary:string;mode:'rules'|'llm';reason?:string|null;cached?:boolean;evidence:Evidence[];
+  body:{call?:number;retryOf?:number;quality?:keyof typeof labels;contract?:string;omitted?:string[];developments?:Statement[];watchlist?:Statement[];summary:string;mode:'rules'|'llm';reason?:string|null;cached?:boolean;evidence:Evidence[];
     interpretation:Statement[];hypotheses:Statement[];uncertainties:Statement[];
-    sections?:{group?:{id:string;title:string;cat?:Category;country?:string;level?:number}[];quotes?:Evidence[];
+    sections?:{version?:string;group?:{id:string;title:string;cat?:Category;country?:string;level?:number}[];quotes?:Evidence[];
       selection?:{reason:string;score:number;factors:Record<string,number>};counts?:{cat:Category;n:number}[];previous?:number;dayCount?:number;weekShown?:number;coverage?:string;
       connections?:{id:string;basis:string}[];previousReports?:string[]}}};
 type Alert={id:string;group_id:string|null;cat:Category;country:string;created:number;updated:number;seen:number;archived:number;level:number;
@@ -74,6 +75,8 @@ function DocumentCard({doc,onGroup,showMap,compact=false}:{doc:IntelDocument;onG
     <div className="intel-doc-top"><h3>{doc.title}</h3><span className={body.mode==='llm'?'intel-model llm':'intel-model'}>{models(doc.model)}</span></div>
     <div className="intel-meta"><span>{stamp.format(doc.period_start)} – {stamp.format(doc.period_end)}</span><span>Utworzono {stamp.format(doc.created)}</span>
       {doc.elapsed>0&&<span>{number.format(doc.elapsed/1000)} s LLM</span>}{body.cached&&<span>Pamięć podręczna</span>}</div>
+    {body.sections?.version==='brief-1'?<Briefing doc={doc} sources={<ListSources rows={evidence} showMap={showMap}/>}/>:<>
+    {body.quality&&body.mode==='llm'&&<small className={'br-status '+body.quality}>{labels[body.quality]}</small>}
     <p>{body.summary}</p>
     <div className="intel-chips">{(body.sections?.group||[]).slice(0,3).map(g=><a key={g.id} className="outline kg-mini-link"
       href={knowledgeHref('group:'+g.id)}><GitBranch size={13}/> {g.title}</a>)}
@@ -93,6 +96,7 @@ function DocumentCard({doc,onGroup,showMap,compact=false}:{doc:IntelDocument;onG
     {evidence.length>0&&<details className="intel-evidence" open={!compact}><summary>Dowody i źródła · {evidence.length}</summary>
       {!!official.length&&<><h4>Dane urzędowe i pomiarowe</h4><ListSources rows={official} showMap={showMap}/></>}
       {!!other.length&&<><h4>Doniesienia i pozostałe obserwacje</h4><ListSources rows={other} showMap={showMap}/></>}</details>}
+    </>}
     <div className="intel-feedback"><span>Ocena</span>{[['helpful','Przydatna'],['unhelpful','Nieprzydatna'],['incorrect','Niepoprawna']].map(([value,label])=><button key={value}
       className="outline" aria-pressed={feedback===value} onClick={()=>void rate(value)}>{label}</button>)}{error&&<span className="error">{error}</span>}</div>
   </article>;
@@ -237,7 +241,7 @@ function Briefings({open,showMap}:{open:(id:string)=>void;showMap:(key:string)=>
       <select aria-label="Typ briefingu" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Wszystkie briefingi</option><option value="morning">Morning</option><option value="evening">Evening</option><option value="weekly">Weekly</option></select>
       {message&&<p className="intel-note" role="status">{message}</p>}{error&&<Loading error={error}/>}
     </div>
-    {rows.map(d=><DocumentCard key={d.id} doc={d} onGroup={open} showMap={showMap}/>)}
+    {rows.map((d,i)=>i===0?<DocumentCard key={d.id} doc={d} onGroup={open} showMap={showMap}/>:<details className="premium-call" key={d.id}><summary>{d.title} · {stamp.format(d.period_end)}</summary><DocumentCard doc={d} onGroup={open} showMap={showMap}/></details>)}
     {!rows.length&&<Loading>Brak raportów dla tego filtra.</Loading>}
     <div className="pager"><button disabled={!cursor} onClick={()=>setCursor(0)}>Najnowsze</button><button disabled={(data?.length||0)<18} onClick={()=>setCursor(data!.at(-1)!.created)}>Starsze</button></div>
   </section>;

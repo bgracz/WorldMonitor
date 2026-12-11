@@ -26,7 +26,7 @@ const context=body=>(body.evidence??[]).some(e=>e.verification==='official');
 function card(row) {
   const body=decode(row.body,{});
   return {id:row.id,title:row.title,kind:row.kind,scope:row.scope,cat:row.cat,country:row.country,region:row.region,
-    level:row.level??null,created:row.created,model:row.model,accepted:body.mode==='llm'&&row.model===MODEL,
+    level:row.level??null,created:row.created,model:row.model,quality:body.quality,accepted:body.mode==='llm'&&row.model===MODEL,
     evidenceCount:body.evidence?.length??0,excerpt:entries(body,'interpretation')[0]?.text??body.summary??'',
     visitedCountry:row.country||((body.evidence||[]).find(e=>/^[A-Z]{2}$/.test(e.country||''))?.country??'')};
 }
@@ -123,7 +123,7 @@ export function makeFeed(agent,now=Date.now) {
     const ready=provider.status==='Połączenie zweryfikowane'?'Model gotowy':provider.status;
     const running=one("SELECT 1 n FROM intel_jobs WHERE state='running' AND kind IN ('event','rank','region','country','pair','brief','analyst') LIMIT 1");
     const connectionsToday=one('SELECT count(*) n FROM intel_connections WHERE created>=? AND created<=?',start,t).n;
-    const value={counts:{accepted:today.length,groups:new Set(today.filter(row=>row.kind==='analysis').map(row=>row.scope)).size,
+    const value={counts:{accepted:today.filter(row=>decode(row.body,{}).quality!=='partial').length,groups:new Set(today.filter(row=>row.kind==='analysis').map(row=>row.scope)).size,
       connections:connectionsToday,findings:relevant.length},
       lastAccepted:latestAccepted?.created??null,status:!settings.active?'Wstrzymany':running?'Przetwarza zadanie':provider.automatic?ready:'Tryb reguł',
       nextBriefing:nextReport(t),highlights:findings.slice(0,5),latest:latest.map(card),
