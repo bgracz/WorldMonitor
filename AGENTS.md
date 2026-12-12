@@ -32,3 +32,9 @@ Wskaźniki grafu muszą odróżniać stan, utworzenia i zmianę netto. Zachowuj
 oryginalne znaczenie historycznych pomiarów UTC oraz granice Europe/Warsaw.
 Zapytania katalogowe wykonuje istniejący worker. Nie dodawaj wywołań modelu
 do monitoringu. Zasady i benchmark opisuje docs/knowledge.md.
+
+Data Expansion v0.3.0 używa server/data, dx_jobs i jednego istniejącego
+workera grafu. Zawsze testuj adapter na oficjalnych danych przed uznaniem
+go za aktywny. Wersje list porównuj dopiero po walidacji kompletności.
+Dane odczytuj z SQLite, bez dodatkowych wywołań modelu. Poświadczenia
+dostarczaj z systemd. Patrz docs/data-sources.md i docs/data-expansion.md.

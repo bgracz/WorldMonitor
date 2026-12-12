@@ -1,4 +1,5 @@
-import {buildBriefing} from './briefing.mjs';
+import {picks,changes} from '../data/context.mjs';
+import {buildBriefing,indicators} from './briefing.mjs';
 import { AI_LIMITS } from './budget.mjs';
 import { retention as dataRetention } from '../knowledge/resources.mjs';
 import { randomUUID } from 'node:crypto';
@@ -368,7 +369,10 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         WHERE m.thread=? AND m.id!=? ORDER BY m.created DESC LIMIT 2`).all(message.thread,message.id)
         .map(row=>({...row,body:decode(row.body,{})}));
       const relatedDocs=[...memory.documents({query:message.question,country:code,limit:3}),...prior].slice(0,4);
-      const evidence=uniqEvidence([...(marketQuestion?quoteRows(end,begin).slice(0,5):[]),...scopeEvidence(selected,15),
+      const targets=picks(db,end,q,code);
+      const extra=targets.length?indicators(db,end,false,targets).map(m=>m.proof):[];
+      if(/sankcj|ofac/i.test(q))extra.push(...changes(db,end,begin));
+      const evidence=uniqEvidence([...extra.slice(0,4),...(marketQuestion?quoteRows(end,begin).slice(0,5):[]),...scopeEvidence(selected,15),
         ...(!mena?topical.slice(0,5):[]),...relatedDocs.flatMap(x=>x.body.evidence?.slice(0,1)||[])],AI_LIMITS.evidence);
       const cacheKey=hash(encode([q,evidence.map(x=>x.key)]));
       await completeDocument({job:{...j,payload:{...j.payload,question:message.question}},kind:'answer',scope:message.thread,

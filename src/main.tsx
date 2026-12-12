@@ -1,3 +1,4 @@
+import {SeriesList,SeriesProvider,Trade,Sanctions} from './series';
 import {Masonry} from './masonry';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -135,6 +136,7 @@ function Markets({data,names,revision,energy=false,pins=defaultMarkets,onPins}:{
   }
   return <section className="panel markets" id={energy?'energia':'rynki'}>
     <PanelTitle icon={<Signal size={16}/>} title={energy?'Energia i surowce':'Monitor gospodarczy'}><span className="muted small">Odczyty okresowe</span></PanelTitle>
+    <details className="dx"><summary>{energy?"Energy Intelligence":"Eurostat · gospodarka"}</summary><SeriesList domain={energy?"energy":"economy"}/></details>
     {!rows.length&&<p className="empty">Brak dostępnych odczytów.</p>}
     {selected&&<div className="market-chart"><strong>{selected}</strong><div className="segments">
       {[30,90,365,730].map(x=><button key={x} className={x===window?'active':''} onClick={()=>setWindow(x)}>{x} dni</button>)}
@@ -376,6 +378,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
     catch(e){setNotice((e as Error).message);}
   }
   const allPanels:Record<PanelId,ReactNode>={
+    trade:<Trade/>,sanctions:<Sanctions/>,
     monitor:(<section className="panel monitor" id="monitor">
           <PanelTitle icon={<Radio size={17}/>} title="Strumień wydarzeń"><span className="small muted">{periods.find(([n])=>n===hours)?.[1]}</span></PanelTitle>
           <div className="tabs" aria-label="Rodzaj informacji">{Object.entries(tabs).map(([id,label])=><button key={id} className={id===feed?'active':''} onClick={()=>{setFeed(id as Feed);setFeedCat('');setFeedPage(0);}}>{label}</button>)}</div>
@@ -430,6 +433,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
         <div className="sync"><span>Ostatni odczyt</span><strong>{last?stamp.format(last):'—'}</strong><button title="Odśwież źródła" aria-label="Odśwież źródła" disabled={pending||data?.busy||now-(data?.lastManual||0)<120_000} onClick={refresh}><RefreshCw size={15} className={data?.busy?'rotate':''}/></button></div></div>
       </div>
       {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice('')} aria-label="Zamknij komunikat"><X size={15}/></button></div>}
+      <SeriesProvider>
       {leadingFeed&&panel('intelligence')}
       <div className={'situation-grid'+(pagePanels.length?'':' solo')}>
         <section className={'panel map-panel'+(full?' map-full':'')} id="mapa">
@@ -467,6 +471,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
         {pagePanels.length>0&&<div className="side-rail">{panel(pagePanels[0])}</div>}
       </div>
       <Masonry layout={JSON.stringify([pagePanels,prefs.closed])}>{pagePanels.slice(1).map(panel)}</Masonry>
+      </SeriesProvider>
       {explorer&&<DataExplorer key={startCountry} catalog={catalog} sources={data?.status||[]} pick={e=>pick(e,true)} startCountry={startCountry}
         onOpenCountry={code=>{setCountry(code);document.getElementById('mapa')?.scrollIntoView({behavior:'smooth'});}}/>}
       <footer><span>GlobalPulse v0.2.3</span><span>Retencja szczegółów: {data?.retention??'—'} dni</span></footer>

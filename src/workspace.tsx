@@ -5,7 +5,7 @@ import { saved } from './layers';
 export const panels = {
   intelligence:'AI Intelligence Feed', monitor:'Strumień wydarzeń', markets:'Monitor gospodarczy', maritime:'Monitor morski',
   activity:'Aktywność globalna', energy:'Monitor energii i surowców', timeline:'Oś czasu',
-  sources:'Centrum źródeł', live:'Transmisje informacyjne'
+  trade:'Handel i łańcuchy dostaw', sanctions:'Monitor sankcji',sources:'Centrum źródeł', live:'Transmisje informacyjne'
 };
 export type PanelId=keyof typeof panels;
 export const panelOrder=Object.keys(panels) as PanelId[];

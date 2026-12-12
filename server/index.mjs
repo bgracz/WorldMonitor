@@ -1,3 +1,5 @@
+import {ready,dataEngine} from './data/engine.mjs';
+import {dataApi} from './data/api.mjs';
 import express from 'express';
 import compression from 'compression';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -28,8 +30,10 @@ const store=openStore(database);
 const agent=createAgent(store,{auto:process.env.GP_PAUSE_INTELLIGENCE!=='1'});
 const knowledgeEnabled=process.env.GP_PAUSE_KNOWLEDGE!=='1';
 if(knowledgeEnabled)transaction(store.db,()=>{migrate(store.db);registerInputs(store.db);});
+if(knowledgeEnabled)ready(store);
+const expansion=knowledgeEnabled?dataEngine(store,database):null;
 const knowledge=startKnowledge(store,database,{enabled:knowledgeEnabled});
-const scheduler=process.env.GP_PAUSE_SOURCES==='1'?null:schedule(store);
+const scheduler=process.env.GP_PAUSE_SOURCES==='1'?null:schedule(store,expansion);
 const app=express();
 app.disable('x-powered-by');
 const cookie=secure?'__Host-gp':'gp';
@@ -82,6 +86,7 @@ app.post('/api/login',async(req,res)=>{
 app.use('/api',(req,res,next)=>req.authorized?next():res.status(401).json({error:'Zaloguj się.'}));
 intelligenceApi(app,agent);
 knowledgeApi(app,store,knowledge);
+if(expansion)dataApi(app,store,expansion,knowledge);
 app.post('/api/logout',(req,res)=>{
   sessions.delete(req.sessionKey);
   res.clearCookie(cookie,cookieOptions).json({ok:true});
@@ -174,7 +179,7 @@ app.get('/api/dashboard',(req,res)=>{
       state:disabled.has(id)?'disabled':!row?'pending':row.error?'error':now-row.last>interval*2.5?'stale':'ok'};
   });
   res.json({...store.dashboard(now),status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
-    version:process.env.GP_RELEASE||'dev',revision:'GUI & Knowledge Explorer Update'});
+    version:process.env.GP_RELEASE||'dev',revision:'Data Expansion'});
 });
 let cachedCoverage;
 app.get('/api/coverage',(req,res)=>{

@@ -167,7 +167,7 @@ export function expansion({value,array,text,fred,nbp,coinbase}) {
     pair('adsblol','adsb.lol · Zagęszczenie lotów',5,()=>airDensity(value),'adsb.lol','delayed'),
     pair('meteo-grid','Open-Meteo · Warstwy pogodowe',30,()=>weatherMap(value,false),'Open-Meteo','model'),
     pair('airquality','Open-Meteo / CAMS · PM2,5',60,()=>weatherMap(value,true),'Copernicus CAMS','model'),
-    pair('portwatch','IMF PortWatch · Przepływy morskie',360,()=>portWatch(value),'IMF PortWatch','delayed'),
+    pair('portwatch','IMF PortWatch · Przepływy morskie',180,()=>portWatch(value),'IMF PortWatch','delayed'),
     pair('nhc','NOAA / NHC · Cyklony atlantyckie',30,async()=>{
       const {rss}=await value('https://www.nhc.noaa.gov/index-at.xml','xml')();
       if (!rss?.channel) throw new Error('Nieprawidłowy biuletyn NHC');

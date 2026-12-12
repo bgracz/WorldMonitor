@@ -1,6 +1,6 @@
 import { sources } from './sources.mjs';
 
-export function schedule(store) {
+export function schedule(store,data) {
   const deadlines=new Map();
   let active=false,stopped=false,lastManual=0,lastRetention=0;
   let priority=false;
@@ -20,14 +20,21 @@ export function schedule(store) {
         const next=deadlines.get(source.id)??state?.next??0;
         return next<=now || (force && !state?.error && now-(state?.attempt??0)>=120_000);
       });
+      if(data)try{pending.unshift(...data.offer(now));}catch{console.error("Data Expansion · odczyt kolejki niedostępny");}
       const hosts=new Set();
-      const hostOf=source=>source.url?new URL(source.url).hostname:source.provider||source.id;
+      const hostOf=source=>source.provider==='IMF PortWatch'?'IMF PortWatch':source.url?new URL(source.url).hostname:source.provider||source.id;
       const work=async()=>{
         while (!stopped && pending.length) {
           const index=pending.findIndex(x=>!hosts.has(hostOf(x)));
           if (index===-1) {await new Promise(r=>setTimeout(r,200));continue;}
           const [source]=pending.splice(index,1);
-          const host=hostOf(source),attempt=Date.now(),state=store.status(source.id);
+          const host=hostOf(source);
+          if(source.runData){
+            hosts.add(host);
+            try{await source.runData();}catch{console.error('Data Expansion · zadanie niedostępne');}finally{hosts.delete(host);}
+            continue;
+          }
+          const attempt=Date.now(),state=store.status(source.id);
           hosts.add(host);
           let error=null,count=0,delay=source.interval;
           try {

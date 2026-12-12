@@ -65,7 +65,7 @@ export function knowledgeApi(app,store,engine) {
       overviewCache={at:now,summary:hour?JSON.parse(hour.info):null,disk,daily};
     }
     res.json({...overviewCache,...status,settings:state(db).get('settings',{profile:'BALANCED',paused:false}),
-      thresholds,profiles,resourceLimits,retention,graphLimits,revision:'GUI & Knowledge Explorer Update',release:process.env.GP_RELEASE||'dev',version:VERSION,context:process.env.GP_KG_AI_CONTEXT==='1'});
+      thresholds,profiles,resourceLimits,retention,graphLimits,revision:'Data Expansion',release:process.env.GP_RELEASE||'dev',version:VERSION,context:process.env.GP_KG_AI_CONTEXT==='1'});
   });
   app.post(root+'/control',(req,res)=>{
     if(!['pause','resume','maintenance','profile','report'].includes(req.body?.action))return res.sendStatus(400);

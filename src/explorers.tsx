@@ -1,3 +1,4 @@
+import {DataSources,SeriesList} from './series';
 import { knowledgeHref } from './knowledge';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Database, Globe2, Search, X, Tv, Bookmark } from 'lucide-react';
@@ -138,6 +139,7 @@ export function SourcesCenter({sources,catalog,revision,onChange}:{sources:Sourc
     ['Pobrane · godz. UTC',data?.receivedHour],['Pobrane · 24 h',data?.receivedDay],['Zapisane wydarzenia',data?.total],
     ['Duplikaty w rejestrze',data?.ingested.duplicates],['Geolokalizowane',data?.located],['Kraje zdarzeń',data?.countries],['Obiekty referencyjne',data?.staticCount]];
   return <section className="panel source-center" id="zrodla"><div className="panel-title"><h2><Database size={16}/>Centrum źródeł</h2><span className="small muted">{active}/{sources.length} aktywnych</span><PanelControls/></div>
+    <DataSources/><details className="dx"><summary>Open-Meteo · reanaliza ERA5</summary><SeriesList domain="climate"/></details>
     <div className="coverage-grid">{metrics.map(([label,value])=><div key={label}><span>{label}</span><b>{value===undefined?'—':number.format(Number(value))}</b></div>)}</div>
     <div className="bars source-bars" aria-label="Liczba rekordów pobranych w czasie">{data?.series.map(x=><div key={x.hour} title={stamp.format(x.hour*3600000)+' · '+x.received+' pobranych / '+x.added+' nowych zdarzeń'} style={{height:Math.max(2,x.received/max*100)+'%'}}/>)}</div>
     <div className="filter"><label className="search"><Search size={14}/><input aria-label="Szukaj źródła" placeholder="Nazwa, kraj lub region…" value={filter} onChange={e=>setFilter(e.target.value)}/></label>

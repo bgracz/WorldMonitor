@@ -1,3 +1,4 @@
+import {picks,changes as listChanges} from '../data/context.mjs';
 import {setImmediate as yieldLoop} from 'node:timers/promises';
 import {DAY,decode} from './storage.mjs';
 import {tokens} from './events.mjs';
@@ -72,18 +73,18 @@ function crossDomain(db,start,end) {
 
 const series=['fred:SP500','fred:NASDAQCOM','nbp:EUR/PLN','nbp:USD/PLN','ecb:EUR/USD','fred:DCOILBRENTEU','fred:DCOILWTICO','fred:DHHNGSP',
  'fred:DFF','fred:DGS10','fred:CPIAUCSL','fred:UNRATE','fred:DJIA','fred:VIXCLS','fred:NIKKEI225','coinbase:BTC/USD'];
-export function indicators(db,end,weekly) {
+export function indicators(db,end,weekly,only=null) {
   const ports=db.prepare("SELECT target FROM kg_observations WHERE metric='calls' AND indexed_at<=? AND period_start<=? AND period_start>=?-14*86400000 ORDER BY period_start DESC,value DESC LIMIT 5").all(end,end,end);
   const get=db.prepare(`SELECT o.*,e.url,e.title FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
     WHERE o.target=? AND o.metric=coalesce(?,o.metric) AND o.period_start<=? AND o.indexed_at<=?
     AND coalesce(o.available_at,o.indexed_at)<=? ORDER BY o.period_start DESC,o.indexed_at DESC LIMIT 18`);
   const result=[];
-  for(const key of new Set([...series,...ports.map(x=>x.target)])) {
+  for(const key of new Set(only??[...series,...picks(db,end),...ports.map(x=>x.target)])) {
     const [a,...rest]=get.all(key,key.startsWith('port:')?'calls':null,end,end,end);
     if(!a||!validUrl(a.url))continue;
     const b=rest.find(r=>r.period_start<a.period_start&&(!weekly||a.frequency!=='daily'||r.period_start<=a.period_start-7*DAY)&&
       ['unit','currency','metric','frequency','source'].every(k=>r[k]===a[k]));
-    const stale=end-a.period_start>DAY*(a.frequency==='monthly'?62:4);
+    const stale=end-a.period_start>DAY*({annual:730,monthly:100,quarterly:185,weekly:23}[a.frequency]||(key.startsWith('dx:')?15:4));
     const unit=({'index-point':'pkt',percent:'%','USD/bbl':'USD za baryłkę','port-call':'zawinięć'})[a.unit]||a.unit;
     const diff=b?Number((a.value-b.value).toFixed(8)):null;
     const deltaUnit=unit==='%'?'p.p.':unit;
@@ -91,7 +92,7 @@ export function indicators(db,end,weekly) {
     const detail=number(a.value)+' '+unit+' · pomiar '+day(a.period_start)+(b?' · zmiana '+number(diff)+' '+deltaUnit+' względem '+day(b.period_start):'')+(stale?' · historyczny':'');
     result.push({target:key,title:a.title,source:a.source,ts:a.period_start,available:a.available_at,indexed:a.indexed_at,frequency:a.frequency,
       unit,value:a.value,prior:b?.value,priorAt:b?.period_start,priorUrl:b?.url,calc,stale,
-      proof:{title:a.title,source:a.source,url:a.url,key:a.id,detail,ts:a.period_start,measured:a.period_start,verification:'official',calc}});
+      proof:{title:a.title,source:a.source,url:a.url,key:a.id,detail,ts:a.period_start,measured:a.period_start,verification:key.startsWith('dx:')?a.quality:'official',calc}});
   }
   return result;
 }
@@ -193,7 +194,8 @@ export async function buildBriefing(memory,j,end,settings=memory.settings()) {
   const quotes=metrics.map(({proof,...m})=>m);
   const leads=[...new Set([...group.slice(0,3),...Object.keys(domains).map(name=>group.find(g=>byCat.get(g.cat)===name)).filter(Boolean)])];
   for(const g of leads)g.ref=register(pool.get(g.id).evidence[0]);
-  const indicatorsFirst=[0,1,2,3,5,6,7,8,9,16].filter(i=>metrics[i]);
+  for(const proof of listChanges(db,end,start))register(proof);
+  const indicatorsFirst=[0,1,2,3,5,6,...metrics.flatMap((m,i)=>m.target.startsWith('dx:')?[i]:[]).slice(0,4),7,8,9,16].filter(i=>metrics[i]);
   for(const i of indicatorsFirst)quotes[i].ref=register(metrics[i].proof);
   for(const g of group)g.ref??=register(pool.get(g.id).evidence[0]);
   quotes.forEach((q,i)=>{q.ref??=register(metrics[i].proof);});

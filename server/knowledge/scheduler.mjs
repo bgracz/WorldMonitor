@@ -1,3 +1,4 @@
+import {ingestData} from '../data/store.mjs';
 import {monitor} from './monitor.mjs';
 import { performance } from 'node:perf_hooks';
 import { buildGraph } from './graph.mjs';
@@ -59,8 +60,14 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
       const current=select.all(limit);
       let count=0;
       for(const row of current) {
+        if(row.kind==='dx'){
+          const pending=db.prepare('SELECT payload FROM dx_pending WHERE id=?').get(row.source_row);
+          if(pending)ingestData(graph,JSON.parse(pending.payload),t);
+          db.prepare('DELETE FROM dx_pending WHERE id=?').run(row.source_row);
+        }else{
         const input=reads[row.kind]?.get(row.source_row);
         graph.ingest(row.kind,input,t,row.queued);
+        }
         dequeue.run(row.kind,row.source_row);
         count++;
         if(expired())break;

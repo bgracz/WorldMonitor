@@ -132,7 +132,13 @@ export function buildGraph(db,{windows=graphLimits.windows}={}) {
   }
   function observe(item,now) {
     const target=entity(item.entity,now);
-    const id=key('observation',target,item.source,item.metric,item.unit,item.ts,item.value);
+    const identity=['observation',target,item.source,item.metric,item.unit,item.ts,item.value];
+    if(item.domain){
+      const last=get('SELECT value,quality FROM kg_observations WHERE target=? AND metric=? AND source=? AND period_start=? AND current=1',target,item.metric,item.source,item.ts);
+      if(last?.value===item.value&&last.quality===item.quality)return false;
+      identity.push(item.quality,item.fetched);
+    }
+    const id=key(...identity);
     const exists=get('SELECT id,current FROM kg_observations WHERE id=?',id);
     if(exists)return false;
     const valueText=item.detail+' · '+item.metric+': '+item.value+' '+item.unit;
@@ -151,6 +157,7 @@ export function buildGraph(db,{windows=graphLimits.windows}={}) {
     run('INSERT INTO kg_observations VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,target,item.source,item.metric,item.value,item.unit,
       item.currency,item.frequency,item.ts,item.end,item.fetched,item.fetched,now,ev,item.quality,VERSION,Number(current),same?.id??null);
     relation(id,target,'OBSERVED_FOR',[ev],now,{from:item.ts,to:item.end,units:true,reason:'Odczyt źródłowy przypisany do zdefiniowanego szeregu.'});
+    if(!item.domain){
     const claim=entity(node('CLAIM',key('claim',id),'Odczyt · '+item.entity.name+' · '+item.value+' '+item.unit),now);
     relation(id,claim,'SUPPORTS',[ev],now,{from:item.ts,to:item.end,units:true,reason:'Opublikowana wartość źródłowa wspiera to twierdzenie o odczycie.'});
     if(same&&current) {
@@ -167,6 +174,11 @@ export function buildGraph(db,{windows=graphLimits.windows}={}) {
     const here={id,evidence:ev,period_start:item.ts,period_end:item.end};
     if(current&&older&&older.period_end<=item.ts)before(older,here);
     if(current&&newer&&item.end<=newer.period_start)before(here,newer);
+    }else if(item.dimensions.portid||item.lat||item.entity.lat!=null){
+      const port=item.dimensions.portid;
+      const ref=node(port?(port.startsWith('port')?'PORT':'TRANSPORT_ROUTE'):'CITY',key('site',item.source,port||item.geo),item.geo,{lat:item.entity.lat,lon:item.entity.lon,country:item.entity.country});
+      relation(target,entity(ref,now),'RELATED_TO',[ev],now,{reason:'Zakres przestrzenny szeregu podany przez dostawcę.'});
+    }
     place(target,country(item.entity.country),ev,now);
     for(const topic of item.themes) {
       const other=entity(topic,now),type=item.entity.type==='MARKET_INSTRUMENT'?'EXPOSED_TO':
@@ -264,5 +276,5 @@ export function buildGraph(db,{windows=graphLimits.windows}={}) {
       return true;
     });
   }
-  return {ingest,relation,entity,evidence,merge,counters};
+  return {observe,ingest,relation,entity,evidence,merge,counters};
 }

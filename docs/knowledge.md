@@ -281,3 +281,19 @@ EXPLAIN QUERY PLAN potwierdził indeksy kg_visible i kg_edge_type_time.
 Cztery nowe indeksy jawne zajmowały około 3,5 MiB, tabele kg_flow i
 kg_rollup po 4 KiB przy inicjalizacji. Obserwuj koszt sortowania po
 dowodach i czasy zimnego katalogu w trakcie audytu.
+
+## Data Expansion v0.3.0
+
+Katalog wykorzystuje przestrzenie dx:energy, dx:climate, dx:shipping,
+dx:trade i dx:economy. Wyszukaj nazwę serii albo kliknij jej wiersz
+na Dashboardzie i wybierz „Dowody i historia w grafie”. Szereg ma własną
+encję ECONOMIC_INDICATOR. Każdy punkt ma OBSERVED_FOR oraz dowód źródłowy.
+Do odczytu chronologii wystarczy indeks kg_series. Nie tworzymy dodatkowego
+CLAIM i PRECEDES dla każdego punktu nowych serii. Poprzednie wersje wskazuje
+supersedes. Wpisy OFAC i UE wiążemy z programem przez konkretne zdarzenie
+zmiany rejestru. Wspólna nazwa nie łączy organizacji między rejestrami.
+Szczegóły w [opisie importu](data-expansion.md) i [katalogu](data-sources.md).
+
+Roadmapa po tej rewizji obejmuje osobny audyt ogólny, decyzję o poprawkach,
+Statistical Intelligence 0.3.1, Causal & Hypothesis Engine 0.3.2 oraz
+Adaptive Learning & Risk Index 0.3.3.

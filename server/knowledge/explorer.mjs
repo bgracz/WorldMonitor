@@ -3,10 +3,11 @@ import {DAY,types,state} from './storage.mjs';
 import {totals,history} from './monitor.mjs';
 
 const domains={
-  'Energia i surowce':"type='COMMODITY' OR id IN ('sector:energy','fred:DCOILBRENTEU','fred:DCOILWTICO','fred:DHHNGSP')",
+  'Klimat':"namespace='dx:climate'", 'Sankcje':"id GLOB 'OFAC:*' OR id GLOB 'EU-FSF:*'",
+  'Energia i surowce':"namespace='dx:energy' OR type='COMMODITY' OR id IN ('sector:energy','fred:DCOILBRENTEU','fred:DCOILWTICO','fred:DHHNGSP')",
   'Gospodarka i rynki':"type IN ('MARKET_INSTRUMENT','ECONOMIC_INDICATOR')",
-  'Transport morski':"type IN ('PORT','TRANSPORT_ROUTE') OR id IN ('sector:shipping','topic:tankers')",
-  'Handel':"id IN ('topic:trade','sector:shipping','topic:tankers')",
+  'Transport morski':"namespace='dx:shipping' OR type IN ('PORT','TRANSPORT_ROUTE') OR id IN ('sector:shipping','topic:tankers')",
+  'Handel':"namespace='dx:trade' OR id IN ('topic:trade','sector:shipping','topic:tankers')",
   'Waluty i krypto':"type='MARKET_INSTRUMENT' AND instr(id,'/')>0",
   'Państwa i regiony':"type IN ('COUNTRY','REGION')",
   'Organizacje':"type IN ('ORGANIZATION','COMPANY')",
