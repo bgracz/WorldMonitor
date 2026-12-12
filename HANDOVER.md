@@ -1,3 +1,37 @@
+# GlobalPulse v0.3.0 — Data Expansion
+
+Produkcja od 12.12.2026 08:11 CET na https://globalpulse.bieda.it/.
+Commit aplikacji 39ad7fcfe6be51853a678cd619ad4b1fcea3482b, gałąź
+feature/data-expansion-v030, baza a499029 z dokumentacją f9e9ac8.
+Tag v0.3.0 bez zmian. [Konfiguracja, aktywacja kluczy i rollback](docs/data-expansion.md),
+[katalog źródeł](docs/data-sources.md), [graf](docs/knowledge.md).
+Skrypt administracyjny umieszczony poza wydaniami w /opt/globalpulse/data-credentials.sh.
+
+Stan o 08:17 CET. Zakończyły się wszystkie 22 pierwsze publiczne zadania.
+W grafie 189 nowych serii, 3562 obserwacje z dowodami, 3766 węzłów i 3880
+relacji przypisanych do rozszerzenia. Eurostat 88/1667, GSCPI 1/23,
+ERA5 48/1440, IMF 42/422, EIA WPSR 10/10 (serie/obserwacje).
+Listy organizacji OFAC 10146 i UE 1850, stan początkowy bez zdarzeń.
+Porównano oba zbiory z pobranymi plikami oraz po jednej lub więcej wartości
+każdego aktywnego źródła z jego publikacją. Brak błędów dx_jobs.
+PortWatch wszedł w drugie okno, w kolejce 28 rekordów. Backfill trwa.
+EIA v2, GIE AGSI i ALSI, ENTSO-E oraz UN Comtrade oczekują na klucze.
+Ich kontrakty testowano lokalnie, brak potwierdzenia na koncie dostawcy.
+Po aktywacji sprawdź format, jednostki, ograniczenia i zajętość pierwszych
+próbek. Nie ogłaszaj zakończenia historii na podstawie pustej kolejki.
+
+165/165 testów, build, Chromium 375–1920 px, bez sprzętowego iOS.
+Kontrole produkcyjne obejmowały HTTPS 200, API bez sesji 401, quick_check ok,
+brak naruszeń FK, wybór danych dla Analyst, lokalne raporty wszystkich
+trzech typów w trybie odczytu. Bez płatnego testu. Zachowano 179 dokumentów
+i 79 wpisów rejestru (0,03320388 USD). SQLite 284,9 → 299,3 MiB,
+operacyjnie 303 MiB. Cgroup 172 MiB, średnie CPU w pierwszych 352 s
+około 4% rdzenia, chwilowe pauzy CPU i spowolnienia Resource Guard.
+Brak restartów i OOM. Bez zmian limitów, profilu i konfiguracji modelu.
+Kopia przed aktualizacją w /opt/globalpulse/pre-data-v030. Rollback
+przełącza wydanie i settings, pozostawia aktualną SQLite.
+Następny etap to odrębny audyt ogólny przed decyzją o poprawkach i v0.3.1.
+
 # GlobalPulse v0.3.0 — GUI & Knowledge Explorer Update
 
 Produkcja od 12.12.2026 03:10 CET, commit `a499029e4b95f70be273558f75c90c4843bfe680`,
