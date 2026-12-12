@@ -1,3 +1,4 @@
+import {installMonitor} from './monitor.mjs';
 export const VERSION='kg-3';
 export const DAY=86_400_000;
 export const types=['LOCATED_IN','PART_OF','MENTIONED_IN','OBSERVED_FOR','RELATED_TO','PRECEDES','SAME_TOPIC',
@@ -79,7 +80,9 @@ export function migrate(db) {
     CREATE TABLE IF NOT EXISTS kg_resource_metrics(hour INTEGER PRIMARY KEY,info TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS kg_daily_resources(day INTEGER PRIMARY KEY,info TEXT NOT NULL);
   `);
+  installMonitor(db);
 }
+
 
 export function registerInputs(db) {
   db.exec(`

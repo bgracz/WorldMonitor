@@ -1,3 +1,4 @@
+import {explore} from './explorer.mjs';
 import { parentPort,workerData } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { enforcePageBudget,resourceLimits } from './resources.mjs';
@@ -11,6 +12,11 @@ reviseTradeMentions(db);
 const scheduler=knowledgeScheduler(db,workerData.path);
 parentPort.postMessage({ready:true});
 parentPort.on('message',options=>{
+  if(options.request){
+    let data;
+    try{data=explore(db,options.path,options.query);}catch{}
+    parentPort.postMessage({request:options.request,data});return;
+  }
   try{parentPort.postMessage({result:scheduler.cycle(options)});}
   catch(error){parentPort.postMessage({error:error.errcode===5?'sqlite-zajęty':error.code||error.name});}
 });

@@ -1,3 +1,4 @@
+import {Masonry} from './masonry';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, ArrowDown, ArrowUpRight, CircleAlert, Crosshair, Globe2, Layers3, LockKeyhole, LogOut, Radio, RefreshCw, Search, Signal, X, Maximize, Minimize, Settings2, Star, Anchor } from 'lucide-react';
@@ -465,7 +466,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
         </section>
         {pagePanels.length>0&&<div className="side-rail">{panel(pagePanels[0])}</div>}
       </div>
-      <div className="panels-grid">{pagePanels.slice(1).map(panel)}</div>
+      <Masonry layout={JSON.stringify([pagePanels,prefs.closed])}>{pagePanels.slice(1).map(panel)}</Masonry>
       {explorer&&<DataExplorer key={startCountry} catalog={catalog} sources={data?.status||[]} pick={e=>pick(e,true)} startCountry={startCountry}
         onOpenCountry={code=>{setCountry(code);document.getElementById('mapa')?.scrollIntoView({behavior:'smooth'});}}/>}
       <footer><span>GlobalPulse v0.2.3</span><span>Retencja szczegółów: {data?.retention??'—'} dni</span></footer>

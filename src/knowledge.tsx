@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Activity, ArrowRight, Database, GitBranch, Move, Plus, Minus, Search } from 'lucide-react';
 import { api, number, stamp } from './model';
-import { resultHref, useRead } from './intelligence-data';
+import { resultHref } from './intelligence-data';
 import './knowledge.css';
 
 const root='/api/knowledge';
-const read=<T,>(path:string,interval=0)=>useRead<T>(path,interval,root);
+import {useGraph as read} from './kg-read';
+import {Monitor,Catalog,Refresh} from './monitor';
 const formatDate=(n?:number|null)=>n==null?'Brak daty':stamp.format(n);
 const mib=(n?:number)=>n==null?'—':(n/1048576).toLocaleString('pl-PL',{maximumFractionDigits:1})+' MiB';
 export const knowledgeHref=(id='')=>'#knowledge'+(id?'/'+encodeURIComponent(id):'');
@@ -96,23 +97,29 @@ function EntityDetails({id,edge,add}:{id:string;edge:(value:string)=>void;add:(v
 function Canvas({data,select,edge}:{data:Subgraph;select:(value:string)=>void;edge:(value:string)=>void}) {
   const [offset,setOffset]=useState({x:0,y:0,zoom:1});
   const anchored=useRef<{x:number;y:number;ox:number;oy:number}|null>(null);
-  useEffect(()=>setOffset({x:0,y:0,zoom:1}),[data.start]);
+  useEffect(()=>setOffset({x:0,y:0,zoom:window.innerWidth<600&&data.nodes.length<16?1.65:1}),[data.start]);
+  const slots=useRef({root:"",ids:[] as string[]});
   const positions=useMemo(()=>{
     const ids=data.nodes.map(x=>x.id).filter(id=>id!==data.start);
+    if(slots.current.root!==data.start)slots.current={root:data.start,ids:[]};
+    const list=slots.current.ids;
+    list.forEach((v,i)=>{if(!ids.includes(v))list[i]=''});
+    for(const id of ids)if(!list.includes(id)){const slot=list.indexOf('');if(slot<0)list.push(id);else list[slot]=id}
     const layout=new Map([[data.start,[450,255]]]);
-    ids.forEach((id,i)=>{
-      const ring=Math.floor(i/15)+1,size=Math.min(15,ids.length-(ring-1)*15);
-      const angle=(i%15)/size*Math.PI*2-Math.PI/2+.24*ring;
+    list.forEach((id,i)=>{if(!id)return;
+      const ring=Math.floor(i/15)+1,size=15;
+      const angle=((i%15)*7%15)/size*Math.PI*2-Math.PI/2+.24*ring;
       const r=56+ring*61;
       layout.set(id,[450+Math.cos(angle)*r*1.35,255+Math.sin(angle)*r*.78]);
     });
     return layout;
   },[data]);
   function pan(e:PointerEvent<SVGSVGElement>) {
-    if(!anchored.current)return;
+    const anchor=anchored.current;
+    if(!anchor)return;
     const scaling=900/e.currentTarget.getBoundingClientRect().width;
-    setOffset(old=>({...old,x:anchored.current!.ox+(e.clientX-anchored.current!.x)*scaling,
-      y:anchored.current!.oy+(e.clientY-anchored.current!.y)*scaling}));
+    setOffset(old=>({...old,x:anchor.ox+(e.clientX-anchor.x)*scaling,
+      y:anchor.oy+(e.clientY-anchor.y)*scaling}));
   }
   const zoom=(direction:number)=>setOffset(x=>({...x,zoom:Math.min(3,Math.max(.5,x.zoom+direction*.2))}));
   return <div className="kg-canvas">
@@ -123,8 +130,9 @@ function Canvas({data,select,edge}:{data:Subgraph;select:(value:string)=>void;ed
       if(e.target!==e.currentTarget)return;
       anchored.current={x:e.clientX,y:e.clientY,ox:offset.x,oy:offset.y};e.currentTarget.setPointerCapture(e.pointerId);
     }} onPointerMove={pan} onPointerUp={()=>{anchored.current=null;}} onPointerCancel={()=>{anchored.current=null;}}>
+      <defs><marker id="kg-arrow" viewBox="0 0 10 10" refX="19" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#79baba" d="M0 0L10 5L0 10Z"/></marker></defs>
       <g transform={`translate(${450+offset.x} ${255+offset.y}) scale(${offset.zoom}) translate(-450 -255)`}>
-        {data.edges.map(r=>{const a=positions.get(r.a),b=positions.get(r.b);return a&&b&&<line className={data.path.includes(r.id)?'path':''}
+        {data.edges.map(r=>{const a=positions.get(r.a),b=positions.get(r.b);return a&&b&&<line markerEnd={r.symmetric?undefined:"url(#kg-arrow)"} strokeDasharray={r.symmetric?"5 3":undefined} className={data.path.includes(r.id)?'path':''}
           key={r.id} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} onClick={()=>edge(r.id)}><title>{relationNames[r.type]} · {r.quality}/100</title></line>;})}
         {data.nodes.map(n=>{const p=positions.get(n.id)!;return <g className={'kg-node '+(n.id===data.start?'current':n.id===data.target?'target':'')}
           key={n.id} role="button" tabIndex={0} aria-label={n.name} transform={`translate(${p[0]} ${p[1]})`}
@@ -148,13 +156,20 @@ function Timeline({rows,select,edge}:{rows:TimelineRow[];select:(id:string)=>voi
 const caseNames={energy:'Energetyka i transport',trade:'Handel i infrastruktura',policy:'Geopolityka i gospodarka'};
 export function KnowledgeExplorer({selection}:{selection:string}) {
   const [rootId,setRootId]=useState(''),[target,setTarget]=useState(''),[inspect,setInspect]=useState(''),[edgeId,setEdgeId]=useState('');
-  const limits=read<{manualDepth:number}>('/limits');
+  const [discovery,filter]=useState('');
+  const [trail,remember]=useState<string[]>([]);
   const [lookup,setLookup]=useState(''),[entity,setEntity]=useState(''),[type,setType]=useState(''),[depth,setDepth]=useState('2');
   const [quality,setQuality]=useState('0'),[from,setFrom]=useState(''),[to,setTo]=useState(''),[historical,setHistorical]=useState(false);
   const [compare,setCompare]=useState<string[]>([]),[tab,setTab]=useState<'graph'|'timeline'|'cases'|'ops'>('graph'),[example,setExample]=useState('energy');
-  const searches=read<Node[]>(lookup.trim()?'/search?'+new URLSearchParams({q:lookup,entity}):'');
-  function select(id:string){setRootId(id);setInspect(id);setEdgeId('');setLookup('');setTab('graph');}
+  const limits=read<{manualDepth:number}>(tab==='graph'?'/limits':'');
+  const searches=read<Node[]>((tab==='graph'||tab==='timeline')&&lookup.trim()?'/search?'+new URLSearchParams({q:lookup,entity}):'');
+  function select(id:string){if(rootId&&id!==rootId)remember(x=>[...x.slice(-15),rootId]);setRootId(id);setInspect(id);setEdgeId('');setLookup('');setTab('graph');}
   function edge(id:string){setEdgeId(id);setTab('graph');}
+  useEffect(()=>{
+    if(tab!=='graph'||!(edgeId||rootId))return;
+    const frame=requestAnimationFrame(()=>document.querySelector(edgeId?'.kg-layout>section:last-child':'.kg-layout')?.scrollIntoView({block:'start'}));
+    return ()=>cancelAnimationFrame(frame);
+  },[edgeId,rootId,tab]);
   useEffect(()=>{if(selection.startsWith('relation:')){setEdgeId(selection);setTab('graph');}
     else if(selection){setRootId(selection);setInspect(selection);setEdgeId('');setTab('graph');}},[selection]);
   const filters=new URLSearchParams({depth,quality,entity,type,history:historical?'1':'0'});
@@ -166,7 +181,7 @@ export function KnowledgeExplorer({selection}:{selection:string}) {
   const resource=read<{title:string;note:string;nodes:Node[];timeline:TimelineRow[]}>(tab==='cases'?'/cases/'+example:'');
   const nodes=graph.data?.start===rootId?graph.data:null;
   return <div className="kg-screen">
-    <div className="segments kg-nav">{([['graph','Graf'],['timeline','Chronologia'],['cases','Ścieżki analityczne'],['ops','Zasoby']] as const).map(([id,label])=>
+    <Refresh/><div className="segments kg-nav">{([['graph','Graf'],['timeline','Chronologia'],['cases','Ścieżki analityczne'],['ops','Zasoby']] as const).map(([id,label])=>
       <button key={id} className={tab===id?'active':''} onClick={()=>setTab(id)}>{label}</button>)}</div>
     {tab==='ops'?<KnowledgeOperations/>:tab==='cases'?<section className="panel kg-box">
       <div className="segments">{Object.entries(caseNames).map(([id,label])=><button key={id} className={id===example?'active':''} onClick={()=>setExample(id)}>{label}</button>)}</div>
@@ -175,6 +190,7 @@ export function KnowledgeExplorer({selection}:{selection:string}) {
         <Timeline rows={resource.data.timeline} select={select} edge={edge}/></>}
       {resource.error&&<p className="error">{resource.error}</p>}
     </section>:<>
+      {tab==='graph'&&<Monitor filter={t=>{filter(t);const el=document.querySelector<HTMLDetailsElement>('#kb-changes');if(el){el.open=true;el.scrollIntoView()}}}/>}
       <section className="panel kg-box kg-controls"><div className="kg-fields">
         <label><Search size={14}/> Szukaj encji<input type="search" value={lookup} onChange={e=>setLookup(e.target.value)} placeholder="np. Brent, Polska, OPEC" maxLength={100}/></label>
         <label>Typ encji<select value={entity} onChange={e=>setEntity(e.target.value)}><option value="">Wszystkie typy</option>
@@ -192,17 +208,21 @@ export function KnowledgeExplorer({selection}:{selection:string}) {
           {rootId&&rootId!==x.id&&<button className="outline" onClick={()=>{setTarget(x.id);setLookup('');setTab('graph');}}>Cel ścieżki</button>}</div>)}
         {searches.data?.length===0&&<p>Brak dopasowań.</p>}
       </div>}</section>
+      {tab==='graph'&&<Catalog select={select} edge={edge} names={entityNames} filter={discovery} reset={()=>filter('')}/>}
       {tab==='timeline'?<section className="panel kg-box"><h2>Chronologia encji</h2>
         <div className="intel-chips">{compare.map(id=><button key={id} className="outline" onClick={()=>setCompare(compare.filter(x=>x!==id))}>{id} ×</button>)}</div>
         <Timeline rows={timeline.data||[]} select={select} edge={edge}/>{timeline.error&&<p className="error">{timeline.error}</p>}</section>:
       <div className="kg-layout"><section className="panel kg-box"><div className="kg-heading"><h2><GitBranch size={16}/> Podgraf</h2>
+        {trail.length>0&&<button className="outline" onClick={()=>{select(trail.at(-1)!);remember(trail.slice(0,-1))}}>← Poprzedni graf</button>}
+        <button className="outline" onClick={()=>document.getElementById('kb-list')?.scrollIntoView()}>Lista encji</button>
         {target&&<button className="outline" onClick={()=>setTarget('')}>Usuń cel ścieżki</button>}</div>
         {!rootId&&!edgeId&&<div className="intel-chips"><button className="outline" onClick={()=>select('fred:DCOILBRENTEU')}>Brent</button>
           <button className="outline" onClick={()=>select('sector:shipping')}>Transport morski</button>
           <button className="outline" onClick={()=>select('topic:trade')}>Handel</button></div>}
         {graph.error&&rootId&&<p className="error" role="status">{graph.error}</p>}
         {nodes&&<><Canvas data={nodes} select={select} edge={edge}/>
-          <p className="intel-note">{nodes.nodes.length} encji · {nodes.edges.length} relacji{nodes.truncated?' · Osiągnięto limit podgrafu':''}</p>
+          <p className="intel-note">{nodes.nodes.length} encji · {nodes.edges.length} relacji{nodes.truncated?' · Osiągnięto limit czasu lub rozmiaru. Wynik nie obejmuje całej bazy':''}</p>
+          <p className="intel-note">→ kierunkowa · ↔ symetryczna · {Array.from(new Set(nodes.nodes.map(n=>entityNames[n.type]))).join(' · ')}. Brak ścieżki w tym widoku nie wyklucza połączenia w bazie.</p>
           {target&&<div><h3>Ścieżka w badanym podgrafie</h3>{nodes.path.length?nodes.path.map((id,i)=><button className="outline" key={id}
             onClick={()=>edge(id)}>{i+1}. {relationNames[nodes.edges.find(x=>x.id===id)?.type||'']}</button>):<p>Brak ścieżki w zadanym limicie.</p>}</div>}
           <details><summary>Relacje i dowody</summary><div className="kg-edge-list">{nodes.edges.map(x=><button className="outline" key={x.id}
@@ -216,7 +236,7 @@ export function KnowledgeExplorer({selection}:{selection:string}) {
 }
 
 export function KnowledgeInsights({active}:{active:boolean}) {
-  const view=read<{items:Insight[]}>(active?'/insights':'',60_000);
+  const view=read<{items:Insight[]}>(active?'/insights':'',30_000);
   return <div className="intel-pad kg-insights"><a className="outline" href={knowledgeHref()}><GitBranch size={13}/> Otwórz Knowledge Graph <ArrowRight size={13}/></a>
     {view.error?<p className="error">{view.error}</p>:view.data?.items.length?<ul>{view.data.items.slice(0,5).map(r=><li key={r.id}>
       <a href={knowledgeHref(r.id)}>{r.aName} ↔ {r.bName}</a>

@@ -4,6 +4,17 @@ import { profiles,resourceLimits } from './resources.mjs';
 import { state } from './storage.mjs';
 
 export function startKnowledge(store,path,{enabled=true}={}) {
+  const pending=new Map();
+  let serial=0;
+  function read(path,query){
+    if(!ready||!worker||pending.size>=4)throw Error('busy');
+    return new Promise((resolve,reject)=>{
+      const request=++serial;
+      const timer=setTimeout(()=>{pending.delete(request);reject(Error('timeout'));},4000);
+      pending.set(request,x=>{clearTimeout(timer);pending.delete(request);if(x)resolve(x);else reject(Error('read'));});
+      worker.postMessage({request,path,query});
+    });
+  }
   let worker,timer,ready=false,task=null,stopped=false,latest=null,error=null,waiting=false,maintenance=false,forceSummary=false,retries=0;
   let restartDelay=5000;
   const loop=monitorEventLoopDelay({resolution:40});
@@ -44,6 +55,7 @@ export function startKnowledge(store,path,{enabled=true}={}) {
     worker=instance;
     instance.on('message',message=>{
       if(instance!==worker||stopped)return;
+      if(message.request){pending.get(message.request)?.(message.data);return;}
       if(message.ready){ready=true;restartDelay=5000;run();return;}
       waiting=false;
       task=null;
@@ -82,7 +94,7 @@ export function startKnowledge(store,path,{enabled=true}={}) {
     return true;
   }
   let reportAt=0;
-  return {change,status:()=>({ready,enabled,task,latest,error,maintenance}),stop:()=>{
+  return {read,change,status:()=>({ready,enabled,task,latest,error,maintenance}),stop:()=>{
     stopped=true;clearTimeout(timer);loop.disable();worker?.terminate().catch(()=>{});
   }};
 }

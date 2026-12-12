@@ -25,3 +25,10 @@ razem z testami odwołań, liczb, dat i izolacji błędnych ustaleń. Nie publik
 odpowiedzi bez pewnego rozliczenia. Powtórzenie planowego briefingu wymaga
 osobnej rezerwacji i powiązania retry_of. Odtworzenie historyczne ogranicz
 do informacji dostępnych przed końcem raportu. Zachowuj poprzednie dokumenty.
+
+Rewizja GUI & Knowledge Explorer zachowuje lokalny format preferencji paneli.
+Testuj odstępy po zmianie wysokości bez przenoszenia paneli podczas odczytu.
+Wskaźniki grafu muszą odróżniać stan, utworzenia i zmianę netto. Zachowuj
+oryginalne znaczenie historycznych pomiarów UTC oraz granice Europe/Warsaw.
+Zapytania katalogowe wykonuje istniejący worker. Nie dodawaj wywołań modelu
+do monitoringu. Zasady i benchmark opisuje docs/knowledge.md.

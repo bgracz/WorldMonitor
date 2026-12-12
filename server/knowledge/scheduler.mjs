@@ -1,3 +1,4 @@
+import {monitor} from './monitor.mjs';
 import { performance } from 'node:perf_hooks';
 import { buildGraph } from './graph.mjs';
 import { DAY,state,transaction,VERSION } from './storage.mjs';
@@ -13,6 +14,7 @@ const phases=[7,30,90];
 
 export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
   const saved=state(db),graph=buildGraph(db,{windows});
+  const observe=monitor(db);
   const select=db.prepare('SELECT * FROM kg_inbox ORDER BY queued,kind,source_row LIMIT ?');
   const dequeue=db.prepare('DELETE FROM kg_inbox WHERE kind=? AND source_row=?');
   const reads=Object.fromEntries(Object.entries(inputs).map(([k,[table]])=>[k,db.prepare('SELECT * FROM '+table+' WHERE rowid=?')]));
@@ -23,7 +25,8 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
     VALUES(?,?,?,?,?,?,?,1) ON CONFLICT(day) DO UPDATE SET processed=processed+excluded.processed,added=added+excluded.added,
     updated=updated+excluded.updated,rejected=rejected+excluded.rejected,contested=contested+excluded.contested,
     elapsed_ms=elapsed_ms+excluded.elapsed_ms,batches=batches+1`);
-  let lastSample=0;
+  // Avoid repeating dbstat at startup when a recent hourly snapshot exists.
+  let lastSample=db.prepare("SELECT json_extract(info,'$.at') at FROM kg_resource_metrics ORDER BY hour DESC LIMIT 1").get()?.at||0;
   let previousCpu=null;
   let batchMs=0;
   let guardReason=null;
@@ -209,6 +212,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
       }
     }
     if(!guard.pause&&(forceSummary||t-lastSample>(lastSample?3600_000:300_000)))summary=stats(sample,t);
+    try{observe(t,sample,task,count,guard,settings.paused,batchMs);}catch(e){if(e.errcode!==5)throw e;}
     return {t,sample,guard,settings,task,count,summary,maintenance:saved.get('maintenance'),
       progress:saved.get('backfill'),olderQuotes:saved.get('backfill-quotes-730-v1'),batchMs,work:{...statsOfWork},delay:guard.pause?15_000:task==='oczekiwanie'?8_000:profile.delay};
   }

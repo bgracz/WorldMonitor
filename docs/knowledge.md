@@ -168,3 +168,85 @@ Porównanie partii po wdrożeniu uruchamia `node scripts/resource-profile.mjs
 próbkę zdarzeń, grup i notowań do trzech baz w pamięci, bez wywołań modelu
 i bez zmian profilu produkcji. Czas pakietu obejmuje też zatwierdzenie i
 wpływ schedulera systemowego. Nie jest ścisłym limitem transakcji.
+
+## v0.3.0 · GUI & Knowledge Explorer Update
+
+Dashboard zachowuje identyfikatory paneli, ich kolejność, zwinięcia i ukrycia
+w aktualnych preferencjach (bez migracji). Mapa, boczny panel i szeroki Feed
+pozostają na swoich miejscach. Masonry przypisuje kolejne widoczne karty do
+najkrótszej kolumny. Przy zwykłej zmianie wysokości ResizeObserver przesuwa
+tylko karty pod nią. Zmiana liczby kolumn, kolejności, widoczności i zwinięć
+pozwala przydzielić miejsca ponownie. Odstęp wynosi 8 px. Progi CSS to 810,
+1130 i 1740 px.
+
+W AI → Knowledge Graph otwórz historię lub jakość. Suwak wykresu wybiera
+pomiar, a przyciski serii przełączają ich widoczność. Kliknięcie typu
+relacji otwiera zmiany tego typu. Karta domeny filtruje listę encji.
+Nazwa otwiera podgraf. Linia ciągła ma kierunek, przerywana jest symetryczna.
+Powrót do listy zachowuje filtry w bieżącym widoku. Wybór nowego korzenia
+centruje graf. Odczyt tego samego korzenia zachowuje pozycje i powiększenie.
+
+### Dane i interpretacja
+
+* kg_flow zawiera stan początkowy i przyrostowe liczniki INSERT i DELETE
+  dla encji, relacji, obserwacji i dowodów. Triggery działają w transakcji
+  zmiany. Widoczny stan encji pomija nieaktywne. Obejmuje grupy, pomiary
+  i twierdzenia. Obserwacje obejmują wersje. Relacje obejmują krawędzie
+  techniczne. Zmiana netto to różnica stanów. Utworzenia i usunięcia
+  wynikają z różnic odpowiednich liczników.
+* kg_rollup przechowuje tylko agregaty. Próbka kolejki przed każdą partią
+  workera (typowo 1,35 s w BALANCED, 8 s bez pracy, 15 s przy pauzie).
+  Zapis co około minutę oraz przy zmianie okresu. Restart może utracić
+  niezapisane próbki ostatniej minuty, bez utraty liczników przepływu.
+  Godziny UTC przez 90 dni, doby Europe/Warsaw przez 730 dni. Dobowy
+  punkt odniesienia to ostatni pomiar z 90 sekund przed północą.
+  Przy braku wiarygodnej próbki lub zerowym mianowniku brak procentu.
+  Pierwsza i bieżąca doba mogą być niepełne. Dane do 7 dni są godzinowe.
+  Starsze migawki kg_resource_metrics i kg_daily_resources zachowują czas
+  pomiaru UTC. Ich zmiany netto są opisane osobno. Bez interpolacji.
+* Kolejka to kg_inbox, wiek od najstarszego queued, maksimum zaobserwowane
+  i średnia arytmetyczna próbek. Pauzy i spowolnienia to liczby próbek,
+  nie czas trwania. Tempo mierzy rekordy na sekundę pracy partii.
+  Dane live i historia liczone oddzielnie. Porównanie stanu w ostatnich
+  trzech okresach nie określa kompletności źródeł. Praca archiwalna ma
+  własne kursory. kg_daily_metrics pozostaje w UTC.
+* Worker odczytuje strukturę i jakość co 5 minut przy dostępnych zasobach.
+  Wykresy korzystają z ostatniej próbki okresu. Dla wcześniejszych pomiarów
+  dostępne są tylko udokumentowane i sporne. Rozkład wsparcia liczy
+  bezpośrednie wpisy support, przeciwne dowody liczy oddzielnie. Brak
+  wsparcia wymaga sprawdzenia. Rozpoznane origin pomijają nieznane
+  pochodzenie medialne i nie stanowią gwarancji niezależności.
+  Rozmiar KG to suma stron z dbstat przypisanych do nazw kg_ w istniejącej
+  migawce godzinowej, bez automatycznych indeksów o innych nazwach.
+* Katalog v1 filtruje aktywne encje po typach i jawnych identyfikatorach.
+  Relacje domeny to unikalne krawędzie dotykające jej członków. Obszary
+  mogą się nakładać. Ranking liczy różne krawędzie z aktualizacją w oknie
+  24 h, 7 lub 30 dni. Rozdziela pierwsze zapisy od aktualizacji, wyłącza
+  węzły pomiarów i twierdzeń. Może zawierać backfill, którego nie można
+  wiarygodnie oddzielić w starych rekordach. Utworzenie encji przybliża
+  first_seen. Zmiana statusu wymaga zachowanej wcześniejszej rewizji.
+  Nowy dowód bez zapisu rodzaju zmiany pozostaje zwykłą aktualizacją.
+
+### Odczyty GET /api/knowledge
+
+Wymagana sesja. overview zwraca liczniki i stan workera, growth?days=
+przyjmuje 1, 7, 30, 90, 365, 730. domains daje katalog. entities przyjmuje
+q (prefiks nazwy lub aliasu), country, region, type, domain, first, since
+(daty UTC), minimalne links, proofs, samples i sort spośród recent, name,
+first, links, proofs, samples. activity?days=1,7,30 wybiera pojedynczy zakres.
+discoveries domyślnie preferuje tematyczne i strukturalne zależności,
+all=1 obejmuje wszystkie, type ogranicza do jednego typu. Obie listy
+używają page od zera, 25 pozycji. Błędne parametry zwracają 400.
+Cache obejmuje maksymalnie 40 kluczy, odpowiednio 4 s dla liczników,
+120 s dla katalogu i aktywności, 24 s dla pozostałych. Odczyty ciężkie
+działają na jednym istniejącym workerze, maksymalnie cztery w toku.
+Po 4 s API może zwrócić 503. Polling 30 s i 20 s dla zasobów zatrzymuje
+się w tle, powrót uruchamia odczyt. Ręczne odświeżenie respektuje cache.
+Równoczesne identyczne żądania współdzielą wynik. Preferencja gp.knowledge.poll
+jest lokalna. Odczyty nie uruchamiają AI.
+
+Zrzuty z testowej bazy Chromium w [docs/gui](gui/) przedstawiają Dashboard
+i graf przed zmianą i po niej, w tym rozwinięte widoki na telefonie.
+Następne etapy to audyt ogólny, ocena poprawek, v0.3.1 Statistical Intelligence,
+v0.3.2 Causal & Hypothesis Engine i v0.3.3 Adaptive Learning & Risk Index.
+Układ i eksplorator są już częścią v0.3.0.

@@ -19,7 +19,7 @@
 .kg-search-results>div{margin:4px 0}
 .kg-heading{justify-content:space-between}
 .kg-canvas{position:relative;background:#0b141a;border:1px solid #30434b;overflow:hidden;margin-top:8px}
-.kg-canvas svg{width:100%;height:clamp(240px,42vh,490px);display:block;touch-action:none;cursor:grab}
+.kg-canvas>svg{width:100%;height:clamp(240px,42vh,490px);display:block;touch-action:none;cursor:grab}
 .kg-canvas line{stroke:#49777e;stroke-width:2;cursor:pointer}
 .kg-canvas line:hover,.kg-canvas line.path{stroke:#d9af66;stroke-width:4}
 .kg-node{cursor:pointer;outline:none}
@@ -54,5 +54,5 @@
   .kg-box button,.kg-mini-link{min-height:36px}
   .kg-insights li{padding:10px 0}
   .kg-trends,.kg-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .kg-canvas svg{height:250px}
+  .kg-canvas>svg{height:250px}
 }

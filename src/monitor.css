@@ -1,0 +1,38 @@
+.kg-screen{gap:7px;grid-template-columns:minmax(0,1fr)}
+.km,.km-count,.km-card{min-width:0;background:#101b23;border:1px solid #293b47;border-radius:4px;padding:9px;color:#dce7ed;font-size:13px;font-variant-numeric:tabular-nums}
+.km-tools,.km-tools button,.km button,.km-count{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.km-tools{margin:4px 0;gap:7px;font-size:13px}
+.km-tools button,.km button{font:inherit;color:#c5d6e0;line-height:1.4;padding:5px 8px;border:1px solid #314653;border-radius:4px;background:#15242e;text-align:left;overflow-wrap:anywhere;max-width:100%}
+.km-tools button.on,.km button:hover,.km-tools button:hover{color:#7eeed3;border-color:#388671;background:#193737}
+.km-tools button:disabled{opacity:.45}
+.km small,.km-count small,.km-tools small{color:#a7bac7;font-size:12px;line-height:1.55}
+.km summary{cursor:pointer;font-weight:600;line-height:1.6}
+.km[open]>summary{margin-bottom:8px}
+.km-counters,.km-split,.km-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.km-split{grid-template-columns:repeat(2,minmax(0,1fr))}
+.km-split>section{min-width:0;padding:6px}
+.km-grid{grid-template-columns:repeat(auto-fit,minmax(min(223px,100%),1fr))}
+.km-count{border-top-width:2px;position:relative}
+.km-count strong,.km-count small{width:100%}
+.km-count strong{font-size:clamp(20px,2vw,26px);font-weight:550}
+.km-spark{position:absolute;width:37%;right:7px;top:31%}
+.km-spark svg,.km-plot svg{width:100%;height:34px}
+.km-plot svg{height:115px;display:block}
+.km-plot input{width:100%;accent-color:#58d4bd}
+.km-plot span{display:inline-block;margin-left:6px}
+.km select,.km input{max-width:100%;min-width:0}
+.km select{background:#15242e;color:#dbe5ed;padding:6px;border:1px solid #385260}
+.km-card{background:#0d171e;padding:6px}
+.km-card>button{width:100%;padding:5px 3px;color:#e0eaf0;border:0;background:transparent}
+.km-card strong{margin-left:auto;color:#6bdbc0}
+.km-card div{display:flex;gap:3px;overflow:auto}
+.km-card div button{font-size:12px;white-space:nowrap;flex:none;padding:3px 6px}
+.km-scroll{max-height:250px;overflow:auto}
+.km-row{display:block!important;width:100%;margin:4px 0}
+.km-row small{display:block}
+.km .kg-fields label{min-width:0;max-width:100%}
+.km .kg-fields label:first-child{display:grid}
+.kg-layout,.km{scroll-margin:80px}
+@media(max-width:850px){.km-counters{grid-template-columns:repeat(2,minmax(0,1fr))}.km-split{grid-template-columns:minmax(0,1fr)}.km button,.km-tools button,.km-card div button,.km summary{min-height:36px}.km-spark{width:25%}.km-tools small{width:100%}.km .kg-fields label{flex:1 1 124px}.km input,.km select{font-size:16px;width:100%}.km .kg-fields{align-items:stretch}}
+.kg-layout>section{scroll-margin:80px}
+@media(max-width:600px){.kg-screen .kg-nav button,.kg-screen .kg-canvas-tools button{min-height:36px;min-width:36px}.km-count strong{font-size:20px}.km-count{padding:7px}.km-count small{font-size:12px}.km-grid .km-card div button{min-height:34px}}

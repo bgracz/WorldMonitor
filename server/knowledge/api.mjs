@@ -1,3 +1,4 @@
+import {explore,validQuery} from './explorer.mjs';
 import { graphQueries,graphFilters,validId } from './queries.mjs';
 import { state,VERSION } from './storage.mjs';
 import { graphLimits,profiles,resourceLimits,retention,thresholds } from './resources.mjs';
@@ -11,6 +12,29 @@ export function knowledgeApi(app,store,engine) {
     if(!engine.status().ready)return res.status(503).json({error:'Knowledge Engine jeszcze się uruchamia.'});
     next();
   });
+  const cache=new Map();
+  for(const name of ['overview','growth','domains','activity','discoveries','entities']){
+    app.get(root+'/'+name,async(req,res)=>{
+      const query=req.query;
+      if(!validQuery(name,query))return res.status(400).json({error:'Niepoprawne parametry.'});
+      const key=name+JSON.stringify(Object.entries(query).sort());
+      let hit=cache.get(key);
+      try{
+        if(!hit||Date.now()>hit.until){
+          const heavy=['domains','activity','entities'].includes(name);
+          const data=heavy&&engine.read?engine.read(name,query):explore(db,name,query);
+          hit={data,until:Date.now()+({overview:4000,activity:120000,domains:120000}[name]||24000)};
+          if(cache.size>=40)cache.delete(cache.keys().next().value);
+          cache.set(key,hit);
+        }
+        const data=await hit.data;
+        if(name!=='overview')return res.json(data);
+        const {latest,error}=engine.status();
+        const {sample,progress,olderQuotes,guard,settings,work,task,t}=latest||{};
+        res.json({...data,worker:{progress,olderQuotes,guard,settings,work,task,t,error,loop:sample?.loopDelay}});
+      }catch{cache.delete(key);res.status(503).json({error:'Odczyt chwilowo niedostępny.'});}
+    });
+  }
   const reply=(res,item)=>item==null?res.status(404).json({error:'Brak w grafie.'}):res.json(item);
   app.get(root+'/limits',(req,res)=>res.json(graphLimits));
   app.get(root+'/search',(req,res)=>res.json(queries.search(req.query.q,req.query.entity)));
@@ -27,7 +51,7 @@ export function knowledgeApi(app,store,engine) {
   });
   app.get(root+'/cases/:name',(req,res)=>reply(res,queries.caseView(req.params.name)));
   app.get(root+'/insights',(req,res)=>{
-    if(!insightCache||Date.now()-insightCache.at>60_000)insightCache={at:Date.now(),items:queries.insights()};
+    if(!insightCache||Date.now()-insightCache.at>25_000)insightCache={at:Date.now(),items:queries.insights()};
     res.json(insightCache);
   });
   app.get(root+'/operations',(req,res)=>{
@@ -41,7 +65,7 @@ export function knowledgeApi(app,store,engine) {
       overviewCache={at:now,summary:hour?JSON.parse(hour.info):null,disk,daily};
     }
     res.json({...overviewCache,...status,settings:state(db).get('settings',{profile:'BALANCED',paused:false}),
-      thresholds,profiles,resourceLimits,retention,graphLimits,revision:'Briefing Intelligence & AI Reliability',release:process.env.GP_RELEASE||'dev',version:VERSION,context:process.env.GP_KG_AI_CONTEXT==='1'});
+      thresholds,profiles,resourceLimits,retention,graphLimits,revision:'GUI & Knowledge Explorer Update',release:process.env.GP_RELEASE||'dev',version:VERSION,context:process.env.GP_KG_AI_CONTEXT==='1'});
   });
   app.post(root+'/control',(req,res)=>{
     if(!['pause','resume','maintenance','profile','report'].includes(req.body?.action))return res.sendStatus(400);

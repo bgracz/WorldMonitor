@@ -88,3 +88,5 @@
   .layer-manager{position:fixed;inset:auto 0 0;width:100%;max-height:min(76dvh,600px);border-radius:8px 8px 0 0;z-index:1140}.terminal .map-panel:has(.layer-manager){overflow:visible}
   .layer-switch{min-height:38px}.layer-star,.layer-group-head button{min-height:36px}.country-context{position:fixed;inset:auto 4px 4px;width:auto;z-index:1150;max-height:73dvh}.country-context .country-grid{grid-template-columns:1fr}.country-context .country-scroll{max-height:130px}
   .terminal .work-panel-controls button{min-width:27px;min-height:30px}.terminal .panel-actions .muted.small{font-size:10px}}
+.panels-grid.masonry{position:relative;gap:8px;margin-top:8px}.masonry>.work-panel{position:absolute;min-width:0;max-width:100%}
+.masonry .work-panel>.source-center{max-height:clamp(420px,55vh,600px);overflow:auto}.masonry .source-center>.panel-title{position:sticky;top:0;background:#111e26;z-index:2}
