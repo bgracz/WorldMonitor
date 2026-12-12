@@ -250,3 +250,34 @@ i graf przed zmianą i po niej, w tym rozwinięte widoki na telefonie.
 Następne etapy to audyt ogólny, ocena poprawek, v0.3.1 Statistical Intelligence,
 v0.3.2 Causal & Hypothesis Engine i v0.3.3 Adaptive Learning & Risk Index.
 Układ i eksplorator są już częścią v0.3.0.
+
+### Pomiary 12.12.2026
+
+Chromium na bazie testowej, mediana 7 rozmiarów ekranu. Od nawigacji przez
+logowanie do widocznego Feed 578 → 489 ms (mediana 6 żądań API w obu).
+Przed zmianą pusty ekran grafu z nagłówkiem 217 ms przed zainicjowaniem
+odczytów. Po zmianie 354 ms do widocznych liczników (6 żądań). Punkty
+końcowe są różne. Przy 1440 px na tych samych danych zrzut Dashboardu
+po skalowaniu do szerokości 1080 miał wysokość 1670 → 1455 px.
+
+Express po lokalnym gnieździe Unix na izolowanej kopii SQLite na Mikrusie,
+20 powtórzeń z cache, jedno wejście zimne i grupa trzech równoczesnych.
+Czasy w ms, wielkość JSON przed kompresją. To test API bez kosztów sieci.
+
+| GET | Zimny | p50 | p95 | Maks. z 3 | B |
+|---|---:|---:|---:|---:|---:|
+| overview | 17,8 | 0,7 | 2,7 | 3,4 | 1736 |
+| growth 7 dni | 2,5 | 0,9 | 3,4 | 1,4 | 7176 |
+| domains | 1821,1 | 0,5 | 1,6 | 2,3 | 3147 |
+| activity 24 h | 173,8 | 0,4 | 1,5 | 1 | 752 |
+| discoveries | 4,2 | 0,5 | 19,9 | 1,9 | 10241 |
+| entities | 6,1 | 0,4 | 0,9 | 1,1 | 5305 |
+| entities wg dowodów | 802,5 | 0,5 | 7 | 2,1 | 4782 |
+
+Opóźnienie p95 pętli w tym teście 14,4 ms przy rozdzielczości 10 ms.
+Przed wdrożeniem ostatnia próbka produkcyjna wyniosła 41,8 ms przy
+rozdzielczości 40 ms. Porównanie tych prób nie mierzy zmiany wydajności.
+EXPLAIN QUERY PLAN potwierdził indeksy kg_visible i kg_edge_type_time.
+Cztery nowe indeksy jawne zajmowały około 3,5 MiB, tabele kg_flow i
+kg_rollup po 4 KiB przy inicjalizacji. Obserwuj koszt sortowania po
+dowodach i czasy zimnego katalogu w trakcie audytu.

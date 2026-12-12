@@ -1,3 +1,45 @@
+# GlobalPulse v0.3.0 — GUI & Knowledge Explorer Update
+
+Produkcja od 12.12.2026 03:10 CET, commit `a499029e4b95f70be273558f75c90c4843bfe680`,
+gałąź `feature/gui-knowledge-explorer-v030`, https://globalpulse.bieda.it/#knowledge.
+Wersja oparta na c82e3a9 i jego dokumentacji. Tag v0.3.0 pozostał na 2c1308b.
+[Metryki i obsługa](docs/knowledge.md) · [obrazy z testów](docs/gui/).
+Zmiany obejmują Masonry, monitor i eksplorator. Bez zmian w regułach relacji
+i PREMIUM. Wykonano build, 150 testów Node, Chromium na siedmiu rozmiarach,
+testy przeciągania, powrotu po błędzie, ukrycia karty, odświeżania i zoomu.
+Nie testowano WebKit ani fizycznego telefonu. Szeroki graf ma limity,
+a rozmieszczenie etykiet na ekranie dotykowym wymaga czasem powiększenia.
+
+Produkcja po przełączeniu miała 38 359 aktywnych encji, 63 370 relacji,
+18 109 odczytów, 18 446 dowodów, 10 obszarów. Pierwsze 9 próbek obejmowało
+10 przetworzonych rekordów, jeden pomiar pauzy i trzy spowolnienia.
+Szczyt próbki 10, ostatnia kolejka 0. Historia grup domknięta (45 845),
+notowania 4921, kursory zachowane. Dostępne 32 stare próbki od 10.12
+19:15 CET. Dane o tworzeniu i usuwaniu, pełna jakość, średnie i maksima
+kolejki dopiero od 12.12 03:10. Pełny dobowy punkt odniesienia wymaga
+pomiaru przed północą. Zachowane 163 dokumenty i 72 wpisy kosztowe
+(0,02819826 USD). HTTPS 200 i 401 bez sesji na nowych trasach.
+quick_check ok, brak naruszeń kluczy obcych.
+
+SQLite przed/po 268,7/272,5 MiB. RSS 232,5/173,3 MiB i cgroup 235,5/219,5
+MiB. CPU średnio 1,27% od poprzedniego startu i 4,02% przez pierwsze 68 s
+nowego wydania. Te okresy różnią się długością. Brak OOM i restartów.
+Worker BALANCED, nie podnoszono limitów. Nowy katalog i ranking są cięższe
+przy zimnym odczycie. Pierwsza próba na kopii podczas startu dała 503.
+Dodano ponowienie przejściowego błędu i wykorzystanie niedawnego pomiaru
+zamiast ponownego dbstat na starcie. Obserwuj czas odczytu i pauzy.
+
+Rollback po zatrzymaniu globalpulse.service przełącza /opt/globalpulse/current
+na ścieżkę z /opt/globalpulse/pre-gui-v030/release. Przywróć ustawienia
+z settings w tym samym katalogu, uruchom usługę i sprawdź HTTPS, rejestr
+i kursory. Zostaw aktualną SQLite z addytywnymi tabelami. Kopia online
+final.sqlite przeszła quick_check i kontrolę FK. Tylko na wypadek uszkodzenia.
+Nie cofaj rozliczeń. Po zmianie sprawdź odczyt plików jako globalpulse.
+
+Kolejny etap to odrębny audyt ogólny i zatwierdzenie poprawek. Później
+Statistical Intelligence v0.3.1, Causal & Hypothesis Engine v0.3.2,
+Adaptive Learning & Risk Index v0.3.3. Nie powtarzaj wdrożenia GUI.
+
 # GlobalPulse v0.3.0 · Briefing Intelligence & AI Reliability
 
 Gałąź `feature/briefing-intelligence-v030`, baza wykonawcza `e1039be`.
