@@ -6,11 +6,12 @@ import {migrate,transaction} from './knowledge/storage.mjs';
 import {knowledgeScheduler} from './knowledge/scheduler.mjs';
 import {iso,day,point} from './data/public.mjs';
 import {stage} from './data/store.mjs';
-import {ready,jobs,span} from './data/engine.mjs';
+import {ready,jobs,span,dataEngine} from './data/engine.mjs';
 import {summary} from './data/api.mjs';
 import {compare,readList} from './data/lists.mjs';
 import {picks} from './data/context.mjs';
 import {indicators} from './intelligence/briefing.mjs';
+import {tradePeriods} from './data/licensed.mjs';
 const get=id=>jobs.find(x=>x.id===id),date='2026-03-29';
 const parse=(j,d)=>j.parse(j,d);
 test('Eurostat JSON-stat · zero, flag, missing, unit and date',()=>{
@@ -53,9 +54,84 @@ test('ENTSO-E 15 and 60 minute resolution, UTC day on both DST transitions',()=>
  assert.throws(()=>j.parse(j,'<!DOCTYPE x>'+xml,a,a));assert.throws(()=>j.parse(j,xml.replace('MAW','MWH'),a,a));
  }
 });
-test('Comtrade reported flows and estimated mass',()=>{
- const j=get('HS616M'),r={reporterCode:616,partnerCode:0,flowCode:'M',cmdCode:'2709',classificationCode:'H6',period:202601,isReported:true,primaryValue:12,netWgt:4,isNetWgtEstimated:true};
- assert.equal(parse(j,{data:[r]})[1].quality,'estimate');assert.throws(()=>parse(j,{data:[{...r,period:2026}]}));
+const comtradePeriod=['2026-01-01','2026-02-01'];
+const comtradeRow={
+ typeCode:'C',freqCode:'M',reporterCode:616,partnerCode:0,partner2Code:0,customsCode:'C00',motCode:0,mosCode:'0',
+ flowCode:'M',cmdCode:'2709',classificationCode:'H6',classificationSearchCode:'HS',isOriginalClassification:true,
+ period:'202601',isReported:false,isAggregate:true,primaryValue:12,netWgt:4,isNetWgtEstimated:true,qty:0,qtyUnitCode:-1
+};
+const comtradeBody=(...data)=>({count:data.length,data,error:''});
+const parseTrade=(...rows)=>get('HS616M').parse(get('HS616M'),comtradeBody(...rows),...comtradePeriod);
+test('Comtrade keeps officially published aggregates with their provenance and distinct estimated weight',()=>{
+ const result=parseTrade(comtradeRow,{...comtradeRow,cmdCode:'8541',qty:3,qtyUnitCode:5,qtyUnitAbbr:'u',isQtyEstimated:false});
+ assert.equal(result.partial,null);
+ assert.deepEqual(result.rows.slice(0,2).map(x=>[x.value,x.unit,x.quality]),[
+  [12,'USD','agregat UN Comtrade'],[4,'kg','agregat UN Comtrade · estimate']
+ ]);
+ assert.equal(result.rows.at(-1).unit,'u');
+ const reported=parseTrade({...comtradeRow,isReported:true,isAggregate:false,primaryValue:0,netWgt:0});
+ assert.deepEqual(reported.rows.map(x=>[x.value,x.quality]),[[0,'reported']]);
+});
+test('Comtrade validates periods, actual dimensions, original HS version and rejects ambiguous duplicates individually',()=>{
+ const result=parseTrade(
+  comtradeRow,{...comtradeRow,primaryValue:13},
+  {...comtradeRow,cmdCode:'87',period:'202613'},{...comtradeRow,cmdCode:'84',partner2Code:156},
+  {...comtradeRow,cmdCode:'10',isOriginalClassification:false},{...comtradeRow,cmdCode:'27',classificationCode:'HS'},
+  {...comtradeRow,cmdCode:'72',netWgt:-5},{...comtradeRow,cmdCode:'8542',isAggregate:false},
+  {...comtradeRow,cmdCode:'74',qty:7,qtyUnitCode:7,qtyUnitAbbr:'u'}
+ );
+ assert.match(result.partial,/sprzeczny duplikat/);
+ assert.match(result.partial,/okres poza zakresem/);
+ assert.match(result.partial,/wymiary poza zakresem/);
+ assert.match(result.partial,/nieznana klasyfikacja/);
+ assert.match(result.partial,/niepoprawna wartość/);
+ assert.match(result.note,/konwersja HS/);
+ assert.match(result.note,/pochodzenia/);
+ assert.match(result.note,/jednostki/);
+ assert.deepEqual(result.rows.map(x=>x.dimensions.code+' '+x.unit),['2709 kg','72 USD','74 USD','74 kg']);
+});
+test('Comtrade rejects truncated pages and bad provider counts, accepts explicitly empty responses',()=>{
+ const j=get('HS616M');
+ assert.throws(()=>j.parse(j,comtradeBody(...Array(500).fill(comtradeRow)),...comtradePeriod),/limit 500/);
+ assert.throws(()=>j.parse(j,{...comtradeBody(comtradeRow),count:2},...comtradePeriod),/licznik/);
+ assert.throws(()=>j.parse(j,{...comtradeBody(comtradeRow),error:'possibly sensitive'},...comtradePeriod),/błąd w treści/);
+ assert.match(parseTrade().note,/Brak rekordów/);
+ const params=new URL(j.request('2026-01-27','2026-05-26','fixture')[0]).searchParams;
+ assert.deepEqual(tradePeriods(j,'2026-01-27','2026-05-26'),['202601','202602','202603','202604','202605']);
+ assert.equal(params.get('period'),'202601,202602,202603,202604,202605');
+ assert.equal(params.get('maxRecords'),'500');
+ assert.ok(params.get('period').split(',').length*params.get('partnerCode').split(',').length*
+  params.get('cmdCode').split(',').length*params.get('flowCode').split(',').length<500);
+});
+test('Comtrade stages valid subset with no cursor advance and respects 80 requests after restart',async t=>{
+ const store=openStore(':memory:');const {db}=store;initIntelligence(db);migrate(db);ready(store);
+ const key=process.env.GP_COMTRADE_API_KEY;
+ process.env.GP_COMTRADE_API_KEY='fixture-only-key';
+ const fetch=globalThis.fetch;
+ t.after(()=>{
+  globalThis.fetch=fetch;
+  if(key===undefined)delete process.env.GP_COMTRADE_API_KEY;
+  else process.env.GP_COMTRADE_API_KEY=key;
+  store.close();
+ });
+ const at=Date.now(),cursor=at-180*day;
+ db.exec("UPDATE dx_jobs SET paused=1 WHERE id!='HS616M'");
+ db.prepare("UPDATE dx_jobs SET anchor=?,cursor=?,success=? WHERE id='HS616M'").run(at-2*day,cursor,at-2*day);
+ db.prepare("INSERT INTO dx_usage VALUES('UN Comtrade',?,79)").run(iso(at));
+ globalThis.fetch=async url=>{
+  const period=new URL(url).searchParams.get('period').split(',')[0];
+  return Response.json(comtradeBody({...comtradeRow,period},{...comtradeRow,period,partner2Code:156}));
+ };
+ const [job]=dataEngine(store,':memory:').offer(at);
+ assert.ok(job);
+ await job.runData();
+ const state=db.prepare("SELECT * FROM dx_jobs WHERE id='HS616M'").get();
+ assert.match(state.error,/część odrzucona/);
+ assert.equal(state.success,at-2*day);assert.equal(state.cursor,cursor);
+ assert.equal(db.prepare('SELECT count(*) n FROM dx_pending').get().n,2);
+ assert.equal(db.prepare("SELECT n FROM dx_usage WHERE source='UN Comtrade'").get().n,80);
+ db.exec("UPDATE dx_jobs SET due=0 WHERE id='HS616M'");
+ assert.equal(dataEngine(store,':memory:').offer(at).length,0);
 });
 test('OFAC bounded CSV and baseline, no deletion from incomplete list',async()=>{
  const rows=await readList(get('ofac'),[Buffer.from('1,"A, B",-0- ,CUBA,,,,,,,,\n')]);

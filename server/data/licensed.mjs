@@ -39,16 +39,100 @@ export function gie(j,d){
 }
 const geoCodes={USA:842,China:156,Polska:616,Niemcy:276,Francja:250,UK:826,Japonia:392,Korea:410,Indie:699};
 const products=['2709','271111','271121','27','2701','72','74','10','8541','8542','87','84'];
-export function trade(j,d){
- check(Array.isArray(d.data)&&d.data.length<500&&!d.error);
- return d.data.flatMap(r=>{
-  check(+r.reporterCode===j.reporter&&[0,j.partner].includes(+r.partnerCode)&&['M','X'].includes(r.flowCode)&&products.includes(r.cmdCode)&&
-   /^H\d$/.test(r.classificationCode)&&String(r.period).length===(j.year?4:6)&&r.isReported===true);
-  const date=String(r.period).slice(0,4)+'-'+(j.year?'01':String(r.period).slice(-2))+'-01';
+const tradePartners=j=>[0,j.partner];
+export const tradeRecordLimit=500;
+export function tradePeriods(j,from,to){
+ const periods=[];
+ const month=new Date(from);
+ month.setUTCDate(1);
+ if(j.year)month.setUTCMonth(0);
+ for(;month<=new Date(to);month.setUTCMonth(month.getUTCMonth()+(j.year?12:1))) {
+  periods.push(iso(+month).slice(0,j.year?4:7).replace('-',''));
+ }
+ return periods;
+}
+export class ComtradeError extends Error {}
+const unitAliases=new Map([[2,['m2','m²']],[3,['1000 kwh']],[4,['m']],[5,['u']],[6,['pair']],[7,['l']],[9,['1000 u']],[10,['pack']],[11,['doz']],[12,['m3','m³']],[13,['carat','carats']]]);
+function tradeDate(period,annual){
+ if(!(annual?/^20\d{2}$/:/^20\d{2}(0[1-9]|1[0-2])$/).test(period))return null;
+ return period.slice(0,4)+'-'+(annual?'01':period.slice(4))+'-01';
+}
+export function trade(j,d,from,to){
+ if(!d||!Array.isArray(d.data))throw new ComtradeError('Comtrade · brak tablicy danych');
+ if(d.error!==null&&d.error!==''&&d.error!==undefined)throw new ComtradeError('Comtrade · API zgłosiło błąd w treści');
+ if(d.truncated===true||d.hasMore===true||d.nextLink||d.data.length>=tradeRecordLimit)
+  throw new ComtradeError('Comtrade · odpowiedź ucięta lub limit 500 rekordów');
+ if(!Number.isSafeInteger(d.count)||d.count!==d.data.length)
+  throw new ComtradeError('Comtrade · licznik odpowiedzi niezgodny z liczbą rekordów');
+ const periods=new Set(tradePeriods(j,from,to));
+ const rejected=new Map();
+ const excluded=new Map();
+ const record=(map,key)=>map.set(key,(map.get(key)||0)+1);
+ const records=new Map();
+ const conflicts=new Set();
+ const read=j.year?'A':'M';
+ for(const r of d.data){
+  if(!r||typeof r!=='object'){
+   record(rejected,'błędny rekord');continue;
+  }
+  const period=String(r.period);
+  const date=tradeDate(period,j.year);
+  if(!date||!periods.has(period)){
+   record(rejected,'okres poza zakresem');continue;
+  }
+  if(r.typeCode!=='C'||r.freqCode!==read||r.reporterCode!==j.reporter||!tradePartners(j).includes(r.partnerCode)||
+    r.partner2Code!==0||r.customsCode!=='C00'||r.motCode!==0||r.mosCode!=='0'||!['M','X'].includes(r.flowCode)||!products.includes(r.cmdCode)){
+   record(rejected,'wymiary poza zakresem');continue;
+  }
+  if(!/^H[0-6]$/.test(r.classificationCode)||r.classificationSearchCode!=='HS'||typeof r.isOriginalClassification!=='boolean'){
+   record(rejected,'nieznana klasyfikacja HS');continue;
+  }
+  if(!r.isOriginalClassification){
+   record(excluded,'konwersja HS');continue;
+  }
+  if(typeof r.isReported!=='boolean'||typeof r.isAggregate!=='boolean'){
+   record(rejected,'brak flag pochodzenia');continue;
+  }
+  if(!r.isReported&&!r.isAggregate){
+   record(excluded,'brak pochodzenia u reportera');continue;
+  }
   const dim={reporter:j.reporter,partner:r.partnerCode,flow:r.flowCode,hs:r.classificationCode,code:r.cmdCode};
-  const emit=(v,u,estimate)=>point(j,date,r.flowCode+' '+r.classificationCode+' '+r.cmdCode+' → partner '+r.partnerCode,v,u,j.name,dim,estimate?'estimate':'reported',j.year?'annual':'monthly');
-  return [emit(r.primaryValue,'USD',false),emit(r.netWgt,'kg',r.isNetWgtEstimated),...r.qtyUnitAbbr&&r.qtyUnitAbbr!=='N/A'&&r.qtyUnitAbbr!=='kg'?[emit(r.qty,String(r.qtyUnitAbbr).slice(0,20),r.isQtyEstimated)]:[]];
- });
+  const label=r.flowCode+' '+r.classificationCode+' '+r.cmdCode+' → partner '+r.partnerCode;
+  const quality=r.isAggregate?'agregat UN Comtrade':'reported';
+  const frequency=j.year?'annual':'monthly';
+  const add=(value,unit,status)=>{
+   const x=point(j,date,label,value,unit,j.name,dim,status,frequency);
+   const id=x.entity.id+':'+x.ts;
+   if(conflicts.has(id))return;
+   const earlier=records.get(id);
+   if(earlier&&(earlier.value!==x.value||earlier.quality!==x.quality)){
+    conflicts.add(id);records.delete(id);record(rejected,'sprzeczny duplikat');return;
+   }
+   records.set(id,x);
+  };
+  const measure=(value,unit,estimate,omitZero=false)=>{
+   if(value===null||value===undefined||omitZero&&value===0)return;
+   if(!Number.isFinite(value)||value<0||typeof estimate!=='boolean'){
+    record(rejected,'niepoprawna wartość lub flaga miary');return;
+   }
+   add(value,unit,estimate?(r.isAggregate?'agregat UN Comtrade · estimate':'estimate'):quality);
+  };
+  measure(r.primaryValue,'USD',false);
+  // A zero mass or quantity can be a placeholder even for non-zero trade.
+  measure(r.netWgt,'kg',r.isNetWgtEstimated,true);
+  if(r.qty>0&&r.qtyUnitCode!==8&&r.qtyUnitCode!==-1){
+   const abbr=typeof r.qtyUnitAbbr==='string'?r.qtyUnitAbbr.toLowerCase():null;
+   const units=unitAliases.get(r.qtyUnitCode);
+   if(!units?.includes(abbr))record(excluded,'ilość bez potwierdzonej jednostki');
+   else measure(r.qty,units[0],r.isQtyEstimated,true);
+  }
+ }
+ const describe=counts=>[...counts].map(([reason,n])=>reason+' '+n).join(', ');
+ return {
+  rows:[...records.values()],
+  partial:rejected.size?'Comtrade · część odrzucona ('+describe(rejected)+')':null,
+  note:[excluded.size?'Pominięto '+describe(excluded):'',...d.data.length?[]:['Brak rekordów w odpowiedzi']].filter(Boolean).join(' · ')||null
+ };
 }
 const zones={PL:'10YPL-AREA-----S',DE_LU:'10Y1001A1001A82H',FR:'10YFR-RTE------C',CZ:'10YCZ-CEPS-----N',ES:'10YES-REE------0',NL:'10YNL----------L'};
 const array=x=>Array.isArray(x)?x:x?[x]:[];
@@ -114,8 +198,11 @@ export function privateJobs(){
   const partner=reporter===156?842:156;
   jobs.push({id:'HS'+reporter+(year?'A':'M'),source:'UN Comtrade',key:'GP_COMTRADE_API_KEY',year,reporter,name,partner,domain:'trade',url:'https://comtrade.un.org/',parse:trade,
    chunk:year?undefined:120,lag:year?0:45,request:(a,b,key)=>{
-    const periods=new Set();for(let t=Date.parse(a);t<=Date.parse(b);t+=day)periods.add(iso(t).slice(0,year?4:7).replace('-',''));
-    return ['https://comtradeapi.un.org/data/v1/get/C/'+(year?'A':'M')+'/HS?'+new URLSearchParams({period:[...periods].join(','),reporterCode:reporter,partnerCode:'0,'+partner,partner2Code:'0',cmdCode:products.join(','),flowCode:'M,X',customsCode:'C00',motCode:0,maxRecords:500}),{'Ocp-Apim-Subscription-Key':key}];
+    const periods=tradePeriods({year},a,b);
+    return ['https://comtradeapi.un.org/data/v1/get/C/'+(year?'A':'M')+'/HS?'+new URLSearchParams({
+     period:periods.join(','),reporterCode:reporter,partnerCode:'0,'+partner,partner2Code:'0',cmdCode:products.join(','),
+     flowCode:'M,X',customsCode:'C00',motCode:0,maxRecords:tradeRecordLimit,includeDesc:true
+    }),{'Ocp-Apim-Subscription-Key':key}];
    }});
  }
  for(const zone of Object.keys(zones))for(const type of ['A65','A75','A44','A11']){

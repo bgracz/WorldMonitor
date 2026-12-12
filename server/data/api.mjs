@@ -19,7 +19,7 @@ export function summary(db){
   s.delta=a&&b&&completeness(s.frequency,b.ts,a.ts,2)===0?Number((a.value-b.value).toFixed(8)):null;
  }
  const status=db.prepare(`SELECT source,max(attempt) attempt,max(success) success,sum(errors) errors,sum(duplicates) duplicates,
- group_concat(distinct error) error,count(*) jobs,sum(cursor=-1) done,min(CASE WHEN cursor>0 THEN cursor END) oldest,min(paused) paused,min(hold) hold,
+ group_concat(distinct error) error,group_concat(distinct note) note,count(*) jobs,sum(cursor=-1) done,min(CASE WHEN cursor>0 THEN cursor END) oldest,min(paused) paused,min(hold) hold,
  (SELECT n FROM dx_usage u WHERE u.source=j.source AND day=?) requests,
  (SELECT count(*) FROM dx_lists l WHERE l.job=j.id) baseline FROM dx_jobs j GROUP BY source`).all(iso(at));
  for(const s of status){

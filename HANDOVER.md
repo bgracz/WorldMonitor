@@ -1,3 +1,36 @@
+# GlobalPulse v0.3.0 — poprawka UN Comtrade
+
+Kod poprawki na gałęzi feature/data-expansion-v030. Szczegóły wdrożenia
+i weryfikacji są poniżej. Aplikacja działa na https://globalpulse.bieda.it/.
+
+W rzeczywistej odpowiedzi publicznego podglądu ONZ dla Polski (202606)
+36/36 rekordów miało isAggregate=true, isReported=false i oryginalne H6.
+W próbce USA za 2025 r. takich agregatów było 44/47, a 3 rekordy były
+raportowane bezpośrednio. Poprzedni walidator wymagał isReported=true
+dla każdego rekordu i odrzucał całe odpowiedzi. Podgląd dopuszcza jeden
+okres na żądanie. Produkcyjny endpoint z kluczem ma odrębne zasady.
+W chwili diagnozy GlobalPulse wykorzystał 80/80 jego lokalnych prób UTC.
+Nie ponawiano płatnych analiz ani nadmiarowych prób z kluczem.
+
+Adapter oznacza publikowany agregat i estymowaną masę, waliduje zakres,
+periody, wersje HS H0–H6 i jednostki. Pomija konwersje oraz zera masy
+używane jako brak odczytu. Błąd jednej miary nie blokuje zapisu pozostałych.
+Uszkodzony lub ucięty pakiet jest odrzucany. Częściowy zapis nie zmienia
+daty sukcesu ani kursora. Respektowany jest Retry-After i wspólny backoff
+przy 429. Zapytanie pozostaje ograniczone do 12 towarów, 2 partnerów,
+2 kierunków i maksymalnie 5 miesięcy lub 3 lat, czyli do 240 kombinacji
+podstawowych w miesięcznym oknie przed dodatkowymi wariantami danych.
+Pełna odpowiedź pod limitem może pomijać okresy niedostępne u reportera.
+
+Weryfikacja dwóch oficjalnych odpowiedzi podglądu w odrębnej SQLite
+na Mikrusie zapisała 114 pomiarów USD/kg, każdy z dowodem. npm test
+przeszedł 168/168. Udał się build TypeScript i Vite. Rejestr produkcyjny
+odnotowywał 4 historyczne sukcesy na 18 zadań, 16 aktualnych błędów i
+zero zaindeksowanych odczytów UN Comtrade przed poprawką.
+Poprzednie wydanie i konfiguracja w /opt/globalpulse/pre-comtrade-v030.
+Rutynowy rollback przywraca symlink current i settings oraz zachowuje
+bieżącą SQLite. Plik before.sqlite to kopia awaryjna.
+
 # GlobalPulse v0.3.0 — Data Expansion
 
 Produkcja od 12.12.2026 08:11 CET na https://globalpulse.bieda.it/.

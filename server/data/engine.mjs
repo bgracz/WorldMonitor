@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {publicJobs,iso,day,check} from './public.mjs';
-import {privateJobs,files} from './licensed.mjs';
+import {privateJobs,files,ComtradeError} from './licensed.mjs';
 import {lists,readList} from './lists.mjs';
 import {stage,install} from './store.mjs';
 import {transaction} from '../knowledge/storage.mjs';
@@ -82,21 +82,31 @@ export function dataEngine(store,path){
     res=await fetch(target,{...options,redirect:'error'});
    }
    const unchanged=res.status===304&&fixed&&s.success;
-   let rows=[];
+   let rows=[],partial=null,note=null;
    if(!unchanged){
     if(!res.ok){
      error='HTTP '+res.status;
      const r=res.headers.get('retry-after');
      retry=r?(Number(r)*1000||Date.parse(r)-at||0):0;
+     if(j.source==='UN Comtrade'&&res.status===429)retry=Math.max(retry,900000);
      await res.body?.cancel();throw Error();
     }
     error='Niepełny plik lub zmiana schematu';
     if(j.min)rows=await readList(j,res.body);
     else{
      const chunks=[];let size=0;
-     for await(const buf of res.body){size+=buf.length;check(size<=4e6);chunks.push(buf);}
+     for await(const buf of res.body){
+      size+=buf.length;
+      if(j.source==='UN Comtrade'&&size>4e6)throw new ComtradeError('Comtrade · przekroczony limit wielkości odpowiedzi');
+      check(size<=4e6);chunks.push(buf);
+     }
      const text=Buffer.concat(chunks).toString();
-     rows=j.parse(j,j.format?text:JSON.parse(text),from,to);
+     if(j.source==='UN Comtrade'){
+      let decoded;
+      try{decoded=JSON.parse(text);}
+      catch{throw new ComtradeError('Comtrade · nieprawidłowy JSON');}
+      ({rows,partial,note}=j.parse(j,decoded,from,to));
+     }else rows=j.parse(j,j.format?text:JSON.parse(text),from,to);
      if(!rows.some(x=>x.value!==null)&&!history&&j.source!=='UN Comtrade'){error='Brak odczytów w oknie';throw Error();}
     }
    }
@@ -106,11 +116,17 @@ export function dataEngine(store,path){
     const live=lookup.get(j.id);
     if(live.paused||history&&live.hold)return;
     if(!unchanged)stage(db,j,rows,t);
-    db.prepare(`UPDATE dx_jobs SET success=?,error=NULL,failures=0,anchor=?,cursor=?,next=?,due=?,etag=?,modified=? WHERE id=?`).run(t,anchor,
+    if(partial){
+     db.prepare('UPDATE dx_jobs SET error=?,note=?,errors=errors+1,failures=failures+1,due=? WHERE id=?')
+       .run(partial,note,t+21600000,j.id);
+     return;
+    }
+    db.prepare(`UPDATE dx_jobs SET success=?,error=NULL,failures=0,anchor=?,cursor=?,next=?,due=?,etag=?,modified=?,note=? WHERE id=?`).run(t,anchor,
      history||!s.anchor?next:s.cursor,history?s.next:t+(j.hours||24)*3600000+Math.random()*30000,
-     t+(history?240000:30000),fixed&&!unchanged?res.headers.get('etag'):s.etag,fixed&&!unchanged?res.headers.get('last-modified'):s.modified,j.id);
+     t+(history?240000:30000),fixed&&!unchanged?res.headers.get('etag'):s.etag,fixed&&!unchanged?res.headers.get('last-modified'):s.modified,unchanged?s.note:note,j.id);
    });
   }catch(e){
+   if(e instanceof ComtradeError)error=e.message;
    if(e.name==='TimeoutError')error='Timeout';
    if(String(e.code).startsWith('ERR_SQLITE'))error='SQLite';
    const delay=Math.max(retry,Math.min(21600000,300000*2**Math.min(6,s.failures)));

@@ -11,6 +11,8 @@ export function install(db){
  CREATE TABLE IF NOT EXISTS dx_missing(job TEXT,id TEXT,PRIMARY KEY(job,id));
  CREATE TABLE IF NOT EXISTS dx_changes(id INTEGER PRIMARY KEY,job TEXT,at INTEGER,kind TEXT,data TEXT,prior TEXT);
  CREATE TABLE IF NOT EXISTS dx_usage(source TEXT,day TEXT,n INTEGER,PRIMARY KEY(source,day));`);
+ if(!db.prepare('PRAGMA table_info(dx_jobs)').all().some(x=>x.name==='note'))db.exec('ALTER TABLE dx_jobs ADD COLUMN note TEXT');
+
 }
 export function stage(db,job,rows,t){
  const push=db.prepare('INSERT INTO dx_pending(payload) VALUES(?)');

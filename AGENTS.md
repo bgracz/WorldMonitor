@@ -38,3 +38,10 @@ workera grafu. Zawsze testuj adapter na oficjalnych danych przed uznaniem
 go za aktywny. Wersje list porównuj dopiero po walidacji kompletności.
 Dane odczytuj z SQLite, bez dodatkowych wywołań modelu. Poświadczenia
 dostarczaj z systemd. Patrz docs/data-sources.md i docs/data-expansion.md.
+
+UN Comtrade rozróżnia zapis reportera i agregat dostawcy w oryginalnej
+klasyfikacji HS. Zachowuj status miary i jednostkę oraz związany z nią dowód.
+Odpowiedź na limicie 500 lub z niespójną liczbą rekordów nie przesuwa kursora.
+Waliduj miary osobno. Przy częściowym zapisie pozostaw informację o błędzie
+i zachowaj ostatni sukces oraz kursor. Sprawdzaj dx_usage przed diagnostyką
+z kluczem i zachowuj limit 80 żądań dziennie UTC.
