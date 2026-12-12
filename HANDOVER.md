@@ -1,7 +1,25 @@
 # GlobalPulse v0.3.0 — poprawka UN Comtrade
 
-Kod poprawki na gałęzi feature/data-expansion-v030. Szczegóły wdrożenia
-i weryfikacji są poniżej. Aplikacja działa na https://globalpulse.bieda.it/.
+Produkcja od 12.12.2026 13:17 CET, commit aa234fa3bed726a44314ba53e3d80e79a213e428,
+gałąź feature/data-expansion-v030. HTTPS 200 i API bez sesji 401.
+Weryfikacja wdrożenia potwierdziła migrację kolumny note oraz zgodność
+wszystkich 18 kursorów z kopią. Aplikacja działa na https://globalpulse.bieda.it/.
+
+Weryfikacja po wdrożeniu o 13:17 CET: EIA v2 1175 obserwacji w 13 seriach
+od 2024-12-14 do 2026-11-28, EIA WPSR 10 obserwacji w 10 seriach
+za tydzień do 2026-12-04, GIE AGSI 450 w 30 seriach od 2026-11-26 do
+2026-12-10, GIE ALSI 1290 w 6 seriach od 2026-04-15 do 2026-12-10.
+Wszystkie miały przypisany dowód tego samego źródła i URL. UN Comtrade
+miał 0 obserwacji w produkcji i 80/80 prób. Kolejna doba kwotowa
+zaczyna się 13.12 o 01:00 CET. Historyczne błędy znikną po poprawnym
+ponowieniu. W tym oknie nie zweryfikowano importu przez endpoint z kluczem.
+
+Knowledge Guard w logach ostatnich 24 h odnotował 120 przejść do pauzy
+CPU, 26 do presji pamięci i 189 do spowolnienia. To przejścia stanów,
+a nie czas pauz. Godzinowe agregaty 11 dostępnych koszyków obejmowały
+6487 próbek, w tym 93 z pauzą i 137 ze spowolnieniem. Po restarcie RAM
+cgroup wynosił ok. 164 MiB. Budżet zasobów pozostaje 448/512 MiB i 70% CPU.
+Rejestr PREMIUM bez przyrostu podczas kontroli: 86 wywołań, 0,03741732 USD.
 
 W rzeczywistej odpowiedzi publicznego podglądu ONZ dla Polski (202606)
 36/36 rekordów miało isAggregate=true, isReported=false i oryginalne H6.
