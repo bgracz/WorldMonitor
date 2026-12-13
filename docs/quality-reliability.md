@@ -36,7 +36,7 @@ Wydanie 0d20be4 przełączono 12:49:49 UTC. Po restarcie arXiv ML zwrócił praw
 
 ## Odbiór 13.12.2026 · Europe/Warsaw
 
-Kod produkcyjny c4b7c89d3c07f59e17f429510c46b6c80e4bed67, gałąź feature/quality-reliability-v030. Poprzedni stabilny aa234fa3bed726a44314ba53e3d80e79a213e428. Zmiana 13:49:49, poprawka pustego kanału RSS 13:52:48. Nie zmieniano domeny, kluczy, limitów ani tagów. [Rejestr ustaleń](audit-remediation.md).
+Pierwsza poprawka RSS c4b7c89d3c07f59e17f429510c46b6c80e4bed67, gałąź feature/quality-reliability-v030. Poprzedni stabilny aa234fa3bed726a44314ba53e3d80e79a213e428. Zmiana 13:49:49, poprawka pustego kanału RSS 13:52:48. Nie zmieniano domeny, kluczy, limitów ani tagów. [Rejestr ustaleń](audit-remediation.md).
 
 ### Próba na danych zachowanych
 
@@ -135,3 +135,22 @@ Wybrać complete=true. JSONL obejmuje 24, 72 i 168 godzin. Porównać z analogic
 ## XIII · P2-02 i P2-05 PARTIAL · pozostałe migracje RSS
 
 Po pełniejszym cyklu ujawniono cztery dalsze przekierowania. Zamiast poszerzać uprawnienia całych hostów, wpisano docelowe kanały HTTPS. Daily News Egypt, The Register, GitHub Blog oraz Niebezpiecznik zwróciły odpowiednio 10, 50, 10 i 15 wpisów w próbie adaptera z VPS. W ostatnim przypadku oryginalny serwer wskazał HTTP. Sprawdzono FeedBurner po HTTPS i domenę artykułu. Bez zmian mechanizmu sesji, modelu, bazy i migracji. 181/181 testów i kompilacja z TypeScript. O 18:34 CET kursor uzgodnienia osiągnął indeks 3, 51698 sprawdzonych wejść, 6 przywróconych.
+
+## XIV · odbiór produkcji i ograniczenia
+
+Wydanie fc78d20 uruchomiono o 13:59:29 CET, docelowe **21328c4671238cbeb376840264ee2121fb80cf77** o 18:35:31 CET. Obie zmiany po c4b7c89 obejmują tylko katalog kanałów i dokumentację. Nie zmieniano struktury bazy. Identyfikator potwierdzono po przełączeniu dowiązania. HTTPS / i /api/session 200, anonimowy /api/dashboard i lokalny /api/intelligence/operations 401. Po zmianie katalogu można też wrócić tylko do fc78d20, stosując powyższą procedurę z katalogiem releases/fc78d20138c463f650ea6af3385d31123a6a1266 jako punktem powrotu.
+
+O 18:34 CET arXiv ML i Space.com bez błędu schedulera. Nowe cztery kanały zweryfikowano z katalogu wydania jako użytkownik usługi przed restartem, bez zapisu do produkcji. Nie skasowano zapisanych błędów ani nie przyspieszono odpytywania. Pierwsze planowe odczyty Daily News i Niebezpiecznika ok. 20:01 CET, pozostałych dwóch ok. 21:31 CET. Sprawdzić status.last, failures oraz domenę publikacji po odczycie. Nadal obserwować GDELT, IODA, Premium Times i archiwalny identyfikator fred. NVD i ISS bez bieżącego błędu. Brak dowodu pełnego pokrycia.
+
+O 18:35:46 CET 43686 wydarzeń, 128359 encji, 97268 obserwacji wszystkich wersji, 97706 dowodów, 163303 relacje, 240 dokumentów. Kolejki KG i DX puste, bez nowych błędów zadań AI. Wszystkie 81 zadań DX bez błędu, także wstrzymane. Bieżące wersje i liczba różnych dowodów były równe w każdym z poniższych źródeł. Zakresy opisują skrajne okresy, nieciągłości nadal występują.
+
+|Źródło|Bieżące|Zakres|Jednostki w bazie|
+|---|---:|---|---|
+|EIA v2|1175|14.12.2024–28.11.2026|MBBL, MBBL/D, %, BCF, MMCF|
+|GIE AGSI|480|26.11–11.12.2026|%, TWh, GWh/day|
+|GIE ALSI|4279|14.12.2024–11.12.2026|10³ m³/d, dtmi.lng, do potwierdzenia|
+|UN Comtrade|7663|01.01.2025–01.10.2026|USD, kg, u|
+
+Między początkowym pomiarem i 18:35 CET naturalny scheduler wykonał 6 prób za 0,00263223 USD. Dwie poprawne, jedna częściowa i trzy odrzucone (strefa czasowa, ucięcie, daty w batch). Odrzucone kosztowały 0,00164349 USD. Łącznie 124 próby i 0,06017616 USD bez rezerw. W zbiorze nowych dokumentów cztery streszczenia i jedna obserwacja, brak etykiety pełnej analizy. Brak nowych alertów wymaga sprawdzenia pominięć. To wczesny sygnał, bez podstaw do stwierdzenia sukcesu jakościowego. Zachować początek obserwacji silnika 12:52:48 UTC. Dla ostatnich zmian kanałów stosować 17:35:31 UTC.
+
+Przed ostatnim restartem cgroup 447,9 MiB w tym ok. 263 MiB pamięci plikowej, CPU 239,34 s przez 16495 s (ok. 1,45% jednego rdzenia), zero OOM i samoczynnych restartów. Od 14:00 CET dziennik odnotował 35 wejść w stan presji CPU i 9 w stan presji pamięci. W trzech pełnych koszykach UTC 14–16 próbkowane odstępy presji pamięci wyniosły łącznie ok. 828 s, CPU 120 s. Licznik high 26245 nie oznacza tylu pauz. Kolejka 57 przed restartem zeszła do zera. Po 15 s nowego procesu 123 MiB nie jest miarą pracy ustalonej. Baza wg du 588 MiB, wolne 3136 MiB. Brak podstaw do ekstrapolacji po kilku godzinach. Stare kopie i pliki odtworzenia pozostały na VPS.
