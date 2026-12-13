@@ -29,11 +29,17 @@ export function totals(db){
 }
 export function accumulate(prev,x){
   const a=prev||{start:x.at,n:0,sum:0,peak:0,lag:0,live:0,history:0,pauses:0,slow:0,ms:0};
+  const dt=x.at-a.at;
+  if(x.run&&a.run===x.run&&dt>0&&dt<=30000){
+    a.duration??={};
+    a.duration[a.reason]=(a.duration[a.reason]||0)+dt;
+  }
   a.n++;a.sum+=x.queue;a.peak=Math.max(a.peak,x.queue);a.lag=Math.max(a.lag,x.lag);
   a.live+=x.live;a.history+=x.history;a.ms+=x.ms;a.pauses+=+x.paused;a.slow+=+x.slow;
-  return {...a,at:x.at,queue:x.queue,values:x.values,created:x.created,removed:x.removed,status:x.status};
+  return {...a,run:x.run,reason:x.reason,at:x.at,queue:x.queue,values:x.values,created:x.created,removed:x.removed,status:x.status};
 }
 export function monitor(db){
+  const run=Date.now();
   const saved=state(db),buckets=new Map();
   const previous=saved.get('quality-v1');
   let next=previous?previous.at+300000:0,flush=0,status=previous?.status;
@@ -51,7 +57,7 @@ export function monitor(db){
         unresolved:db.prepare('SELECT count(*) n FROM kg_unresolved').get().n});
       next=t+300000;
     }
-    const x={...totals(db),at:t,status:status&&t<next&&localDay(next-300000)===localDay(t)&&Math.floor((next-300000)/hour)===Math.floor(t/hour)?{...status,at:next-300000}:undefined,queue:s.queue,lag:s.lag,
+    const x={run,reason:paused?"manual":guard.resource,...totals(db),at:t,status:status&&t<next&&localDay(next-300000)===localDay(t)&&Math.floor((next-300000)/hour)===Math.floor(t/hour)?{...status,at:next-300000}:undefined,queue:s.queue,lag:s.lag,
       live:task==='nowe dane'?count:0,history:task.startsWith('historia')?count:0,ms:count?ms:0,
       paused:guard.pause||paused,slow:!guard.pause&&guard.resource!=='normal'};
     for(const [p,key] of [['h',String(Math.floor(t/hour))],['d',localDay(t)]]){

@@ -1,3 +1,4 @@
+import {fetchSource} from './boundaries.mjs';
 import { XMLParser } from 'fast-xml-parser';
 
 const xml = new XMLParser({ ignoreAttributes: false, parseTagValue: false, processEntities: false });
@@ -13,10 +14,7 @@ const text = (value) => String(value?.['#text'] ?? value ?? '')
 const validators=new Map();
 const value = (url, kind = 'json', conditional=false) => async () => {
   const previous=conditional?validators.get(url):null;
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(16_000), redirect: 'follow',
-    headers: {'User-Agent':'GlobalPulse/0.1.5 (personal source monitor)', Accept:'*/*',...previous}
-  });
+  const response = await fetchSource(url,{'User-Agent':'GlobalPulse/0.1.5 (personal source monitor)', Accept:'*/*',...previous});
   if (response.status===304 && previous) return null;
   if (!response.ok) {
     const error = new Error('HTTP ' + response.status);

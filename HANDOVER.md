@@ -1,5 +1,6 @@
 # Quality & Reliability · feature/quality-reliability-v030
 
+Etap IX · P2-04, P2-05 PARTIAL. 177/177, build OK, npm audit --omit=dev bez zgłoszeń. Pomiar odstępów Guard do 30 s bez mostkowania restartów. Rezerwa logowania dla znanych przeglądarek w obrębie procesu. Próba odtworzenia zakończona z 401 i porównaniem liczników, kursora i rejestru kosztów.
 Etap VIII · P1-06, P2-04 PARTIAL. 28/28. Usunięto cięcie retencji do tygodnia i awaryjne kasowanie 1200 zdarzeń. Raport pojemności tylko wskazuje kopie i wydania do przeglądu, nie usuwa. Baza z 13:28 CET przeszła quick_check, integrity_check oraz foreign_key_check. Ranking dbstat na kopii w rejestrze.
 Etap VII · P2-03, P3-01 PARTIAL. Build i Chromium 7 rozmiarów, brak przepełnienia. Nowe oznaczenia, ostatnia selekcja i koszt raz na wywołanie. Na kopii node scripts/quality-window.mjs PLIK START_ISO po 24/72/168 h. Porównać też próbkę niezakwalifikowanych, alertów i raportów z dowodami, lokalne etykiety nie mierzą poprawności.
 Etap VI · P2-02 PARTIAL. 30/30 źródła i zapis. NVD okno zmian i kursor w transakcji strony. Łączna lokalna pula GIE 150/dobę z odcięciem historii od 100, zachowany ręczny hold AGSI. ALSI dostępne tylko dtmi.lng. Premium Times zwróciło HTML 200, SANS i MercoPress XML 200. GDELT 21 kolejnych 429, respektujemy Retry-After. Brak danych o przyczynie po stronie dostawcy.

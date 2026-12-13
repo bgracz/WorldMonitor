@@ -1,3 +1,4 @@
+import {admission} from './boundaries.mjs';
 import {relevance} from './intelligence/relevance.mjs';
 import {ready,dataEngine} from './data/engine.mjs';
 import {dataApi} from './data/api.mjs';
@@ -39,7 +40,8 @@ const app=express();
 app.disable('x-powered-by');
 const cookie=secure?'__Host-gp':'gp';
 const sessions=new Map();
-const attempts=[];
+const attempts=admission();
+let deriving=0;
 const ttl=12*3_600_000;
 const hash=(token)=>createHash('sha256').update(token).digest('hex');
 const derive=promisify(scrypt);
@@ -70,14 +72,17 @@ const cookieOptions={httpOnly:true,secure,sameSite:'strict',path:'/'};
 app.get('/api/session',(req,res)=>res.json({ok:Boolean(req.authorized)}));
 app.post('/api/login',async(req,res)=>{
   const now=Date.now();
-  while (attempts[0]&&attempts[0]<now-15*60_000) attempts.shift();
-  if (attempts.length>=8) return res.status(429).json({error:'Limit prób. Spróbuj ponownie za 15 minut.'});
-  attempts.push(now);
+  const known=hash(req.headers.cookie?.match(/(?:^|; *)gp-return=([a-f0-9]{64})(?:;|$)/)?.[1]||"");
+  if (deriving>=3||!attempts.take(known,now)) return res.status(429).json({error:'Limit prób. Spróbuj ponownie za 15 minut.'});
+
   const password=req.body?.password;
   if (typeof password!=='string'||password.length<1||password.length>256) return res.status(400).json({error:'Nieprawidłowe hasło.'});
-  const actual=await derive(password,Buffer.from(credential.salt,'hex'),64);
+  deriving++;
+  const actual=await derive(password,Buffer.from(credential.salt,'hex'),64).finally(()=>deriving--);
   if (!timingSafeEqual(actual,Buffer.from(credential.hash,'hex'))) return res.status(401).json({error:'Nieprawidłowe hasło.'});
-  attempts.splice(0,attempts.length);
+  const hint=randomBytes(32).toString('hex');
+  attempts.remember(hash(hint),now);
+  res.cookie('gp-return',hint,{...cookieOptions,maxAge:7*86400000});
   for (const [id,expiry] of sessions) if (expiry<now||sessions.size>=32) sessions.delete(id);
   if (req.sessionKey) sessions.delete(req.sessionKey);
   const token=randomBytes(32).toString('hex');

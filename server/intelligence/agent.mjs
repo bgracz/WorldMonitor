@@ -466,7 +466,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         } catch(e) {
           memory.complete(j.id,e.code||'Błąd przetwarzania zadania',now());
           memory.stats('failures');
-          console.error('Intelligence:',j.kind,e.code||e.name);
+          console.error('Intelligence:',j.kind,e.code||e.name,Number(e.errcode)||'');
         }
         memory.setMeta('lastActivity',now());
         await new Promise(resolve=>setImmediate(resolve));

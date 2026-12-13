@@ -48,6 +48,7 @@ export function pool(db,t,settings={},since=t-36*3600000){
   const read=db.prepare('SELECT * FROM intel_groups WHERE cat=? AND last BETWEEN ? AND ? ORDER BY last DESC LIMIT 20');
   const cats=db.prepare('SELECT DISTINCT cat FROM intel_groups WHERE last>=? LIMIT 64').all(since);
   const rows=db.prepare('SELECT * FROM intel_groups WHERE level>=3 AND last BETWEEN ? AND ? ORDER BY last DESC LIMIT 150').all(since,t);
+  rows.push(...db.prepare('SELECT * FROM intel_groups WHERE level=4 AND last BETWEEN ? AND ? ORDER BY last DESC LIMIT 100').all(since,t));
   for(const {cat} of cats)rows.push(...read.all(cat,since,t));
   return [...new Map(rows.map(g=>[g.id,g])).values()].map(g=>{
     g.evidence=JSON.parse(g.evidence);

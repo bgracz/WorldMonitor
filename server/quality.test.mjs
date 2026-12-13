@@ -64,3 +64,20 @@ test('storage pressure first stops history, then writes, independent of CPU',()=
  assert.equal(guard(1952,3000).pause,true);
  assert.equal(guard(600,749).pause,true);
 });
+import {admission,redirectTarget,publicError} from './boundaries.mjs';
+import {accumulate} from './knowledge/monitor.mjs';
+test('redirect scope, safe errors and independent returning login reserve',()=>{
+ const url='https://example.org/rss';
+ assert.equal(redirectTarget(url,url,'/new').pathname,'/new');
+ for(const bad of ['//example.net','http://example.org','https://user@example.org','//127.0.0.1'])assert.throws(()=>redirectTarget(url,url,bad));
+ assert.doesNotMatch(publicError(Error('HTTP 503 token=secret')),/secret/);
+ const a=admission();a.remember('return',1);
+ for(let i=0;i<8;i++)assert.ok(a.take('',2));
+ assert.ok(!a.take('other',3));assert.ok(a.take('return',3));assert.ok(a.take('',900003));
+});
+test('guard durations exclude restart and telemetry gap',()=>{
+ let prev;
+ for(const [run,at] of [[1,1],[1,5001],[1,60000],[2,61000]])
+  prev=accumulate(prev,{run,at,reason:'manual',paused:true,slow:false,queue:1,lag:1,ms:0,live:0,history:0});
+ assert.deepEqual(prev.duration,{manual:5000});
+});

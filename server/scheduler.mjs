@@ -1,3 +1,4 @@
+import {publicError} from './boundaries.mjs';
 import { sources } from './sources.mjs';
 
 export function schedule(store,data) {
@@ -44,7 +45,7 @@ export function schedule(store,data) {
             count=result.unchanged?0:store.record(source.id,result);
             if (source.kind==='rss'&&!count) delay*=1.3;
           } catch (reason) {
-            error=reason instanceof SyntaxError?'Nieprawidłowa odpowiedź':String(reason.message).slice(0,130);
+            error=publicError(reason);
             delay=Math.max(Math.min(source.interval*2**Math.min((state?.failures??0)+1,4),21_600_000),reason.retryAfter||0);
           } finally {
             hosts.delete(host);
