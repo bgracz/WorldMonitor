@@ -19,3 +19,19 @@ test('routine FAA, CVSS and local readings do not displace substantive economic 
     assert.ok(relevance(policy).rank>relevance(row).rank);
   }
 });
+import {assessment,page} from './intelligence/alerts.mjs';
+import {openStore} from './store.mjs';
+import {initIntelligence} from './intelligence/storage.mjs';
+test('expiry, KEV qualification and tied cursor',()=>{
+  const s=openStore(':memory:');initIntelligence(s.db);
+  const e={source:'nvd',title:'CVE-2026-1234',detail:'CVSS 9.9',url:'https://example.org'};
+  const g={title:e.title,verification:'official',cat:'cyber',last:1,evidence:[e]};
+  assert.equal(assessment(g,2),null);
+  g.evidence.unshift({...e,source:'kevcisa',title:e.title+' · Example Product'});
+  assert.equal(assessment(g,2,{},['Product']).scope,'obserwowany produkt');
+  assert.equal(assessment(g,90000000),null);
+  for(const id of ['a','b','c'])s.db.prepare("INSERT INTO intel_alerts VALUES(?,null,'geo','',1,1,0,0,4,'{}','r')").run(id);
+  assert.deepEqual(page(s.db,'active','',2,2,'',2).map(x=>x.id),['c','b']);
+  assert.deepEqual(page(s.db,'active','',1,2,'b',2).map(x=>x.id),['a']);
+  s.close();
+});

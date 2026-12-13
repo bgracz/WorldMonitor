@@ -49,7 +49,7 @@ export function expansion({value,array,text,fred,nbp,coinbase}) {
       return {events:data.features.map(({id,properties:p,geometry:g})=>({
         id,cat:/Flood/i.test(p.event)?'flood':/Heat|Freeze|Cold/i.test(p.event)?'temperature':'warning',
         title:p.event,ts:Date.parse(p.sent),published:Date.parse(p.sent),country:'US',location:p.areaDesc,
-        summary:p.headline,detail:p.severity,url:id,high:p.severity==='Extreme',
+        summary:p.headline,detail:p.severity,subcategory:'expires:'+Date.parse(p.expires),url:id,high:p.severity==='Extreme',
         ...shapePoint(g)
       }))};
     },'NOAA NWS'),
@@ -77,7 +77,7 @@ export function expansion({value,array,text,fred,nbp,coinbase}) {
       const data=await value('https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json')();
       return {events:data.vulnerabilities.slice(0,250).map(x=>({
         id:x.cveID,title:x.cveID+' · '+x.vendorProject+' '+x.product,cat:'cyber',subcategory:'kev',ts:Date.parse(x.dateAdded),
-        url:'https://www.cisa.gov/known-exploited-vulnerabilities-catalog',high:true,detail:'Katalog CISA KEV'
+        url:'https://www.cisa.gov/known-exploited-vulnerabilities-catalog',high:true,detail:'Katalog CISA KEV',summary:[x.shortDescription,x.requiredAction].filter(Boolean).join(' · ')
       }))};
     },'CISA'),
     pair('nvd','NIST NVD · CVE',60,async()=>{

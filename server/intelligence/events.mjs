@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {seismicMatch,relevance} from './relevance.mjs';
 import { DAY,HOUR,hash,encode } from './storage.mjs';
 
@@ -73,6 +74,13 @@ export function makeProcessing(memory) {
   const read=db.prepare('SELECT * FROM events WHERE (fetched,key)>(?,?) ORDER BY fetched,key LIMIT 650');
   const nearby=db.prepare(`SELECT e.*,m.group_id id FROM events e JOIN intel_members m ON e.key=m.event_key
     WHERE e.cat='earthquake' AND e.ts BETWEEN ? AND ? AND e.source<>? LIMIT 30`);
+  function cyber(row){
+    if(!['nvd','kevcisa'].includes(row.source)||!/^CVE-\d{4}-\d+$/.test(row.ref))return;
+    const source=row.source==='nvd'?'kevcisa':'nvd';
+    const key=createHash('sha256').update(source+':'+row.ref).digest('hex');
+    const id=oldMember.get(key)?.group_id;
+    return id?{id}:null;
+  }
   function incident(row){
     const hits=nearby.all(row.ts-20000,row.ts+20000,row.source).map(b=>({...b,match:seismicMatch(row,b)})).filter(b=>b.match);
     if(hits.length===1&&hits[0].match==='shared'&&!byGroup.all(hits[0].id).some(e=>e.source===row.source))return hits[0];
@@ -90,7 +98,7 @@ export function makeProcessing(memory) {
     verification=excluded.verification,evidence=excluded.evidence,revision=excluded.revision,articles=excluded.articles,
     independent=excluded.independent,event_key=excluded.event_key,lat=excluded.lat,lon=excluded.lon`);
   const safeEvidence=(row,links)=>{
-    return {key:row.key,source:row.source,url:row.url,title:row.title.slice(0,220),detail:[row.location,row.detail,row.summary].filter(Boolean).join(' · ').slice(0,250),
+    return {expires:/^expires:\d+$/.test(row.subcategory)?Number(row.subcategory.slice(8)):undefined,key:row.key,source:row.source,url:row.url,title:row.title.slice(0,220),detail:[row.location,row.detail,row.summary].filter(Boolean).join(' · ').slice(0,250),
       ts:row.ts,published:row.published??undefined,verification:trust(row)?'official':row.verification,
       country:row.country,category:row.cat,origins:links.slice(0,12).map(x=>({source:x.source,url:x.url})),
       lat:point(row)?row.lat:null,lon:point(row)?row.lon:null};
@@ -98,7 +106,7 @@ export function makeProcessing(memory) {
   function refresh(id,event,now,settings) {
     const previous=memory.group(id);
     const rows=[event,...byGroup.all(id).filter(r=>r.key!==event.key)];
-    rows.sort((a,b)=>(Number(trust(b))*4+Number(point(b))*2+b.high*3)-(Number(trust(a))*4+Number(point(a))*2+a.high*3)||b.ts-a.ts);
+    rows.sort((a,b)=>Number(b.source==='kevcisa')-Number(a.source==='kevcisa')||(Number(trust(b))*4+Number(point(b))*2+b.high*3)-(Number(trust(a))*4+Number(point(a))*2+a.high*3)||b.ts-a.ts);
     const lead=rows[0],located=point(lead)?lead:rows.find(point);
     const publishers=new Set(),urls=new Set();
     const evidence=rows.map(row=>{
@@ -141,7 +149,7 @@ export function makeProcessing(memory) {
       let merged=0;
       for(const row of rows) {
         const previous=oldMember.get(row.key)?.group_id;
-        const match=previous?null:row.cat==='earthquake'?incident(row):(!earth.has(row.cat)||row.verification==='media')&&candidates(row,now).find(b=>similar(row,b));
+        const match=previous?null:['nvd','kevcisa'].includes(row.source)?cyber(row):row.cat==='earthquake'?incident(row):(!earth.has(row.cat)||row.verification==='media')&&candidates(row,now).find(b=>similar(row,b));
         if(match) merged++;
         const id=previous||match?.id||hash('group:'+row.key);
         if (!previous) {

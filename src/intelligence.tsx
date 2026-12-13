@@ -29,7 +29,7 @@ export type IntelDocument={id:string;title:string;kind:string;scope:string;count
       selection?:{reason:string;score:number;factors:Record<string,number>};counts?:{cat:Category;n:number}[];previous?:number;dayCount?:number;weekShown?:number;coverage?:string;
       connections?:{id:string;basis:string}[];previousReports?:string[]}}};
 type Alert={id:string;group_id:string|null;cat:Category;country:string;created:number;updated:number;seen:number;archived:number;level:number;
-  body:{title:string;summary:string;rationale:string;certainty:string;evidence:Evidence[];eventKey?:string;location?:string}};
+  body:{action?:string;impact?:string;expires?:number;scope?:string;title:string;summary:string;rationale:string;certainty:string;evidence:Evidence[];eventKey?:string;location?:string}};
 type Connection={id:string;a:string;b:string;titleA:string;titleB:string;countryA:string;countryB:string;created:number;basis:string;certainty:string;
   body:{summary:string;alternative:string;ordering:{id:string;ts:number}[];evidence:Evidence[]};analysis?:IntelDocument|null};
 type Settings={active:boolean;profile:'ECO'|'BALANCED'|'INTENSIVE';watches:string[];regions:string[];muted:string[];alertLevel:number;interval:number};
@@ -247,9 +247,9 @@ function Briefings({open,showMap}:{open:(id:string)=>void;showMap:(key:string)=>
   </section>;
 }
 function Alerts({open,showMap}:{open:(id:string)=>void;showMap:(key:string)=>void}) {
-  const [mode,setMode]=useState('active'),[cat,setCat]=useState(''),[cursor,setCursor]=useState(0);
+  const [mode,setMode]=useState('active'),[cat,setCat]=useState(''),[cursor,setCursor]=useState<Alert|null>(null);
   const [error,setError]=useState('');
-  const {data,refresh}=useRead<{unread:number;items:Alert[]}>('/alerts?'+new URLSearchParams({mode,cat,before:String(cursor),limit:'28'}),12_000);
+  const {data,refresh}=useRead<{unread:number;items:Alert[]}>('/alerts?'+new URLSearchParams({mode,cat,before:String(cursor?.updated??0),beforeId:cursor?.id??'',limit:'28'}),12_000);
   async function act(id:string,action:string) {
     try{await api(base+'/alerts/'+encodeURIComponent(id),undefined,{action});refresh();}
     catch(e){setError((e as Error).message);}
@@ -257,22 +257,23 @@ function Alerts({open,showMap}:{open:(id:string)=>void;showMap:(key:string)=>voi
   return <section className="panel intel-wide">
     <div className="panel-title"><h2><Bell size={16}/>Centrum alertów</h2><span className="intel-meta">{data?.unread??0} nieprzeczytanych</span></div>
     <div className="filter intel-filter">
-      <select aria-label="Stan alertu" value={mode} onChange={e=>{setMode(e.target.value);setCursor(0);}}><option value="active">Aktywne</option><option value="new">Nieprzeczytane</option><option value="archived">Archiwum</option></select>
-      <select aria-label="Kategoria alertu" value={cat} onChange={e=>{setCat(e.target.value);setCursor(0);}}><option value="">Wszystkie kategorie</option>
+      <select aria-label="Stan alertu" value={mode} onChange={e=>{setMode(e.target.value);setCursor(null);}}><option value="active">Aktywne</option><option value="new">Nieprzeczytane</option><option value="history">Historia i obserwacje</option><option value="archived">Archiwum</option></select>
+      <select aria-label="Kategoria alertu" value={cat} onChange={e=>{setCat(e.target.value);setCursor(null);}}><option value="">Wszystkie kategorie</option>
         {Object.entries(categories).map(([v,[s]])=><option value={v} key={v}>{s}</option>)}</select></div>
     {error&&<Loading error={error}/>}
     {!data?.items.length&&<Loading>Brak alertów dla tego filtra.</Loading>}
     {data?.items.map(a=><article className={'intel-alert'+(!a.seen?' unread':'')} key={a.id}>
       <div className="intel-doc-top"><h3>{a.body.title}</h3><Priority level={a.level}/></div>
       <div className="intel-meta"><span>{palette(a.cat)[0]} {a.country&&' · '+a.country}</span><span>{stamp.format(a.updated)}</span><span>Poziom pewności · {a.body.certainty}</span></div>
-      <p>{a.body.summary}</p><p className="intel-note">{a.body.rationale}</p>
+      <p>{a.body.summary}</p><p>{a.body.impact}</p><strong>{a.body.action}</strong>
+      <div className="intel-meta">{a.body.scope} · {a.body.expires?'Do ponownej oceny '+stamp.format(a.body.expires):'Wpis historyczny'} · Aktualizacja {stamp.format(a.updated)}</div><p className="intel-note">{a.body.rationale}</p>
       <div className="intel-actions">{!a.seen&&<button className="outline" onClick={()=>void act(a.id,'read')}><Check size={14}/> Przeczytany</button>}
         <button className="outline" onClick={()=>void act(a.id,a.archived?'restore':'archive')}>{a.archived?'Przywróć':'Archiwizuj'}</button>
         {a.group_id&&<button className="outline" onClick={()=>open(a.group_id!)}>Grupa zdarzenia</button>}
         {a.body.eventKey&&a.body.evidence.some(x=>x.lat!=null)&&<button className="outline" onClick={()=>showMap(a.body.eventKey!)}><Crosshair size={14}/> Mapa</button>}</div>
       <details className="intel-evidence"><summary>Źródła</summary><ListSources rows={a.body.evidence} showMap={showMap}/></details>
     </article>)}
-    <div className="pager"><button disabled={!cursor} onClick={()=>setCursor(0)}>Najnowsze</button><button disabled={(data?.items.length||0)<28} onClick={()=>setCursor(data!.items.at(-1)!.updated)}>Starsze</button></div>
+    <div className="pager"><button disabled={!cursor} onClick={()=>setCursor(null)}>Najnowsze</button><button disabled={(data?.items.length||0)<28} onClick={()=>setCursor(data!.items.at(-1)!)}>Starsze</button></div>
   </section>;
 }
 const questions=['Co ważnego wydarzyło się przez ostatnie 12 godzin?','Co dzieje się na Bliskim Wschodzie?','Jak zmieniły się ceny ropy?','Najważniejsze wydarzenia dotyczące AI z ostatniego tygodnia'];

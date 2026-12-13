@@ -1,5 +1,6 @@
 # Quality & Reliability · feature/quality-reliability-v030
 
+Etap IV · P1-04 PARTIAL, P2-01 FIXED / PRODUCTION VALIDATION PENDING. 6/6 testów. Historia klasyfikowana przy odczycie, bez aktualizacji flag przeczytania. Kursor updated + ID. GP_WATCH_PRODUCTS to opcjonalne nazwy rozdzielone przecinkiem, dopasowanie nie potwierdza ekspozycji.
 Etap III · P1-03 PARTIAL. 36/36 Intelligence, Premium i Quality. Test migracji briefingu używa M6,8 zamiast M7,1 ponieważ pilne M7,1 uruchamia teraz dodatkowy priorytet rank. Katalogi do 2 s i 8 km wymagają zgodnej głębokości, skali i magnitudy lub wspólnego ID. 17 km pozostaje niepewne. Bez scalania historii.
 Etap II · P1-01, P1-02 PARTIAL. 15/15 Knowledge. Zmieniony test kolejki wymaga zachowania poprzedniej wartości zamiast jej utraty. Odczyt PIT wymaga indeksacji i dostępności, osobny rejestr wersji po poprzedniku. Jednorazowy kursor reconcile-v2 sprawdza notowania, zachowane migawki i pomiary USGS po historii. DX korzysta z dx_pending, brak drugiej pełnej kopii źródłowej. Katalog na kopii przez node scripts/series-quality.mjs PLIK. Nieznana dokładna przyczyna luki wrześniowej.
 Etap I. P1-06/P2-04 PARTIAL. Produkcja aa234fa. Rozpoczęto weryfikację kopii, test składni narzędzia OK. Stan w docs/quality-reliability.md.

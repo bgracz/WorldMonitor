@@ -9,3 +9,6 @@
 
 ## III · P1-03 PARTIAL
 36/36 Intelligence, Premium i Quality. Test migracji briefingu używa M6,8 zamiast M7,1 ponieważ pilne M7,1 uruchamia teraz dodatkowy priorytet rank. Katalogi do 2 s i 8 km wymagają zgodnej głębokości, skali i magnitudy lub wspólnego ID. 17 km pozostaje niepewne. Bez scalania historii.
+
+## IV · P1-04 PARTIAL, P2-01 FIXED / PRODUCTION VALIDATION PENDING
+6/6 testów. Historia klasyfikowana przy odczycie, bez aktualizacji flag przeczytania. Kursor updated + ID. GP_WATCH_PRODUCTS to opcjonalne nazwy rozdzielone przecinkiem, dopasowanie nie potwierdza ekspozycji.

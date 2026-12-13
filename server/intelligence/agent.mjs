@@ -1,3 +1,4 @@
+import {assessment} from './alerts.mjs';
 import {pool,relevance} from './relevance.mjs';
 import {picks,changes} from '../data/context.mjs';
 import {buildBriefing,indicators} from './briefing.mjs';
@@ -219,15 +220,20 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   }
   function alerts(now,settings) {
     const capacity=Math.max(0,14-db.prepare('SELECT count(*) n FROM intel_alerts WHERE created>=?').get(now-6*HOUR).n);
-    const candidates=memory.groups({since:now-2*DAY,limit:30,priority:settings.alertLevel});
-    const rows=candidates.filter(g=>!settings.muted.includes(g.cat)&&(g.verification==='official'||g.level>=4))
-      .map(g=>({id:'group:'+g.id,g,cat:g.cat,country:g.country,level:g.level,revision:g.revision,
-        body:{title:g.title,summary:g.evidence[0]?.detail,rationale:g.rationale,certainty:g.verification==='official'?'wysoki':'umiarkowany',
-          location:g.country||g.region,group:g.id,eventKey:g.event_key,evidence:g.evidence.slice(0,5)}}));
+    const products=(env.GP_WATCH_PRODUCTS||'').split(',').map(p=>p.trim()).slice(0,40);
+    const rows=[];
+    for(const g of pool(db,now,settings,now-2*DAY)){
+      if(settings.muted.includes(g.cat)||g.level<settings.alertLevel&&!g.signal.urgent)continue;
+      const info=assessment(g,now,settings,products);
+      if(!info)continue;
+      rows.push({id:'group:'+g.id,g,cat:g.cat,country:g.country,level:g.level,revision:g.revision,
+        body:{...info,rationale:g.rationale,certainty:g.verification==='official'?'wysoki':'umiarkowany',
+          location:g.country||g.region,group:g.id,eventKey:g.event_key,evidence:g.evidence.slice(0,5)}});
+    }
     if(settings.alertLevel<=3&&!settings.muted.includes('economy'))for(const q of quoteRows(now,now-DAY)) {
       if(Math.abs(q.move)<4)continue;
       rows.push({id:'market:'+q.symbol+':'+iso(q.ts).slice(0,10),cat:'economy',country:'',level:3,revision:hash(encode(q)),
-        body:{title:'Zmiana odczytu · '+q.symbol,summary:q.detail,rationale:'Zmiana co najmniej 4% względem poprzedniego dostępnego okresu',
+        body:{action:'Sprawdź kolejny porównywalny odczyt i jednostkę.',expires:q.ts+DAY,title:'Zmiana odczytu · '+q.symbol,summary:q.detail,rationale:'Zmiana co najmniej 4% względem poprzedniego dostępnego okresu',
           certainty:'wysoki',evidence:[q]}});
     }
     let fresh=0;
@@ -237,7 +243,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         if(old.revision!==a.revision&&(old.updated<now-2*HOUR||a.level>old.level))
           db.prepare('UPDATE intel_alerts SET updated=?,seen=0,level=?,body=?,revision=? WHERE id=?')
             .run(now,a.level,encode(a.body),a.revision,a.id);
-      } else if(fresh<Math.min(7,capacity)) {
+      } else if(a.body.urgent||fresh<Math.min(7,capacity)) {
         db.prepare('INSERT INTO intel_alerts(id,group_id,cat,country,created,updated,seen,level,body,revision) VALUES(?,?,?,?,?,?,0,?,?,?)')
           .run(a.id,a.g?.id??null,a.cat,a.country,now,now,a.level,encode(a.body),a.revision);
         fresh++;

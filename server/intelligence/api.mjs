@@ -1,3 +1,4 @@
+import {page,expirySQL} from './alerts.mjs';
 import { DAY,HOUR,decode } from './storage.mjs';
 import { makeFeed } from './feed.mjs';
 import { newId,cleanQuestion } from './agent.mjs';
@@ -23,10 +24,8 @@ export function intelligenceApi(app,agent) {
       a.title titleA,b.title titleB,a.country countryA,b.country countryB
       FROM intel_connections c JOIN intel_groups a ON a.id=c.a JOIN intel_groups b ON b.id=c.b
      ORDER BY c.created DESC LIMIT 32`).all().map(row=>({...row,body:decode(row.body,{})}));
-  const alertCount=()=>db.prepare('SELECT count(*) n FROM intel_alerts WHERE seen=0 AND archived=0').get().n;
-  const alerts=(mode,cat,cutoff,n)=>db.prepare(`SELECT * FROM intel_alerts WHERE (COALESCE(archived,0)=? OR ?=1)
-    AND (?='' OR cat=?) AND updated<? ${mode==='new'?'AND seen=0':''} ORDER BY updated DESC LIMIT ?`)
-    .all(mode==='archived'?1:0,mode==='all'?1:0,cat,cat,cutoff,n).map(x=>({...x,body:decode(x.body,{})}));
+  const alertCount=()=>db.prepare(`SELECT count(*) n FROM intel_alerts WHERE seen=0 AND archived=0 AND ${expirySQL}>?`).get(Date.now()).n;
+  const alerts=(...args)=>page(db,...args);
   get('/feed',(_,res)=>res.json(results.feed()));
   get('/results',(req,res)=>{
     const rows=results.list(req.query);
@@ -81,7 +80,7 @@ export function intelligenceApi(app,agent) {
     res.json({...unpack(row),feedback:db.prepare('SELECT value FROM intel_feedback WHERE doc=?').get(row.id)?.value??null});
   });
   get('/connections',(_,res)=>res.json(graph().map(x=>({...x,analysis:memory.documents({kind:'connection',scope:x.id,limit:1})[0]??null}))));
-  get('/alerts',(req,res)=>res.json({unread:alertCount(),items:alerts(str(req.query.mode,12),categories(req.query.cat),before(req.query.before),limit(req.query.limit,50))}));
+  get('/alerts',(req,res)=>res.json({unread:alertCount(),items:alerts(str(req.query.mode,12),categories(req.query.cat),before(req.query.before),limit(req.query.limit,50),str(req.query.beforeId,160))}));
   post('/alerts/:id',(req,res)=>{
     const id=str(req.params.id,100),action=req.body?.action;
     if(!['read','archive','restore'].includes(action))return error(res,400,'Nieznana czynność.');
@@ -173,7 +172,7 @@ export function intelligenceLayer(agent,id,area,hours=72) {
   const args=area?[area[1],area[3],area[0],area[2]]:[];
   const rows=db.prepare(`SELECT g.* FROM intel_groups g WHERE last>=? AND level>=2 AND lat IS NOT NULL
     ${filters.length?' AND '+filters.join(' AND '):''}
-    ${id==='intel-alerts'?" AND EXISTS (SELECT 1 FROM intel_alerts a WHERE a.group_id=g.id AND a.archived=0 AND a.seen=0)":''}
+    ${id==='intel-alerts'?" AND EXISTS (SELECT 1 FROM intel_alerts a WHERE a.group_id=g.id AND a.archived=0 AND a.seen=0 AND "+expirySQL+">unixepoch()*1000)":''}
     ORDER BY score DESC,last DESC LIMIT 200`).all(since,...args);
   return rows.map(({id,title,country,last,lat,lon,level,rationale,evidence,event_key})=>({title,country,ts:last,lat,lon,value:level,
     detail:rationale,url:decode(evidence,[])[0]?.url||'',groupId:id,eventKey:event_key}));
