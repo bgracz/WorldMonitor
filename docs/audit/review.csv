@@ -1,0 +1,41 @@
+tryb,dokument,UTC,wywołanie,pierwszy_dowód,źródło,ocena,uzasadnienie
+rules0,brief:morning:2026-12-09,2026-12-09 16:30,,E1,nvd,S,Metadane wyboru i lista z CVE na czele
+rules1,event:8bb40b50cb843e93790ae96072b89d6a:0f1442c72ec322a198873b49de49813c,2026-12-09 16:30,,E1,nvd,S,Tylko ID i CVSS
+rules4,region:Asia:53dbc6ef88440e5563c5d5212bc8bd97,2026-12-09 16:30,,E1,fcdo,S,Licznik i dziewięć przykładów bez syntezy
+rules25,brief:evening:2026-12-09,2026-12-09 20:00,,E1,nvd,S,Ponownie CVE na pierwszym miejscu
+rules40,event:dd736505e50013f6d9ab823a178cc7e2:838e63a5857df0680c4956c5e4c388e2,2026-12-09 22:00,,E1,nvd,S,Brak produktu i kontekstu
+rules63,brief:morning:2026-12-10,2026-12-10 06:00,,E1,nvd,S,Ranking bez wyjaśnienia następstw
+rules81,country:US:95788dc42a9e508f540d70a753ba889a,2026-12-10 11:10,,E1,nws,S,"Liczba ograniczona do 500, brak dowodu pełnego pokrycia"
+rules82,country:RU:ed13c2f7fbb6f6c2c9eef83c41077b2c,2026-12-10 11:10,,E1,usgs,S,"Dziewięć relacji sejsmicznych, nieustalona liczba wstrząsów"
+rules83,country:CN:d661721bd1b9a03170bc7d423cd012c2,2026-12-10 11:10,,E1,emsc,S,Zestawienie bez rozstrzygnięcia zgodności źródeł
+rules85,region:Europe:193fa789bbc4bcf6401a6abaf2cd6827,2026-12-10 11:10,,E1,fcdo,S,Lista ostrzeżeń bez porównania skutków
+rules93,rank:998298,2026-12-10 22:00,,E1,nws,S,"Ważne okno ostrzeżenia, reguła powtarza priorytet"
+rules97,rank:998308,2026-12-11 03:00,,E1,faastatus,S,Kod FAA bez wyjaśnienia zakresu
+rules103,rank:998324,2026-12-11 11:00,,E1,nvd,S,CVSS bez oceny ekspozycji
+rules112,brief:evening:2026-12-11,2026-12-11 20:00,,E1,nws,S,"Dziesięć grup, lokalne tornado na czele"
+rules115,replay:evening:2026-12-11:v030,2026-12-11 21:21,,E1,faastatus,L,"Rekonstrukcja przywraca odczyty i zmiany, brak niezależnej syntezy"
+rules116,rank:998348,2026-12-11 23:00,68,E1,faastatus,S,Nie wyjaśnia ograniczenia dla wybranych lotów
+rules117,region:166392,2026-12-12 04:00,74,E1,nws,S,Dziewięć grup bez wniosków
+rules118,brief:morning:2026-12-12,2026-12-12 06:00,77,E1,channelnewsasia,L,"Szerszy przekrój, atrybucja deklaracji, brak interpretacji zmian"
+rules120,region:166400,2026-12-13 04:00,106,E1,nws,S,Kolejna lista z tym samym ostrzeżeniem na czele
+rules121,brief:morning:2026-12-13,2026-12-13 06:00,109,E1,nws,L,"Wskaźniki i spór o sankcje, lokalny mróz nadal na czele"
+gpt1,event:52279814b2cd8d5aad3a37d9b0dd0b04:66e0b4c2f09a4a8f4db5cd8be5a3da24,2026-12-10 08:00,,E1,nvd,B,Hipoteza o zdalnym dostępie bez parametrów wektora
+gpt3,region:Americas:e1f5ef6111bafc3e487422cd5c07fecb,2026-12-10 09:00,,E1,nws,W,"Łączy ostrzeżenia wielu stanów, wyraźnie oddziela brak danych o stratach"
+gpt4,event:fb768ba5ace274b1a85e82a5efb980da:6db21669d9fc4c8d950237451c3dacf1,2026-12-10 09:30,,E1,nws,L,"Podaje czas i miejsce, odróżnia ostrzeżenie od wystąpienia"
+gpt7,rank:998279:1c09b1cf9bb3f6c3de08e9c6f552ec73,2026-12-10 13:00,,E1,usgs,B,Napięcia tektonicznego nie wyznaczono z pojedynczej magnitudy
+gpt9,rank:998282:7be344364e93363ce13367c8c465a6c7,2026-12-10 14:00,,E1,faastatus,L,"Rozpoznaje ograniczenie części ruchu, przyczyny spekulatywne"
+gpt15,brief:evening:2026-12-10,2026-12-10 20:00,,E1,nws,B,E1 Sarasota nie potwierdza wschodniej Florydy
+gpt20,region:166385,2026-12-11 04:00,,E1,emsc,L,"Wskazuje możliwe powielanie, liczby fizycznych zdarzeń nie ustalono"
+gpt22,brief:morning:2026-12-11,2026-12-11 06:02,,E1,nws,L,"Łączy ostrzeżenia w kilku stanach, bez bazy dla mechanizmu pogodowego"
+gpt29,rank:998342,2026-12-11 20:03,,E1,nvd,S,Przepisuje punktację i ogólnie mówi o istotności
+gpt30,manual:brief:reliability-v030-20261211,2026-12-11 21:22,66,E1,faastatus,B,Nie wykazano wpływu ograniczeń FAA na napięcie na rynkach
+gpt34,region:166390,2026-12-12 00:00,69,E1,nws,L,"Zestawia wodę przybrzeżną i powodzie, ograniczone podstawy wspólnego zjawiska"
+gpt60,rank:998374,2026-12-12 12:01,86,E1,fcdo,B,Możliwe cele w informacji FCDO zamienia w podwyższone ryzyko bez skali porównawczej
+gpt74,brief:evening:2026-12-12,2026-12-12 20:00,95,E1,nws,B,"E1 podaje PST, interpretacja zachowuje godzinę i zmienia na CST"
+gpt76,rank:998390:4c0c5936bcc5745a5f59217bee67af8f,2026-12-12 20:00,97,E1,faastatus,L,"Odróżnia specjalne wydarzenie, brak czasu i wielkości opóźnień"
+gpt77,rank:998390:6ceb39d1b6d087a271a17052147f8dfd,2026-12-12 20:00,97,E3,faastatus,S,Rozwija skrót programu bez potwierdzenia przyczyny
+gpt78,rank:998390:be49a270814ea38e4ac485b0d0b18d31,2026-12-12 20:00,97,E2,faastatus,W,"Łączy zakres opóźnień z opisem G20, rozdziela możliwy skutek i brak czasu trwania"
+gpt79,rank:998392:cd6968640f35fe2ef9116a63d8314bef,2026-12-12 21:00,98,E1,usgs,B,"Nieudokumentowana odczuwalność, uproszczony kierunek"
+gpt80,rank:998392:0a14aee82b7c3d28eeecfdaf70881a17,2026-12-12 21:00,98,E2,usgs,B,"Nieuzasadnione określenie umiarkowany, ESE uproszczone do E"
+gpt81,rank:998392:9d6cc1057c45c252a1d1deb5b683c84a,2026-12-12 21:00,98,E3,usgs,B,Brak lokalnej bazy dla typowości
+gpt101,rank:998410:e910f1c698d15e0914b654c5435b7654,2026-12-13 06:01,110,E3,usgs,B,Hipoteza o konkretnej strefie bez dowodu geologicznego

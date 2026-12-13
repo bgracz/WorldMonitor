@@ -45,3 +45,11 @@ Odpowiedź na limicie 500 lub z niespójną liczbą rekordów nie przesuwa kurso
 Waliduj miary osobno. Przy częściowym zapisie pozostaw informację o błędzie
 i zachowaj ostatni sukces oraz kursor. Sprawdzaj dx_usage przed diagnostyką
 z kluczem i zachowuj limit 80 żądań dziennie UTC.
+
+## Audyt 13.12.2026 i cele v0.3.1
+
+Audyty prowadź od aktywnego commita, produkcję badaj tylko do odczytu. Oddziel pomiary z czasem i mianownikiem od symulacji, poprzednich wyników i nieweryfikowalnych obszarów. Testy obciążenia i atrapy AI uruchamiaj w izolacji. Publikuj tylko dokumentację i bezpieczne materiały. Audyt nie upoważnia do wdrożenia, zmiany limitów ani kosztów.
+
+Sprawdzaj istotność od wejścia przez deduplikację, wybór i koszt do wszystkich widoków, użyteczność analiz i alertów, brak wypierania ważnych sygnałów oraz zachowanie dowodów i dostępności czasowej. Mierz też pominięcia. Wagi, progi, nowe moduły i zmiany schedulera w AUDIT.md są rekomendacjami do zatwierdzenia.
+
+Sprzęt dostosowujemy do potrzeb projektu. Optymalizacja nie może trwale pogarszać funkcjonalności. Zatwierdzone cele v0.3.1 to 4096 MiB danych i CPUQuota 80% jednego rdzenia. **Nie obowiązują jeszcze na produkcji** (2048 MiB, 70%). Wymagają osobnej bezpiecznej zmiany i weryfikacji rezerwy dysku. Pozostają MemoryHigh 448 MiB, MemoryMax 512 MiB, 730 dni obserwacji, AI 1 USD/miesiąc i 3/48/1500 prób na minutę/dobę/miesiąc. Szczegółowe progi Guard i SQLite wymagają decyzji. Roadmapa bez zmian, kolejny kompleksowy audyt przed v0.4.

@@ -1,0 +1,217 @@
+id,nazwa,typ,minuty,kategoria_dominująca,ostatni_sukces_UTC,seria_błędów,błąd,wyłączone,otrzymano,dodano,duplikaty,max_ts_events_UTC,dowody_KG,dowody_brief
+usgs,USGS,periodic,5,earthquake,2026-12-13 07:24,0,,,2429237,1334,2427903,2026-12-13 07:19,158,11
+eonet,NASA EONET,periodic,20,fire,2026-12-13 07:08,0,,,10498,10,10488,2026-12-13 00:00,0,1
+gdacs,GDACS,periodic,15,fire,2026-12-13 07:10,0,,,59552,106,56391,2026-12-13 01:01,1,5
+bbc,BBC World,rss,8,world,2026-12-13 07:23,0,,,16418,47,16371,2026-12-13 06:34,0,0
+bbceu,BBC Europe,rss,10,europe,2026-12-13 07:14,0,,,9758,12,9746,2026-12-12 16:46,0,0
+rmf,RMF24,rss,8,poland,2026-12-13 07:21,0,,,26350,158,26192,2026-12-13 07:09,0,0
+un,UN News,rss,12,geo,2026-12-13 07:19,0,,,10290,21,10269,2026-12-12 12:00,0,0
+nasa,NASA News,rss,30,science,2026-12-13 07:07,0,,,790,124,666,2026-12-13 05:05,0,0
+gdelt,GDELT,periodic,20,,-,20,HTTP 429,,,,,-,0,0
+weather,Open-Meteo,periodic,60,storm,2026-12-13 06:47,0,,,6,6,0,2026-12-12 19:30,0,0
+nbp-usd,NBP · USD,periodic,60,,2026-12-13 07:08,0,,,22932,0,0,-,253,5
+nbp-eur,NBP · EUR,periodic,60,,2026-12-13 07:06,0,,,22932,0,0,-,253,6
+ecb,ECB,periodic,60,,2026-12-13 07:06,0,,,93824,0,0,-,1072,5
+fred-sp,FRED · S&P 500,periodic,120,,2026-12-13 06:40,0,,,11523,0,0,-,252,16
+fred-nasdaq,FRED · Nasdaq,periodic,120,,2026-12-13 06:41,0,,,11533,0,0,-,252,16
+fred-brent,FRED · Brent,periodic,120,,2026-12-13 06:44,0,,,11535,0,0,-,251,15
+bitcoin,Coinbase · BTC,periodic,60,,2026-12-13 07:04,0,,,26299,0,0,-,309,5
+hn,Hacker News,periodic,30,tech,2026-12-13 07:05,0,,,5378,350,5028,2026-12-13 05:21,0,1
+github,GitHub,periodic,60,tech,2026-12-13 06:46,0,,,2250,55,2195,2026-12-12 16:01,0,0
+emsc,EMSC · Trzęsienia,periodic,10,earthquake,2026-12-13 07:22,0,,,103000,338,102662,2026-12-13 06:06,0,0
+nws,NOAA / NWS · Alerty USA,periodic,20,warning,2026-12-13 07:25,0,,,108399,2330,106069,2026-12-13 07:20,5,36
+tsunami,NOAA · Tsunami,periodic,10,tsunami,2026-12-13 07:19,0,,,520,2,518,2026-12-11 13:24,0,0
+ioda,IODA · Internet,periodic,15,cyber,2026-12-13 07:19,0,,,17659,290,17369,2026-12-13 05:06,0,8
+kevcisa,CISA · Aktywnie wykorzystywane CVE,periodic,60,cyber,2026-12-13 07:03,0,,,22750,121,10247,2026-12-11 00:00,0,0
+nvd,NIST NVD · CVE,periodic,60,cyber,2026-12-13 07:01,0,,,12450,3068,9382,2026-12-13 01:18,0,53
+ghstatus,GitHub Status,periodic,10,cyber,2026-12-13 07:21,0,,,25950,53,25897,2026-12-10 18:01,0,2
+cfstatus,Cloudflare Status,periodic,10,cyber,2026-12-13 07:18,0,,,26000,62,25938,2026-12-11 16:15,0,0
+travel,U.S. State Department · Podróże,periodic,90,advisory,2026-12-13 06:45,0,,,13298,32,1826,2026-12-10 23:00,7,0
+fcdo,FCDO · Komunikaty dla podróżnych,periodic,90,advisory,2026-12-13 06:47,0,,,13786,145,8700,2026-12-12 17:18,0,11
+hfmodels,Hugging Face · Nowe modele,periodic,30,ai,2026-12-13 07:20,0,,,7200,7021,179,2026-12-13 07:20,0,0
+spaceweather,NOAA SWPC · Pogoda kosmiczna,periodic,30,,2026-12-13 07:20,0,,,10718,0,0,-,0,0
+rocketlaunch,The Space Devs · Ostatnie starty cywilne,periodic,180,space,2026-12-13 06:32,0,,,247,17,230,2026-12-11 03:11,0,2
+rocketnext,The Space Devs · Planowane starty cywilne,delayed,180,,2026-12-13 06:32,0,,,307,0,0,-,0,0
+iss,CelesTrak · ISS,model,12,,2026-12-13 07:22,0,,,415,0,0,-,0,0
+faastatus,FAA · Lotniska USA,periodic,10,aviation,2026-12-13 07:22,0,,,4025,64,3961,2026-12-13 07:21,0,15
+adsblol,adsb.lol · Zagęszczenie lotów,delayed,5,,2026-12-13 07:22,0,,,10485,0,0,-,7090,0
+meteo-grid,Open-Meteo · Warstwy pogodowe,model,30,,2026-12-13 07:22,0,,,37380,0,0,-,5040,0
+airquality,"Open-Meteo / CAMS · PM2,5",model,60,,2026-12-13 07:06,0,,,3822,0,0,-,2604,0
+portwatch,IMF PortWatch · Przepływy morskie,delayed,180,,2026-12-13 06:25,0,,,560,0,0,-,28,0
+nhc,NOAA / NHC · Cyklony atlantyckie,periodic,30,,2026-12-13 07:21,0,,,,,,-,0,0
+wbworld,Bank Światowy · Populacja państw,delayed,1440,,2026-12-12 12:17,0,,,860,0,0,-,215,0
+coin-eth,Coinbase · ETH,delayed,90,,2026-12-13 06:45,0,,,17660,0,0,-,302,0
+coin-sol,Coinbase · SOL,delayed,90,,2026-12-13 06:49,0,,,17660,0,0,-,299,0
+coin-xrp,Coinbase · XRP,delayed,90,,2026-12-13 06:47,0,,,17660,0,0,-,300,0
+coin-ada,Coinbase · ADA,delayed,90,,2026-12-13 06:49,0,,,17660,0,0,-,332,0
+nbp-gbp,NBP · GBP,delayed,120,,2026-12-13 06:40,0,,,11592,0,0,-,253,0
+nbp-chf,NBP · CHF,delayed,120,,2026-12-13 06:38,0,,,11592,0,0,-,253,0
+nbp-jpy,NBP · JPY,delayed,120,,2026-12-13 06:39,0,,,11592,0,0,-,253,0
+nbp-cny,NBP · CNY,delayed,120,,2026-12-13 06:39,0,,,11592,0,0,-,253,0
+nbp-czk,NBP · CZK,delayed,120,,2026-12-13 06:37,0,,,11592,0,0,-,253,0
+nbp-nok,NBP · NOK,delayed,120,,2026-12-13 06:41,0,,,11592,0,0,-,253,0
+f-djia,FRED · Dow Jones,delayed,240,,2026-12-13 04:26,0,,,5771,0,0,-,252,7
+f-vixcls,FRED · VIX,delayed,240,,2026-12-13 04:26,0,,,5915,0,0,-,258,5
+f-nikkei225,FRED · Nikkei 225,delayed,240,,2026-12-13 04:27,0,,,5570,0,0,-,243,5
+f-dcoilwtico,FRED · WTI USD,delayed,240,,2026-12-13 04:26,0,,,5719,0,0,-,249,14
+f-dhhngsp,FRED · Gaz Henry Hub USD,delayed,240,,2026-12-13 04:27,0,,,5673,0,0,-,247,6
+f-dexjpus,FRED · USD/JPY,delayed,240,,2026-12-13 04:26,0,,,5660,0,0,-,246,0
+f-dexchus,FRED · USD/CNY,delayed,240,,2026-12-13 04:26,0,,,5660,0,0,-,246,0
+f-dgs10,FRED · USA · Obligacje 10Y,delayed,240,,2026-12-13 04:27,0,,,5725,0,0,-,250,5
+f-dff,FRED · USA · Fed Funds,delayed,240,,2026-12-13 04:29,0,,,8370,0,0,-,365,5
+f-unrate,FRED · USA · Bezrobocie,delayed,240,,2026-12-13 04:28,0,,,276,0,0,-,12,5
+f-cpiaucsl,FRED · USA · CPI,delayed,240,,2026-12-13 04:27,0,,,269,0,0,-,12,5
+f-pcoppusdm,FRED · Miedź USD/t,delayed,240,,2026-12-13 04:27,0,,,253,0,0,-,11,0
+f-pwheamtusdm,FRED · Pszenica USD/t,delayed,240,,2026-12-13 04:26,0,,,253,0,0,-,11,0
+f-ipg2211a2n,FRED · USA · Produkcja energii elektrycznej,delayed,240,,2026-12-13 04:27,0,,,253,0,0,-,11,0
+port-activity,IMF PortWatch · Zawinięcia,delayed,180,,2026-12-13 07:08,0,,,33077,0,0,-,2134,25
+port-disruptions,IMF PortWatch · Zakłócenia,delayed,240,,2026-12-13 05:03,0,,,,,,-,0,0
+unhcr,UNHCR · Przesiedlenia,delayed,1440,,2026-12-12 12:53,0,,,828,0,0,-,0,0
+bbcuk,BBC UK,rss,12,europe,2026-12-13 07:14,0,,,10629,154,10475,2026-12-13 06:01,0,0
+bbcbiz,BBC Business,rss,12,economy,2026-12-13 07:17,0,,,18160,75,17041,2026-12-13 07:12,1,0
+bbctech,BBC Technology,rss,15,tech,2026-12-13 07:12,0,,,5813,18,5795,2026-12-11 21:22,0,0
+bbcscience,BBC Science,rss,15,science,2026-12-13 07:19,0,,,11494,36,10866,2026-12-13 02:25,0,0
+bbchealth,BBC Health,rss,12,health,2026-12-13 07:19,0,,,19297,73,18825,2026-12-13 07:11,0,0
+bbcafrica,BBC Africa,rss,12,world,2026-12-13 07:19,0,,,13539,55,13484,2026-12-13 03:53,0,0
+bbcasia,BBC Asia,rss,12,world,2026-12-13 07:14,0,,,5814,20,5794,2026-12-13 00:27,0,0
+bbcmideast,BBC Middle East,rss,12,geo,2026-12-13 07:25,0,,,9444,31,9413,2026-12-12 11:25,0,0
+bbclatam,BBC Latin America,rss,12,world,2026-12-13 07:16,0,,,5797,19,5778,2026-12-10 06:07,0,0
+bbcna,BBC US & Canada,rss,12,world,2026-12-13 07:24,0,,,8470,42,8428,2026-12-13 02:20,0,0
+bbces,BBC Mundo,rss,12,world,2026-12-13 07:18,0,,,11853,81,11772,2026-12-13 05:19,0,0
+bbcpt,BBC Brasil,rss,12,world,2026-12-13 07:13,0,,,10685,79,10256,2026-12-13 00:38,0,0
+bbcar,BBC Arabic,rss,12,world,2026-12-13 07:23,0,,,8001,71,7580,2026-12-13 07:01,0,0
+bbchi,BBC Hindi,rss,12,world,2026-12-13 07:21,0,,,12670,80,12239,2026-12-13 06:42,0,0
+bbcua,BBC Україна,rss,12,europe,2026-12-13 07:15,0,,,6874,57,6817,2026-12-13 07:06,0,0
+bbcafrique,BBC Afrique,rss,12,world,2026-12-13 07:24,0,,,12075,46,9614,2026-12-12 16:37,0,0
+guardianworld,Guardian World,rss,12,world,2026-12-13 07:18,0,,,15750,228,15522,2026-12-13 01:13,0,0
+guardianeurope,Guardian Europe,rss,12,europe,2026-12-13 07:14,0,,,6808,60,6748,2026-12-13 06:00,0,0
+guardianusa,Guardian US,rss,12,world,2026-12-13 07:18,0,,,11460,108,11352,2026-12-13 04:22,1,0
+guardianaus,Guardian Australia,rss,12,world,2026-12-13 07:25,0,,,6880,80,6800,2026-12-13 06:00,0,0
+guardianclimate,Guardian Environment,rss,12,climate,2026-12-13 07:14,0,,,8550,44,8506,2026-12-13 07:00,0,0
+guardianbiz,Guardian Business,rss,12,economy,2026-12-13 07:25,0,,,13719,78,13641,2026-12-13 07:00,1,1
+guardiantech,Guardian Technology,rss,15,tech,2026-12-13 07:20,0,,,8924,48,8871,2026-12-13 07:00,0,0
+guardianscience,Guardian Science,rss,15,science,2026-12-13 07:22,0,,,7436,37,7399,2026-12-13 06:00,0,0
+guardiantrade,Guardian Trade,rss,12,trade,2026-12-13 07:14,0,,,6820,21,6799,2026-12-10 07:58,4,0
+guardianenergy,Guardian Energy,rss,12,energy,2026-12-13 07:12,0,,,6840,24,6816,2026-12-12 13:00,2,0
+aljazeera,Al Jazeera,rss,12,world,2026-12-13 07:16,0,,,5875,368,5507,2026-12-13 06:59,3,0
+france24en,France 24 English,rss,12,world,2026-12-13 07:14,0,,,8640,187,8453,2026-12-13 06:41,2,0
+france24fr,France 24 Français,rss,12,europe,2026-12-13 07:22,0,,,8832,274,8558,2026-12-13 06:47,1,0
+france24es,France 24 Español,rss,12,world,2026-12-13 07:16,0,,,8544,141,8403,2026-12-13 00:56,0,0
+france24ar,France 24 عربي,rss,12,world,2026-12-13 07:14,0,,,8640,183,8457,2026-12-13 07:07,0,0
+rfi,RFI Afrique,rss,12,world,2026-12-13 07:20,0,,,8387,101,8286,2026-12-13 07:08,0,0
+rfiuk,RFI Українською,rss,12,europe,2026-12-13 07:21,0,,,2486,63,2423,2026-12-13 05:00,0,0
+dw,DW English,rss,12,world,2026-12-13 07:10,0,,,43320,233,43087,2026-12-13 06:48,4,2
+dwde,DW Deutsch,rss,12,europe,2026-12-13 07:19,0,,,29269,144,28691,2026-12-13 05:43,0,0
+dwar,DW عربي,rss,12,world,2026-12-13 07:16,0,,,16503,136,16289,2026-12-13 06:15,0,0
+dwes,DW Español,rss,12,world,2026-12-13 07:13,0,,,8856,119,8737,2026-12-13 06:18,0,0
+tagesschau,Tagesschau,rss,12,europe,2026-12-13 07:24,0,,,14560,171,14389,2026-12-13 05:06,0,0
+lemonde,Le Monde,rss,12,europe,2026-12-13 07:17,0,,,6025,276,5749,2026-12-13 05:43,0,0
+lemondemond,Le Monde International,rss,12,world,2026-12-13 07:14,0,,,7300,172,7128,2026-12-13 07:00,1,0
+elpais,El País Internacional,rss,12,world,2026-12-13 07:15,0,,,8069,77,7992,2026-12-13 04:30,0,0
+ansa,ANSA Ultima Ora,rss,12,europe,2026-12-13 07:25,0,,,14547,268,14279,2026-12-13 06:21,0,0
+euronews,Euronews,rss,12,europe,2026-12-13 07:22,0,,,7650,301,7349,2026-12-13 07:06,9,0
+politico,Politico Europe,rss,12,politics,2026-12-13 07:20,0,,,2010,84,1926,2026-12-13 04:30,2,0
+ct24,ČT24,rss,12,europe,2026-12-13 07:12,0,,,10530,89,10441,2026-12-13 05:00,0,0
+dennik,Denník N,rss,12,europe,2026-12-13 07:22,0,,,2890,127,2763,2026-12-13 07:03,0,0
+telex,Telex,rss,12,europe,2026-12-13 07:17,0,,,14100,337,13763,2026-12-13 07:10,1,0
+baltic,Baltic News Network,rss,12,europe,2026-12-13 07:24,0,,,10350,54,10296,2026-12-12 10:43,1,0
+ukrpravda,Ukrainska Pravda,rss,12,geo,2026-12-13 07:15,0,,,7380,225,7155,2026-12-13 06:41,8,0
+err,ERR Estonia,rss,12,europe,2026-12-13 07:24,0,,,17700,119,17581,2026-12-13 06:42,0,0
+rmfworld,RMF24 Świat,rss,12,world,2026-12-13 07:17,0,,,18350,206,18144,2026-12-13 06:21,2,0
+rmfbiz,RMF24 Ekonomia,rss,12,economy,2026-12-13 07:12,0,,,17100,53,17047,2026-12-12 16:15,0,0
+gazeta,Gazeta.pl Wiadomości,rss,12,poland,2026-12-13 07:19,0,,,5040,140,4900,2026-12-13 06:51,0,0
+interia,Interia Wydarzenia,rss,12,poland,2026-12-13 07:21,0,,,18850,253,18597,2026-12-13 07:00,1,0
+onet,Onet Wiadomości,rss,12,poland,2026-12-13 07:24,0,,,5220,446,4774,2026-12-13 06:59,3,0
+wp,WP Wiadomości,rss,12,poland,2026-12-13 07:23,0,,,5940,436,5504,2026-12-13 07:12,1,0
+bankier,Bankier,rss,12,finance,2026-12-13 07:14,0,,,16896,291,14071,2026-12-08 04:48,3,0
+niebezpiecznik,Niebezpiecznik,rss,12,cyber,2026-12-13 07:21,0,,,5025,17,5008,2026-12-11 10:10,0,0
+defence24,Defence24,rss,12,security,2026-12-13 07:18,0,,,17950,171,17779,2026-12-13 07:00,0,0
+npr,NPR World,rss,12,world,2026-12-13 07:18,0,,,3450,31,3419,2026-12-12 23:15,0,0
+nprbiz,NPR Business,rss,12,economy,2026-12-13 07:10,0,,,3430,27,3403,2026-12-12 22:35,1,0
+nprhealth,NPR Health,rss,12,health,2026-12-13 07:24,0,,,3430,19,3411,2026-12-12 10:00,0,0
+pbs,PBS NewsHour,rss,12,world,2026-12-13 07:22,0,,,7140,122,7018,2026-12-13 00:00,1,1
+nytworld,New York Times World,rss,12,world,2026-12-13 07:19,0,,,19625,144,19481,2026-12-13 07:06,4,0
+nytbiz,New York Times Business,rss,12,finance,2026-12-13 07:21,0,,,17405,106,17299,2026-12-12 15:24,2,5
+nythealth,New York Times Health,rss,12,health,2026-12-13 07:22,0,,,6929,26,6903,2026-12-12 20:09,0,0
+nytscience,New York Times Science,rss,15,science,2026-12-13 07:24,0,,,8659,29,8630,2026-12-13 05:01,0,0
+cbc,CBC World,rss,12,world,2026-12-13 07:25,0,,,6980,62,6654,2026-12-12 20:30,1,0
+cbccanada,CBC Canada,rss,12,world,2026-12-13 07:10,0,,,7100,116,6984,2026-12-13 00:34,0,0
+globalnews,Global News Canada,rss,12,world,2026-12-13 07:25,0,,,2560,212,2348,2026-12-13 04:35,4,0
+mexnews,Mexico News Daily,rss,12,world,2026-12-13 07:11,0,,,780,41,739,2026-12-12 22:00,0,0
+mercopress,MercoPress,rss,12,world,2026-12-13 07:02,1,error,,3270,33,3237,2026-12-13 02:10,1,1
+agbrasil,Agência Brasil,rss,12,world,2026-12-13 07:13,0,,,2550,173,2377,2026-12-13 00:32,0,0
+lanacion,La Nación,rss,12,world,2026-12-13 07:15,0,,,35575,1114,34461,2026-12-13 07:05,0,0
+latercera,La Tercera,rss,12,world,2026-12-13 07:20,0,,,39800,762,39003,2026-12-13 07:00,0,0
+elcomercio,El Comercio Perú,rss,12,world,2026-12-13 07:11,0,,,40700,1072,39511,2026-12-13 05:06,0,0
+jpost,Jerusalem Post,rss,12,geo,2026-12-13 07:22,0,,,10230,0,0,-,0,0
+arabnews,Arab News,rss,12,world,2026-12-13 07:19,0,,,19750,497,19253,2026-12-13 07:04,8,2
+dailynews,Daily News Egypt,rss,12,world,2026-12-13 07:21,0,,,270,41,229,2026-12-12 18:02,1,0
+almonitor,Al-Monitor,rss,12,geo,2026-12-13 07:14,0,,,7140,109,7031,2026-12-13 01:30,4,3
+africanews,Africanews,rss,12,world,2026-12-13 07:24,0,,,2900,121,2779,2026-12-12 16:16,2,0
+allafrica,AllAfrica,rss,12,world,2026-12-13 07:17,0,,,11616,224,11392,2026-12-11 22:28,1,0
+dailytrust,Daily Trust,rss,12,world,2026-12-13 07:14,0,,,770,161,609,2026-12-13 03:12,1,0
+premiumtimes,Premium Times,rss,12,world,2026-12-11 14:05,15,error,,1725,140,1585,2026-12-11 13:55,0,0
+nationkenya,Nation Africa,rss,12,world,2026-12-13 07:18,0,,,8605,206,8397,2026-12-13 06:04,0,0
+dailymav,Daily Maverick,rss,12,world,2026-12-13 07:19,0,,,18148,115,17449,2026-12-12 10:51,1,0
+astanatimes,Astana Times,rss,12,world,2026-12-13 07:20,0,,,710,50,660,2026-12-13 05:30,2,0
+thediplomat,The Diplomat,rss,12,geo,2026-12-13 07:18,0,,,2400,134,2266,2026-12-11 17:57,1,0
+timescentral,Times of Central Asia,rss,12,world,2026-12-13 07:17,0,,,550,42,508,2026-12-12 14:16,6,0
+hindustan,Hindustan Times,rss,12,world,2026-12-13 07:16,0,,,37200,470,36730,2026-12-13 07:09,9,0
+indianexpress,Indian Express,rss,12,world,2026-12-13 07:14,0,,,42120,994,41126,2026-12-13 07:05,10,2
+timesindia,Times of India,rss,12,world,2026-12-13 07:14,0,,,16241,963,15278,2026-12-13 06:55,17,3
+ndtv,NDTV India,rss,12,world,2026-12-13 07:15,0,,,7073,339,6734,2026-12-13 06:32,3,0
+dawn,Dawn,rss,12,world,2026-12-13 07:10,0,,,9959,183,9776,2026-12-13 06:50,3,0
+japantimes,Japan Times,rss,12,world,2026-12-13 07:14,0,,,10770,138,10632,2026-12-13 03:38,1,0
+nhk,NHK World,rss,12,world,2026-12-13 07:09,0,,,2380,0,0,-,0,0
+yonhap,Yonhap,rss,12,world,2026-12-13 07:22,0,,,35587,234,35353,2026-12-13 07:01,8,0
+scmp,South China Morning Post,rss,12,world,2026-12-13 07:24,0,,,16700,311,16389,2026-12-13 07:19,11,3
+channelnewsasia,CNA,rss,12,world,2026-12-13 07:21,0,,,7880,417,7463,2026-12-13 06:40,6,1
+straitstimes,Straits Times Asia,rss,12,world,2026-12-13 07:18,0,,,18150,176,17974,2026-12-13 07:15,5,0
+rappler,Rappler,rss,12,world,2026-12-13 07:13,0,,,1200,96,1104,2026-12-13 07:00,0,0
+abcau,ABC Australia,rss,12,world,2026-12-13 07:14,0,,,9575,353,9222,2026-12-13 06:57,1,1
+rnz,Radio New Zealand,rss,12,world,2026-12-13 07:22,0,,,16421,221,16200,2026-12-13 06:39,3,1
+rnzpac,RNZ Pacific,rss,12,world,2026-12-13 07:16,0,,,5534,21,5513,2026-12-12 22:14,0,0
+stuff,Stuff New Zealand,rss,12,world,2026-12-13 07:24,0,,,26535,315,26220,2026-12-13 06:28,0,2
+unafrica,UN News Africa,rss,12,geo,2026-12-13 07:15,0,,,10230,25,10205,2026-12-11 12:00,0,0
+who,WHO News,rss,12,health,2026-12-13 07:21,0,,,1660,1,19,2026-10-10 07:49,0,0
+carbonbrief,Carbon Brief,rss,12,climate,2026-12-13 07:22,0,,,360,14,346,2026-12-11 12:36,0,0
+climatehome,Climate Home News,rss,12,climate,2026-12-13 07:23,0,,,11600,43,11557,2026-12-11 09:00,0,0
+mongabay,Mongabay,rss,12,climate,2026-12-13 07:16,0,,,2464,79,2385,2026-12-12 04:32,0,0
+eia,EIA Today in Energy,rss,12,energy,2026-12-13 07:24,0,,,321,18,303,2026-12-09 14:00,5,0
+energymonitor,Energy Monitor,rss,12,energy,2026-12-13 07:22,0,,,3410,13,3397,2026-12-10 09:56,2,0
+pv-magazine,PV Magazine,rss,12,energy,2026-12-13 07:17,0,,,810,67,743,2026-12-12 10:00,5,7
+gcaptain,gCaptain,rss,12,maritime,2026-12-13 07:19,0,,,396,44,352,2026-12-13 01:58,16,2
+splash247,Splash247,rss,12,maritime,2026-12-13 07:16,0,,,660,53,607,2026-12-11 09:19,6,0
+electrek,Electrek,rss,12,transport,2026-12-13 07:15,0,,,7560,166,7394,2026-12-12 17:23,0,0
+techcrunch,TechCrunch,rss,15,tech,2026-12-13 07:22,0,,,2080,81,1999,2026-12-12 22:10,0,0
+arst,Ars Technica,rss,15,tech,2026-12-13 07:15,0,,,1460,56,1404,2026-12-12 12:11,0,0
+wired,Wired,rss,15,tech,2026-12-13 07:14,0,,,14100,134,13966,2026-12-12 13:00,0,0
+mittech,MIT Technology Review,rss,15,ai,2026-12-13 07:11,0,,,370,20,350,2026-12-11 18:23,0,0
+theregister,The Register,rss,15,tech,2026-12-13 07:22,0,,,14250,106,14144,2026-12-12 08:33,0,0
+githubblog,GitHub Blog,rss,15,tech,2026-12-13 07:19,0,,,2750,14,2736,2026-12-10 22:01,0,0
+kubernetes,Kubernetes Blog,rss,15,tech,2026-12-13 07:12,0,,,900,17,268,2026-12-08 18:00,0,0
+cloudflareblog,Cloudflare Blog,rss,12,cyber,2026-12-13 07:24,0,,,6840,28,6812,2026-12-11 15:59,0,0
+bleeping,BleepingComputer,rss,12,cyber,2026-12-13 07:15,0,,,5220,49,5171,2026-12-12 17:50,0,0
+krebs,KrebsOnSecurity,rss,12,cyber,2026-12-13 07:17,0,,,1440,11,1429,2026-12-11 13:07,0,0
+hackernewsfeed,The Hacker News,rss,12,cyber,2026-12-13 07:19,0,,,17250,81,17169,2026-12-13 06:14,0,0
+sansisc,SANS ISC,rss,12,cyber,2026-12-13 06:45,1,error,,3150,19,3131,2026-12-11 18:57,0,0
+securityweek,SecurityWeek,rss,12,cyber,2026-12-13 07:19,0,,,510,36,474,2026-12-12 10:06,0,0
+hface,Hugging Face Blog,rss,12,ai,2026-12-13 07:17,0,,,41160,82,25623,2026-12-11 00:00,0,0
+openai,OpenAI News,rss,12,ai,2026-12-13 07:25,0,,,41160,129,41031,2026-12-11 19:00,0,0
+arxivai,arXiv AI,rss,12,ai,2026-12-13 07:17,0,,,2400,356,2044,2026-12-11 05:00,0,0
+arxivml,arXiv ML,rss,15,science,2026-12-13 07:07,0,,,2040,353,1687,2026-12-11 05:00,0,0
+nature,Nature,rss,15,science,2026-12-13 07:08,0,,,2625,141,2484,2026-12-12 00:00,0,0
+physorg,Phys.org,rss,15,science,2026-12-13 07:10,0,,,9330,338,8992,2026-12-13 01:30,0,1
+sciencedaily,ScienceDaily,rss,15,science,2026-12-13 07:14,0,,,1200,100,1100,2026-12-12 13:52,0,1
+spacenews,SpaceNews,rss,12,space,2026-12-13 07:14,0,,,745,17,728,2026-12-12 01:10,0,0
+spacecom,Space.com,rss,12,space,2026-12-13 07:23,0,,,17450,91,17359,2026-12-12 15:00,0,0
+universetoday,Universe Today,rss,12,space,2026-12-13 07:11,0,,,2440,38,2402,2026-12-13 02:46,0,0
+federalreserve,Federal Reserve,rss,12,finance,2026-12-13 07:22,0,,,420,23,397,2026-12-11 16:00,0,0
+ecbnews,ECB Press,rss,12,finance,2026-12-13 07:10,0,,,5115,17,5098,2026-12-10 07:00,0,0
+ustr,USTR,rss,12,trade,2026-12-13 07:12,0,,,3410,12,3057,2026-12-12 04:56,0,1
+fcdonews,UK FCDO News,rss,12,geo,2026-12-13 07:22,0,,,880,50,830,2026-12-12 17:18,4,0
+iaea,IAEA News,rss,12,energy,2026-12-13 07:24,0,,,2055,0,0,-,0,0
+reutersinst,Reuters Institute,rss,12,world,2026-12-13 07:22,0,,,180,6,102,2026-11-26 12:55,0,0
+oecdb,OECD Blog,rss,12,economy,2026-12-13 07:24,0,,,170,10,160,2026-12-04 15:00,0,0
+globalvoices,Global Voices,rss,12,world,2026-12-13 07:25,0,,,495,22,473,2026-12-12 01:37,0,0
+restworld,Rest of World,rss,15,ai,2026-12-13 07:20,0,,,3300,13,3287,2026-12-10 11:00,0,0

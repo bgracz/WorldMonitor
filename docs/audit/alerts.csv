@@ -1,0 +1,41 @@
+alert,UTC,poziom,liczba_dowodów,typ,ocena
+market:VIX:2026-12-08,2026-12-09 16:29,3,1,rynek,obserwacja zmiany
+group:2901d9e50f5eb754644f6c827af4f021,2026-12-10 10:30,4,1,NWS,uwaga lokalna w czasie ważności
+group:6db21669d9fc4c8d950237451c3dacf1,2026-12-10 10:30,4,1,NWS,uwaga lokalna w czasie ważności
+market:Brent USD:2026-12-08,2026-12-10 16:40,3,1,rynek,obserwacja zmiany
+market:Gaz Henry Hub USD:2026-12-08,2026-12-10 16:40,3,1,rynek,obserwacja zmiany
+market:BTC/USD:2026-12-09,2026-12-10 16:40,3,1,rynek,obserwacja zmiany
+market:VIX:2026-12-09,2026-12-10 16:40,3,1,rynek,obserwacja zmiany
+group:c3cfee901aac56f7a051843698d66858,2026-12-10 22:40,4,1,NWS,uwaga lokalna w czasie ważności
+group:6fca5e4f6d9be9390d8b817797f6cd8a,2026-12-11 10:10,4,1,NWS,uwaga lokalna w czasie ważności
+group:ac0d11ba7d6a3eea95e5637056f7eeb2,2026-12-11 10:10,4,1,NWS,uwaga lokalna w czasie ważności
+market:VIX:2026-12-10,2026-12-12 04:20,3,1,rynek,obserwacja zmiany
+group:0c002f450dfd4af1f52782c43914451b,2026-12-12 20:10,3,1,NVD,brak kontekstu
+group:1e32f9172fe48d267b0a4c03287857ed,2026-12-12 20:10,3,1,NVD,brak kontekstu
+group:b8d297d5ba800273528e865e63127e65,2026-12-12 20:10,3,1,NVD,brak kontekstu
+group:b10248ae8d32cf2cc6d34d487d482f90,2026-12-09 16:29,3,1,NVD,brak kontekstu
+group:ccfc39ae3f26d35490bec31c64f37652,2026-12-09 16:29,3,1,NVD,brak kontekstu
+group:956aac1fd56e10ea095c40962fec6848,2026-12-09 22:30,3,1,NVD,brak kontekstu
+group:5701bb3df5f2e24e9eba0c0804aa9182,2026-12-09 22:30,3,1,NVD,brak kontekstu
+group:ab2b760873cc0b64d8a4db548f759c93,2026-12-10 04:30,3,1,NVD,brak kontekstu
+group:4a0c9b76ec2dc407606bc429ae411cab,2026-12-10 04:40,3,1,NVD,brak kontekstu
+group:d2f08ce80ac1b025f162e58a01092224,2026-12-10 10:30,3,1,NVD,brak kontekstu
+group:867051c04dc358a90b29aac762e45af2,2026-12-10 10:40,3,1,NVD,brak kontekstu
+group:e8e27657dcfcfa62d73d637662b0d74f,2026-12-10 16:40,3,1,NVD,brak kontekstu
+group:696d5d0f700bcf6f22814a85806b1c34,2026-12-10 20:40,3,1,NVD,brak kontekstu
+group:889327b4cbbde98d576419da609176b5,2026-12-10 22:40,3,1,NVD,brak kontekstu
+group:a9fdfe70a2a1f05ae57cb8e9b71366cf,2026-12-10 22:40,3,1,NVD,brak kontekstu
+group:90bdd07906c6a5ba6132215069d301e2,2026-12-11 10:10,3,1,CISA,sprawdzić ekspozycję
+group:b0962c09e757d3d2e7187f36b9d6b6d0,2026-12-11 16:10,3,1,NVD,brak kontekstu
+group:678fb889f83e327e7d509ca3911fa469,2026-12-11 16:10,3,1,NVD,brak kontekstu
+group:76892f46acf6b8bdf8aefd9ce032dcd3,2026-12-11 22:10,3,1,NVD,brak kontekstu
+group:0dc150562b2f8ef02d8e063ae55a46e1,2026-12-11 22:20,3,1,NVD,brak kontekstu
+group:fe980e67d4274f16a2365dafc29e503d,2026-12-11 22:20,3,1,NVD,brak kontekstu
+group:d450c04c63112adb959c12cfa203f8e1,2026-12-12 04:10,3,1,NVD,brak kontekstu
+group:d52fdf0557003273e7fd254c4c4a9d32,2026-12-12 04:20,3,1,NVD,brak kontekstu
+group:515349940fe7574b4fa2674ee825d19c,2026-12-12 10:10,3,1,NVD,brak kontekstu
+group:9b581343ac1fbc91578003c1802effcb,2026-12-12 13:00,3,1,NVD,brak kontekstu
+group:2dc9667d0ae441b5abaeb9fcf36be1d2,2026-12-12 16:10,3,1,NVD,brak kontekstu
+group:294e3db1df493d99f799cc9fa8022c89,2026-12-12 19:10,3,1,NVD,brak kontekstu
+group:a6d98ff8ed8313404335b047f4b4a32b,2026-12-13 01:00,3,1,NVD,brak kontekstu
+group:26e9929bd9c8080d1e1bdbaa3d0e7f6d,2026-12-13 07:10,3,1,NVD,brak kontekstu

@@ -1,3 +1,9 @@
+# GlobalPulse v0.3.0 Data Expansion · audyt 13.12.2026
+
+Produkcja aa234fa3bed726a44314ba53e3d80e79a213e428, kod zgodny z bazą dokumentacji 9f84985. Gałąź audit/general-system-v030, [raport](AUDIT.md) i docs/audit/*.csv. Bez zmian usługi, kodu, danych, limitów i tagów. Odczyty z 13.12 mają pierwszeństwo przed wcześniejszymi informacjami o kluczach. EIA, GIE i Comtrade mają dostęp. ENTSO-E oczekuje. Comtrade 18/18 bez aktualnego błędu, 7663 obserwacje, luki w 65 seriach. Historia AGSI wstrzymana.
+
+CONDITIONAL GO. 168/168 i build lokalnie. Brak pełnego potwierdzenia integralności SQLite. Najpierw decyzja administratora, weryfikacja spójnej kopii i przestrzeni, wersji A→B→A i dostępności czasowej. Dla strumienia zdarzeń konieczne poprawki deduplikacji, kwalifikacji do AI (37/41 publikacji event to wstrząsy), użyteczności alertów i weryfikacji treści. Rejestr i testy odbioru na końcu AUDIT.md. Nie aktywować 4 GiB na obecnym zapasie. Nie ma zgody na wdrożenie rekomendacji. Następnie zgodnie z roadmapą v0.3.1, v0.3.2, v0.3.3, kolejny kompleksowy audyt przed v0.4.
+
 # GlobalPulse v0.3.0 — poprawka UN Comtrade
 
 Produkcja od 12.12.2026 13:17 CET, commit aa234fa3bed726a44314ba53e3d80e79a213e428,
