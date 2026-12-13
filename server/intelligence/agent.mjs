@@ -137,19 +137,14 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     if(cacheKey&&kind==='answer') {
       const cached=db.prepare('SELECT * FROM intel_document WHERE cache_key=? AND model=? ORDER BY created DESC LIMIT 1').get(cacheKey,MODEL);
       if(cached) {
-        body.assessment=classifyResult(body);
-    if(!ai.result&&kind==='analysis'&&evidence.length){
-      body.summary=[evidence[0].detail||title,summary,'Źródła w zestawie: '+new Set(evidence.map(e=>e.source)).size,
-        'Skutki wymagają odrębnego potwierdzenia.'].join(' · ');
-    }
-    memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:cached.model,
+        memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:cached.model,
           body:{...decode(cached.body,{}),cached:true},cacheKey});
         memory.stats('cache',1,now());
         return;
       }
     }
     const briefing=kind==='brief';
-    const evidence=briefing?spec.evidence:safeGraphContext(db,spec,now());
+    const evidence=briefing||spec.exact?spec.evidence:safeGraphContext(db,spec,now());
     const retryOf=j.payload.retryOf;
     const callKind=kind==='analysis'?'event':kind==='country'?'country':j.kind;
     const report=j.kind==='brief'&&!j.payload.manual&&!retryOf?j.payload.mode:undefined;
@@ -398,18 +393,20 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
         WHERE m.thread=? AND m.id!=? ORDER BY m.created DESC LIMIT 2`).all(message.thread,message.id)
         .map(row=>({...row,body:decode(row.body,{})}));
       const relatedDocs=[...memory.documents({query:message.question,country:code,limit:3}),...prior].slice(0,4);
+      const trade=/eksport|import|\bhs\s*\d/i.test(q);
+      const period=trade?q.match(/\b20\d\d(?:-\d\d)?\b/)?.[0]:null;
       const targets=picks(db,end,q,code);
-      const extra=targets.length?indicators(db,end,false,targets).map(m=>m.proof):[];
+      const extra=targets.length?indicators(db,end,false,targets,period).map(m=>m.proof):[];
       if(/sankcj|ofac/i.test(q))extra.push(...changes(db,end,begin));
-      const evidence=uniqEvidence([...extra.slice(0,4),...(marketQuestion?quoteRows(end,begin).slice(0,5):[]),...scopeEvidence(selected,15),
+      const evidence=uniqEvidence(trade?extra:[...extra.slice(0,4),...(marketQuestion?quoteRows(end,begin).slice(0,5):[]),...scopeEvidence(selected,15),
         ...(!mena?topical.slice(0,5):[]),...relatedDocs.flatMap(x=>x.body.evidence?.slice(0,1)||[])],AI_LIMITS.evidence);
       const cacheKey=hash(encode([q,evidence.map(x=>x.key)]));
-      await completeDocument({job:{...j,payload:{...j.payload,question:message.question}},kind:'answer',scope:message.thread,
+      await completeDocument({job:{...j,payload:{...j.payload,question:message.question}},kind:'answer',scope:message.thread,exact:trade,
         title:message.question.slice(0,150),country:code,start:begin,end,evidence,
         summary:evidence.length?'Poniżej dowody znalezione w GlobalPulse dla wybranego okresu, wraz z datą i źródłem.':
           'Nie znaleziono pasujących dowodów w zapisanych danych.',
-        sections:{group:selected.map(g=>({id:g.id,title:g.title})),previousReports:relatedDocs.map(d=>d.id)},
-        context:relatedDocs.map(x=>x.title+' · '+x.body.summary),cacheKey});
+        sections:trade?{group:[],previousReports:[]}:{group:selected.map(g=>({id:g.id,title:g.title})),previousReports:relatedDocs.map(d=>d.id)},
+        context:trade?[]:relatedDocs.map(x=>x.title+' · '+x.body.summary),cacheKey});
       db.prepare('UPDATE intel_messages SET doc=? WHERE id=?').run(j.id,message.id);
     }
   }

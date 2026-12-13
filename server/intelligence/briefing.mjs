@@ -25,7 +25,7 @@ const rules=[
 const crisis=/\b(?:catastrophic|tsunami warning|extreme|mass evacuation|state of emergency|major disaster|disaster declaration|klęski żywiołowej|stan wyjątkowy|red alert)\b/iu;
 export function relevance(g,end,settings,previous,linked) {
   const e=g.evidence[0],text=g.title+' '+e.detail;
-  if(g.cat==='earthquake'&&!signal(g,settings).eligible)return null;
+  if(e.expires<=end||(g.cat==='earthquake'||e.source==='nws')&&!signal(g,settings).eligible)return null;
   const signals=rules.filter(([re])=>re.test(text)).map(x=>x[1]);
   const disaster=g.verification==='official'&&(crisis.test(text)||e.source==='gdacs'&&/\bred\b/i.test(text)||
     g.cat==='earthquake'&&/\bM(?:agnitude)?\s*[789](?:\.|\b)/i.test(text));
@@ -75,15 +75,15 @@ function crossDomain(db,start,end) {
 
 const series=['fred:SP500','fred:NASDAQCOM','nbp:EUR/PLN','nbp:USD/PLN','ecb:EUR/USD','fred:DCOILBRENTEU','fred:DCOILWTICO','fred:DHHNGSP',
  'fred:DFF','fred:DGS10','fred:CPIAUCSL','fred:UNRATE','fred:DJIA','fred:VIXCLS','fred:NIKKEI225','coinbase:BTC/USD'];
-export function indicators(db,end,weekly,only=null) {
+export function indicators(db,end,weekly,only=null,period=null) {
   const ports=db.prepare("SELECT target FROM kg_observations WHERE metric='calls' AND indexed_at<=? AND period_start<=? AND period_start>=?-14*86400000 ORDER BY period_start DESC,value DESC LIMIT 5").all(end,end,end);
   const get=db.prepare(`SELECT o.*,e.url,e.title FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
     WHERE o.target=? AND o.metric=coalesce(?,o.metric) AND o.period_start<=? AND o.indexed_at<=?
     AND coalesce(o.available_at,o.indexed_at)<=? ORDER BY o.period_start DESC,o.fetched_at DESC,o.indexed_at DESC,o.rowid DESC LIMIT 18`);
   const result=[];
   for(const key of new Set(only??[...series,...picks(db,end),...ports.map(x=>x.target)])) {
-    const [a,...rest]=get.all(key,key.startsWith('port:')?'calls':null,end,end,end);
-    if(!a||!validUrl(a.url))continue;
+    const [a,...rest]=get.all(key,key.startsWith('port:')?'calls':null,period?Date.parse(period+(period.length===4?'-01-01':'-01')+'T00:00:00Z'):end,end,end);
+    if(!a||period&&!new Date(a.period_start).toISOString().startsWith(period)||!validUrl(a.url))continue;
     const b=rest.find(r=>r.period_start<a.period_start&&(!weekly||a.frequency!=='daily'||r.period_start<=a.period_start-7*DAY)&&
       ['unit','currency','metric','frequency','source'].every(k=>r[k]===a[k]));
     const stale=end-a.period_start>DAY*({annual:730,monthly:100,quarterly:185,weekly:23}[a.frequency]||(key.startsWith('dx:')?15:4));

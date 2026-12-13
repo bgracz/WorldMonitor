@@ -81,3 +81,46 @@ test('guard durations exclude restart and telemetry gap',()=>{
   prev=accumulate(prev,{run,at,reason:'manual',paused:true,slow:false,queue:1,lag:1,ms:0,live:0,history:0});
  assert.deepEqual(prev.duration,{manual:5000});
 });
+import {picks} from './data/context.mjs';
+import {install} from './data/store.mjs';
+import {createAgent} from './intelligence/agent.mjs';
+test('unseen product, currency, period and reporter cannot borrow a nearby observation',()=>{
+ const s=openStore(':memory:'),{db}=s;
+ install(db);
+ db.exec("CREATE TABLE kg_observations(target TEXT,indexed_at INTEGER,available_at INTEGER,period_start INTEGER)");
+ const at=Date.UTC(2026,1,1);
+ for(const unit of ['kg','USD']){
+  db.prepare("INSERT INTO dx_series VALUES(?, 'HS616M','trade','PL',?,'M','" + unit + "','monthly')").run(unit,JSON.stringify({code:'8542',partner:0,flow:'M'}));
+  db.prepare('INSERT INTO kg_observations VALUES(?,?,?,?)').run(unit,at+1,at+1,at);
+ }
+ for(const unit of ['kg','USD'])assert.deepEqual(picks(db,at+3,'import HS8542 2026-02 '+unit,'PL'),[unit]);
+ for(const q of ['import HS8541','eksport HS8542','import HS8542 EUR','import HS8542 2026-01','import HS8542 2026-13'])
+  assert.deepEqual(picks(db,at+3,q,'PL'),[]);
+ assert.deepEqual(picks(db,at,'import HS8542','PL'),[]);
+ assert.deepEqual(picks(db,at+3,'import HS8542','DE'),[]);
+ s.close();
+});
+test('full ordinary pool, separate catalogs, offline critical escalation and retention of measurements',async()=>{
+ const s=openStore(':memory:'),now=Date.now();
+ const agent=createAgent(s,{now:()=>now,auto:false,env:{},fetcher:()=>assert.fail()});
+ for(let i=0;i<14;i++)s.db.prepare("INSERT INTO intel_alerts VALUES(?,null,'geo','',?,?,0,0,3,'{}','r')").run(String(i),now,now);
+ for(const [i,source] of ['usgs','emsc','usgs'].entries()){
+  s.record(source,{events:[{...quake(i===2?1.6:7.3),accuracy:"epicentre",id:'event'+i,ts:now-120000+(i===2?90000:i*500),high:i!==2,url:'https://example.net/'+i}]},now);
+ }
+ agent.job({id:'review',kind:'cluster'});
+ await agent.tick({scheduler:false});
+ assert.equal(s.db.prepare('select count(*) n from events').get().n,3);
+ const groups=agent.memory.groups({since:now-150000,until:now});
+ assert.equal(groups.length,2);
+ assert.equal(groups.find(x=>x.level===4).evidence.length,2);
+ assert.equal(agent.operations().metrics.alerts,15);
+ assert.equal(s.db.prepare('select count(*) n from intel_premium_calls').get().n,0);
+ agent.stop();s.close();
+});
+test('NWS across categories and holdout evacuation',()=>{
+ for(const cat of ['temperature','flood','warning']){
+  const g={source:'nws',cat,verification:'official',level:2,title:'Cold Weather Advisory'};
+  assert.equal(relevance(g).eligible,false);
+  assert.equal(relevance({...g,title:'Mass evacuation'}).urgent,true);
+ }
+});

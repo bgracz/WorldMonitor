@@ -27,3 +27,6 @@ Build i Chromium 7 rozmiarów, brak przepełnienia. Nowe oznaczenia, ostatnia se
 
 ## IX · P2-04, P2-05 PARTIAL
 177/177, build OK, npm audit --omit=dev bez zgłoszeń. Pomiar odstępów Guard do 30 s bez mostkowania restartów. Rezerwa logowania dla znanych przeglądarek w obrębie procesu. Próba odtworzenia zakończona z 401 i porównaniem liczników, kursora i rejestru kosztów.
+
+## X · Regresja i próba migracji
+180/180 i build TS OK. Na odtworzonej kopii dwukrotna migracja, 100 wejść uzgodnienia, quick_check i FK OK. 145537 stron po próbie, 145530 przed. Katalog 3990 grup szeregów. Chromium 7 wymiarów i 2 cykle nawigacji z odświeżaniem bez wywołań modelu. Po pierwszym replay ograniczono też lokalne NWS w kategoriach temperatury i powodzi. Poprawiono ścieżkę trafienia cache i dobór okresu HS.

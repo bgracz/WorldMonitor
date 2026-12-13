@@ -33,8 +33,9 @@ export function relevance(g,settings={}){
   }else if(e.source==='nvd'||e.source==='kevcisa'){
     eligible=e.source==='kevcisa'||g.evidence?.some(x=>x.source==='kevcisa')||false;
     urgent=false;reason=eligible?'Wpis KEV, ekspozycja lokalna nieustalona':'Sama ocena CVSS nie potwierdza ekspozycji';
-  }else if(g.cat==='warning'){
-    eligible=urgent||effect||verified&&/tornado warning|extreme|evacuation/i.test(text);
+  }else if(g.cat==='warning'||e.source==='nws'){
+    urgent=verified&&(effect||/tornado warning|\bextreme\b|evacuation/i.test(text));
+    eligible=urgent||effect;
     reason=eligible?'Ostrzeżenie wymagające weryfikacji':'Ostrzeżenie lokalne';
   }else if(['hfmodels','github','huggingface'].includes(e.source)&&!effect&&!policy)eligible=false;
   const impact=effect?25:policy?18:eligible?6:0;
@@ -53,6 +54,7 @@ export function pool(db,t,settings={},since=t-36*3600000){
   return [...new Map(rows.map(g=>[g.id,g])).values()].map(g=>{
     g.evidence=JSON.parse(g.evidence);
     g.signal=relevance(g,settings);
+    if(g.evidence[0]?.expires<=t)g.signal={...g.signal,eligible:false,urgent:false,reason:'Ostrzeżenie wygasło'};
     return g;
   }).sort((a,b)=>b.signal.rank-a.signal.rank||b.last-a.last);
 }

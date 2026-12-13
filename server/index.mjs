@@ -128,8 +128,9 @@ app.get('/api/events',(req,res)=>{
   const query=filters(req.query),zoom=Math.max(1,Math.min(10,Number(req.query.zoom)||2));
   const limit=query.mode==='map'?(zoom>=5?1501:zoom>=3?1051:701):51;
   const rows=store.events({...query,limit});
-  if(query.mode==='map'&&query.cat.length!==1)rankRows(rows);
-  res.json({items:rows.slice(0,limit-1),more:rows.length===limit});
+  const items=rows.slice(0,limit-1);
+  if(query.mode==='map'&&query.cat.length!==1)rankRows(items);
+  res.json({items,more:rows.length===limit});
 });
 app.get('/api/export',(req,res)=>{
   const query=filters(req.query);
