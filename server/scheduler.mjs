@@ -38,7 +38,9 @@ export function schedule(store,data) {
           hosts.add(host);
           let error=null,count=0,delay=source.interval;
           try {
-            const result=await source.load();
+            const cursor=source.id==='nvd'?JSON.parse(store.db.prepare("SELECT state FROM source_cursor WHERE id='nvd'").get()?.state||'null'):undefined;
+            const result=await source.load(cursor);
+            if(result.more)delay=65000;
             count=result.unchanged?0:store.record(source.id,result);
             if (source.kind==='rss'&&!count) delay*=1.3;
           } catch (reason) {
@@ -47,6 +49,7 @@ export function schedule(store,data) {
           } finally {
             hosts.delete(host);
           }
+          if(source.id==='gdelt'&&error==='HTTP 429')delay=Math.max(delay,6*3600000);
           delay+=Math.floor(Math.random()*35_000);
           deadlines.set(source.id,Date.now()+delay);
           store.report(source.id,attempt,Date.now()+delay,count,error);

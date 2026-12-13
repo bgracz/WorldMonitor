@@ -1,3 +1,4 @@
+import {nvdPage,nvdRequest} from './nvd.mjs';
 import { countries, features, weatherPoints } from './reference.mjs';
 import { json2satrec, propagate, gstime, eciToGeodetic, degreesLat, degreesLong } from 'satellite.js';
 
@@ -80,16 +81,9 @@ export function expansion({value,array,text,fred,nbp,coinbase}) {
         url:'https://www.cisa.gov/known-exploited-vulnerabilities-catalog',high:true,detail:'Katalog CISA KEV',summary:[x.shortDescription,x.requiredAction].filter(Boolean).join(' · ')
       }))};
     },'CISA'),
-    pair('nvd','NIST NVD · CVE',60,async()=>{
-      const now=new Date(),start=new Date(now-day);
-      const query=new URLSearchParams({pubStartDate:start.toISOString(),pubEndDate:now.toISOString(),resultsPerPage:'150'});
-      const data=await value('https://services.nvd.nist.gov/rest/json/cves/2.0?'+query)();
-      return {events:data.vulnerabilities.map(({cve:v})=>{
-        const score=v.metrics?.cvssMetricV31?.[0]?.cvssData?.baseScore??v.metrics?.cvssMetricV40?.[0]?.cvssData?.baseScore;
-        const product=v.cveTags?.find(x=>x.tags?.includes('disputed'))?' · sporna':'';
-        return {id:v.id,title:v.id+product,cat:'cyber',subcategory:'cve',ts:Date.parse(v.published),url:'https://nvd.nist.gov/vuln/detail/'+v.id,
-          detail:score?'CVSS '+score:'Biuletyn NVD',high:score>=9};
-      })};
+    pair('nvd','NIST NVD · CVE',60,async cursor=>{
+      const request=nvdRequest(cursor);
+      return nvdPage(request,await value(request.url)());
     },'NIST NVD'),
     ...[['ghstatus','GitHub Status','https://www.githubstatus.com'],['cfstatus','Cloudflare Status','https://www.cloudflarestatus.com']].map(([id,name,host])=>pair(id,name,10,async()=>{
       const data=await value(host+'/api/v2/incidents.json')();

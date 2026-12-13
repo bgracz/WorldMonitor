@@ -31,7 +31,9 @@ const value = (url, kind = 'json', conditional=false) => async () => {
     if (length > 5_000_000) throw new Error('Przekroczony limit odpowiedzi');
     chunks.push(chunk);
   }
-  const body = Buffer.concat(chunks).toString('utf8');
+  const bytes=Buffer.concat(chunks);
+  const charset=kind==='xml'?(response.headers.get('content-type')||'').match(/charset=["']?([\w-]+)/i)?.[1]||bytes.subarray(0,140).toString().match(/encoding=["']([\w-]+)/i)?.[1]:null;
+  const body = new TextDecoder(charset||'utf-8').decode(bytes);
   if (conditional&&/<(?:rss|feed|(?:rdf:)?RDF)(?: |>|\r|\n)/i.test(body)) {
     const etag=response.headers.get('etag'), modified=response.headers.get('last-modified');
     if (etag||modified) validators.set(url,{...(etag?{'If-None-Match':etag}:{}),...(modified?{'If-Modified-Since':modified}:{})});
@@ -55,7 +57,10 @@ const rss = (url, fallback, meta={}) => async () => {
   const data = await value(url,'xml',true)();
   if (data===null) return {unchanged:true};
   const channel=data.rss?.channel||data.feed||data['rdf:RDF'];
-  if (!channel) throw new Error('Nieprawidłowy RSS/Atom');
+  if (!channel||!(channel.item||channel.entry)) {
+    validators.delete(url);
+    throw new Error(data.html?'RSS · HTML zamiast kanału':'Nieprawidłowy RSS/Atom');
+  }
   return {events: array(channel.item||channel.entry).slice(0,120).map(item => {
     const title = text(item.title);
     const link=array(item.link).find(x=>(!x?.['@_rel']||x['@_rel']==='alternate')&&x?.['@_href'])?.['@_href']||text(array(item.link)[0]);

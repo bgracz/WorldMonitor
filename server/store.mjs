@@ -32,6 +32,8 @@ export function openStore(path) {
   const db=new DatabaseSync(path);
   db.exec(`PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2500;
     PRAGMA cache_size=-${resourceLimits.mainCache*1024}; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=1048576;
+    CREATE TABLE IF NOT EXISTS source_cursor(id TEXT PRIMARY KEY,state TEXT);
+    CREATE TABLE IF NOT EXISTS source_perf(id TEXT PRIMARY KEY, attempts INTEGER, successes INTEGER,elapsed INTEGER);
     CREATE TABLE IF NOT EXISTS events (
       key TEXT PRIMARY KEY, source TEXT NOT NULL, ref TEXT, ts INTEGER NOT NULL, fetched INTEGER NOT NULL,
       cat TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL, summary TEXT NOT NULL,
@@ -83,9 +85,10 @@ export function openStore(path) {
       country,region,language,publisher,subcategory,verification,published) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(key) DO UPDATE SET ts=MAX(ts,excluded.ts), fetched=excluded.fetched,
       title=excluded.title, url=excluded.url, location=excluded.location, lat=excluded.lat, lon=excluded.lon,
-      accuracy=excluded.accuracy, detail=excluded.detail, high=excluded.high,
+      summary=excluded.summary, accuracy=excluded.accuracy, detail=excluded.detail, high=excluded.high,
       country=excluded.country,region=excluded.region,subcategory=excluded.subcategory,verification=excluded.verification
-    WHERE source=excluded.source AND cat=excluded.cat AND (events.lat IS NOT NULL OR excluded.lat IS NOT NULL)
+    WHERE source=excluded.source AND cat=excluded.cat AND (events.lat IS NOT NULL OR excluded.lat IS NOT NULL
+       OR events.source IN ('nvd','kevcisa','nws') AND (events.detail<>excluded.detail OR events.summary<>excluded.summary OR events.title<>excluded.title))
     RETURNING key`);
   const exists=db.prepare('SELECT ts,cat,high FROM events WHERE key=?');
   const aggregate=db.prepare(`INSERT INTO daily VALUES(?,?,?,?)
@@ -121,10 +124,10 @@ export function openStore(path) {
     UPDATE limits SET value=value-1 WHERE name='event_rows'; END;`);
   });
   const eventRows=db.prepare("SELECT value FROM limits WHERE name='event_rows'");
-  const record = (id,{events=[],quotes=[],snapshots=[]},now=Date.now()) => {
+  const record = (id,{events=[],quotes=[],snapshots=[],nvd},now=Date.now()) => {
     if (!canWrite()) throw new Error('Zapis wstrzymany · Storage Guard');
     const cutoff=Math.max(now-effective()*DAY,(db.prepare("SELECT value FROM limits WHERE name='event_floor'").get()?.value??0)+1);
-    if (!events.length&&!quotes.length&&!snapshots.length) return 0;
+    if (!nvd&&!events.length&&!quotes.length&&!snapshots.length) return 0;
     return transaction(()=>{
       const eventRoom=events.length?Math.max(0,limit-eventRows.get().value):0;
       let count=0,added=0,duplicates=0;
@@ -188,6 +191,7 @@ export function openStore(path) {
           trim(x.detail,200),safeUrl(x.url)||'',now+(x.expires??(x.layer==='population'?7*DAY:6*60*60_000)));
         count++;
       }
+      if(nvd)db.prepare("INSERT OR REPLACE INTO source_cursor VALUES('nvd',?)").run(JSON.stringify(nvd));
       putMetric.run(Math.floor(now/3_600_000),id,events.length+quotes.length+snapshots.length,added,duplicates);
       return count;
     });
@@ -215,6 +219,8 @@ export function openStore(path) {
   const status = (id) => db.prepare('SELECT * FROM status WHERE id=?').get(id);
   const report = (id,now,next,count,error) => {
     if (!canWrite()) return;
+    db.prepare(`INSERT INTO source_perf VALUES(?,1,?,?) ON CONFLICT(id) DO UPDATE SET attempts=attempts+1,
+       successes=successes+excluded.successes,elapsed=excluded.elapsed`).run(id,Number(!error),Math.max(0,Date.now()-now));
     db.prepare(`INSERT INTO status VALUES(?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET last=coalesce(excluded.last,status.last),attempt=excluded.attempt,
         count=CASE WHEN excluded.error IS NULL THEN excluded.count ELSE status.count END,

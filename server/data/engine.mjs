@@ -32,6 +32,8 @@ export function dataEngine(store,path){
  const lookup=db.prepare('SELECT * FROM dx_jobs WHERE id=?');
  const keys=new Map(jobs.map(j=>[j.id,credential(j)]));
  const usage=db.prepare('SELECT sum(n) n FROM dx_usage WHERE source=? AND day>=?');
+ const shared=db.prepare("SELECT sum(n) n FROM dx_usage WHERE source IN ('GIE ALSI','GIE AGSI') AND day>=?");
+ const family=s=>s.startsWith('GIE ')?'GIE':s;
  const lock=new Set();
  function offer(now){
   if(!store.canWrite()||db.prepare('SELECT count(*) n FROM dx_pending').get().n>600)return [];
@@ -43,16 +45,17 @@ export function dataEngine(store,path){
    const pending=db.prepare('SELECT * FROM dx_jobs WHERE paused=0 AND due<=? ORDER BY next, cursor DESC, (select count(*) from dx_jobs z where z.source=dx_jobs.source and z.success is not null)').all(now);
    for(const s of pending){
     const j=jobs.find(x=>x.id===s.id);
-    if(!j||!keys.get(s.id)||selected.has(s.source)||lock.has(s.source))continue;
+    if(!j||!keys.get(s.id)||selected.has(family(s.source))||lock.has(family(s.source)))continue;
     if(history?(s.hold||!(s.cursor>0)||s.next<=now):s.next>now)continue;
     if(history&&db.prepare("SELECT count(*) n FROM kg_observations WHERE target GLOB 'dx:*'").get().n>=115000)break;
     const source=j.source;
     if(usage.get(source,iso(now)).n>=({ 'UN Comtrade':80,'Open-Meteo':50,'ENTSO-E':650}[source]||150)||
       usage.get(source,iso(now).slice(0,7)).n>=20000)continue;
-    selected.add(source);
+    if(family(source)==='GIE'&&(shared.get(iso(now)).n>=(history?100:150)||shared.get(iso(now).slice(0,7)).n>=20000))continue;
+    selected.add(family(source));
     out.push({provider:source,runData:async()=>{
-     lock.add(source);
-     try{await pull(j,s,history);}finally{lock.delete(source);}
+     lock.add(family(source));
+     try{await pull(j,s,history);}finally{lock.delete(family(source));}
     }});
     if(out.length>=(history?1:2))break;
    }

@@ -15,3 +15,6 @@
 
 ## V · P1-05 i P2-06 PARTIAL
 68/68 w testach jakości, kontraktów i raportów. Nowy kontrakt v2, reguły odrzucania niepopartych twierdzeń i stref, ocena redakcyjna odrębna od walidacji. Nie gwarantuje prawdziwości.
+
+## VI · P2-02 PARTIAL
+30/30 źródła i zapis. NVD okno zmian i kursor w transakcji strony. Łączna lokalna pula GIE 150/dobę z odcięciem historii od 100, zachowany ręczny hold AGSI. ALSI dostępne tylko dtmi.lng. Premium Times zwróciło HTML 200, SANS i MercoPress XML 200. GDELT 21 kolejnych 429, respektujemy Retry-After. Brak danych o przyczynie po stronie dostawcy.

@@ -43,3 +43,16 @@ test('semantic veto and conservative document labels',()=>{
  assert.equal(classifyResult({mode:'llm',interpretation:[{text:'Ta sama wiadomość'}]}),'streszczenie źródeł');
  assert.equal(brief({cat:'world',title:'Las Vegas today',last:1,independent:1,level:0,evidence:[{detail:''}]},1,{watches:[],regions:[]},null,new Set()),null);
 });
+import {nvdPage,nvdRequest} from './nvd.mjs';
+test('NVD fixed window, interrupted and repeated pages, incomplete response',()=>{
+ const s=openStore(':memory:'),now=Date.now(),a=nvdRequest(null,now);
+ const item={cve:{id:'CVE-2025-11122',lastModified:new Date(now).toISOString(),published:new Date(now-3000).toISOString()}};
+ const v=nvdPage(a,{startIndex:0,totalResults:2,vulnerabilities:[item]});
+ s.record('nvd',v);s.record('nvd',v);
+ assert.equal(s.db.prepare('select count(*) n from events').get().n,1);
+ const b=nvdRequest(JSON.parse(s.db.prepare('select state from source_cursor').get().state),now+9000);
+ assert.equal(b.to,a.to);assert.equal(b.start,1);
+ assert.throws(()=>nvdPage(b,{startIndex:1,totalResults:2,vulnerabilities:[]}));
+ assert.equal(nvdPage(b,{startIndex:1,totalResults:2,vulnerabilities:[item]}).more,false);
+ s.close();
+});
