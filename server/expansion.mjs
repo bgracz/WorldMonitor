@@ -40,7 +40,7 @@ export function expansion({value,array,text,fred,nbp,coinbase}) {
       const data=await value('https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=200&minmag=4')();
       return {events:data.features.map(({id,properties:p,geometry:g})=>({
         id:String(id||p.unid),cat:'earthquake',title:'Trzęsienie ziemi · M '+p.mag,ts:Date.parse(p.time),location:p.flynn_region,
-        lon:g.coordinates[0],lat:g.coordinates[1],accuracy:'Epicentrum wg EMSC',detail:'M '+p.mag,
+        lon:g.coordinates[0],lat:g.coordinates[1],summary:JSON.stringify({depth:p.depth,scale:p.magType||p.magtype,error:p.horizontalError}),accuracy:'Epicentrum wg EMSC',detail:'M '+p.mag,
         url:'https://www.emsc-csem.org/Earthquake_information/earthquake.php?id='+encodeURIComponent(p.unid||id),high:p.mag>=6
       }))};
     },'EMSC'),

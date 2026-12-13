@@ -69,7 +69,7 @@ const earthquakes = async () => {
   const data = await featureFeed('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_week.geojson')();
   return {events:data.features.map(({id,properties:p,geometry:g})=>({
     id, cat:'earthquake', title:'Trzęsienie ziemi · M ' + (p.mag ?? '—'), url:p.url, ts:p.time,
-    location:p.place, lon:g.coordinates[0],lat:g.coordinates[1],accuracy:'Epicentrum wg USGS',
+    location:p.place, lon:g.coordinates[0],lat:g.coordinates[1],summary:JSON.stringify({depth:g.coordinates[2],ids:p.ids?.split(',').filter(Boolean).slice(0,12),alert:p.alert,scale:p.magType||p.magtype,error:p.horizontalError}),accuracy:'Epicentrum wg USGS',
     detail:p.mag == null ? '' : 'M ' + p.mag, high:p.mag >= 6 || ['orange','red'].includes(p.alert)
   }))};
 };

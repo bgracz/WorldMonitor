@@ -1,3 +1,4 @@
+import {seismicMatch,relevance} from './relevance.mjs';
 import { DAY,HOUR,hash,encode } from './storage.mjs';
 
 const skip=new Set('about after again against also been before being between during from have into more news over said some than that their them there they this those through under very what when where which while will with would świat world today oraz jako tego jest przez który które była była były tylko już nowe nowy więcej après avec dans pour'.split(' '));
@@ -57,6 +58,11 @@ export function prioritize(event,publishers,settings,now=Date.now()) {
   if (publishers.size>1) {score+=Math.min(publishers.size-1,4)*2;causes.push('Różni wydawcy według dostępnych metadanych');}
   if(settings.watches.includes(event.country)||settings.regions.includes(event.region)) {score+=10;causes.push('Obserwowany obszar');}
   if(!causes.length) causes.push('Zarejestrowano sygnał źródłowy bez metadanych o wysokim wpływie');
+  const signal=relevance({...event,verification:trust(event)?'official':event.verification,level:score>=92?4:score>=45?2:1},settings);
+  if(signal.urgent)score=Math.max(92,score);
+  if(!signal.eligible)score=Math.min(score,40);
+  if(signal.impact>=18)score=Math.max(score,50);
+  causes.push(signal.reason);
   const level=score>=92?4:score>=66?3:score>=45?2:score>=28?1:0;
   return {score:Math.min(score,100),level,rationale:causes.join(' · ')};
 }
@@ -65,6 +71,13 @@ export function makeProcessing(memory) {
   const {db}=memory;
   db.exec('CREATE INDEX IF NOT EXISTS event_intelligence_cursor ON events(fetched,key);');
   const read=db.prepare('SELECT * FROM events WHERE (fetched,key)>(?,?) ORDER BY fetched,key LIMIT 650');
+  const nearby=db.prepare(`SELECT e.*,m.group_id id FROM events e JOIN intel_members m ON e.key=m.event_key
+    WHERE e.cat='earthquake' AND e.ts BETWEEN ? AND ? AND e.source<>? LIMIT 30`);
+  function incident(row){
+    const hits=nearby.all(row.ts-20000,row.ts+20000,row.source).map(b=>({...b,match:seismicMatch(row,b)})).filter(b=>b.match);
+    if(hits.length===1&&hits[0].match==='shared'&&!byGroup.all(hits[0].id).some(e=>e.source===row.source))return hits[0];
+    if(hits.length)row.possible=true;
+  }
   const oldMember=db.prepare('SELECT group_id FROM intel_members WHERE event_key=?');
   const putMember=db.prepare('INSERT OR REPLACE INTO intel_members VALUES(?,?,?)');
   const byGroup=db.prepare(`SELECT e.* FROM intel_members m JOIN events e ON e.key=m.event_key WHERE m.group_id=?
@@ -102,7 +115,7 @@ export function makeProcessing(memory) {
     const revision=hash(encode([evidence,level,urls.size,publishers.size]));
     if (previous?.revision===revision) return previous;
     insert.run(id,lead.title,previous?.cat??lead.cat,lead.country||located?.country||previous?.country||'',
-      lead.region||located?.region||previous?.region||'',first,last,now,score,level,rationale,verification,
+      lead.region||located?.region||previous?.region||'',first,last,now,score,level,event.possible?rationale+' · Możliwy duplikat':rationale,verification,
       encode(evidence),revision,urls.size,publishers.size,lead.key,located?.lat??null,located?.lon??null);
     db.prepare('INSERT OR IGNORE INTO intel_changes VALUES(?,?,?,?)').run(id,revision,now,encode({title:lead.title,level,articles:urls.size,independent:publishers.size,
       evidence:evidence.slice(0,4).map(x=>({key:x.key,title:x.title,url:x.url,source:x.source,ts:x.ts}))}));
@@ -128,7 +141,7 @@ export function makeProcessing(memory) {
       let merged=0;
       for(const row of rows) {
         const previous=oldMember.get(row.key)?.group_id;
-        const match=previous?null:(!earth.has(row.cat)||row.verification==='media')&&candidates(row,now).find(b=>similar(row,b));
+        const match=previous?null:row.cat==='earthquake'?incident(row):(!earth.has(row.cat)||row.verification==='media')&&candidates(row,now).find(b=>similar(row,b));
         if(match) merged++;
         const id=previous||match?.id||hash('group:'+row.key);
         if (!previous) {

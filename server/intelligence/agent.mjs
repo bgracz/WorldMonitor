@@ -1,3 +1,4 @@
+import {pool,relevance} from './relevance.mjs';
 import {picks,changes} from '../data/context.mjs';
 import {buildBriefing,indicators} from './briefing.mjs';
 import { AI_LIMITS } from './budget.mjs';
@@ -28,8 +29,6 @@ const markets={
   'EUR/PLN':'https://api.nbp.pl/api/exchangerates/rates/a/eur/','USD/PLN':'https://api.nbp.pl/api/exchangerates/rates/a/usd/',
   'BTC/USD':'https://exchange.coinbase.com/trade/BTC-USD','VIX':'https://fred.stlouisfed.org/series/VIXCLS'
 };
-const routineBulletin=g=>g.evidence[0]?.source==='nvd'&&/^CVE-/i.test(g.title)&&!/actively exploited|in the wild/i.test(g.evidence[0].detail)
-  ||g.cat==='warning'&&g.level<4;
 const rank={cluster:98,analyst:90,brief:80,event:60,country:45,connections:30};
 const pairThemes=[
   [['geo','conflict','advisory','politics'],['energy','maritime','trade','economy','finance'],'Sytuacja międzynarodowa i gospodarka'],
@@ -167,11 +166,23 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       context:earlier,review};
   }
   async function rankEvents(j,t,settings) {
-    const candidates=memory.groups({since:t-36*HOUR,priority:settings.profile==='ECO'?3:2,limit:250})
-      .filter(x=>!routineBulletin(x)).slice(0,settings.profile==='INTENSIVE'?60:36);
-    const checked=candidates.map(g=>selection.evaluate(g.id,g,t,settings));
+    const candidates=pool(db,t,settings);
+    const recent=new Set(db.prepare("SELECT DISTINCT cat FROM intel_document WHERE kind='analysis' AND created>? AND model LIKE '%gpt%'").all(t-6*HOUR).map(r=>r.cat));
+    const checked=candidates.filter(g=>g.signal.eligible&&(settings.profile!=='ECO'||g.level>=3||g.signal.urgent)).map(g=>{
+      const x=selection.evaluate(g.id,g,t,settings);
+      x.score+=g.signal.impact+(recent.has(g.cat)?0:7)+(g.signal.urgent?100:0);
+      x.factors.kontekst=g.signal.impact;
+      return x;
+    });
     selection.screen(checked,t);
     const ready=checked.filter(x=>x.change&&x.group.evidence.length).sort((a,b)=>b.score-a.score||b.group.last-a.group.last||a.scope.localeCompare(b.scope));
+    const stats=new Map();
+    for(const g of candidates){
+      const reason=g.signal.eligible?'kwalifikacja':g.signal.reason;
+      const key=JSON.stringify([g.cat,reason]);
+      stats.set(key,(stats.get(key)||0)+1);
+    }
+    memory.setMeta('screening',{at:t,rows:[...stats].map(([key,n])=>[...JSON.parse(key),n])});
     const constrained=router.gate('event')?.reason==='okno-harmonogramu';
     if(constrained)ready.sort((a,b)=>Number(b.critical)-Number(a.critical)||b.score-a.score);
     const head=ready[0];
@@ -235,7 +246,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     if(fresh)memory.stats('alerts',fresh,now);
   }
   function connections(t,settings) {
-    const primary=memory.groups({since:t-48*HOUR,limit:settings.profile==='INTENSIVE'?100:65,priority:1});
+    const primary=pool(db,t,settings,t-48*HOUR).filter(g=>g.signal.eligible).slice(0,100);
     let added=0;
     const linked=graphConnections(db,t);
     for(const a of primary) {
@@ -386,7 +397,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   }
   function countryCandidate(j,t,settings) {
     const start=t-7*DAY,code=j.payload.region?'':j.scope,region=j.payload.region?j.scope:'';
-    const g=memory.groups({since:start,until:t,country:code,region,limit:180}),select=diversify(g.filter(x=>!routineBulletin(x)),9);
+    const g=memory.groups({since:start,until:t,country:code,region,limit:180}),select=diversify(g.filter(x=>relevance(x,settings).eligible),9);
     const name=countries.get(code)?.name||j.scope;
     const previous=done('country',j.scope), evidence=scopeEvidence(select);
     const dayCount=memory.groups({since:t-DAY,country:code,region,limit:500}).length;

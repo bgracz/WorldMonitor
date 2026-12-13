@@ -263,8 +263,8 @@ test('Additive migration preserves legacy data and paid briefing/analyst publish
   before.putDocument({id:'preserved',kind:'brief',scope:'morning',title:'Archiwalny briefing',start:NOW-20_000,end:NOW-10_000,
     created:NOW-5000,model:'google/gemma:free',body:{summary:'Zapis z poprzedniej wersji'}});
   store.db.exec("INSERT INTO intel_usage VALUES('openrouter','previous','2026-12-10',1,231,96,0)");
-  store.record('usgs',{events:[{id:'quake',cat:'earthquake',title:'Wstrząs sejsmiczny o magnitudzie 7.1',ts:NOW-1000,
-    detail:'Magnituda 7.1',url:'https://example.invalid/quake',lat:21,lon:40,high:true}]},NOW);
+  store.record('usgs',{events:[{id:'quake',cat:'earthquake',title:'Wstrząs sejsmiczny o magnitudzie 6.8',ts:NOW-1000,
+    detail:'Magnituda 6.8',url:'https://example.invalid/quake',lat:21,lon:40,high:true}]},NOW);
   assert.ok((await router.test()).result);
   const agent=createAgent(store,{auto:false,now:()=>NOW,fetcher,env:config});
   agent.job({id:'cluster:test',kind:'cluster'});
