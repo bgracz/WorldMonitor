@@ -1,3 +1,4 @@
+import {freshness} from '../freshness.mjs';
 import {jobs} from './engine.mjs';
 import {iso,day} from './public.mjs';
 export function completeness(freq,start,end,n){
@@ -10,12 +11,17 @@ export function summary(db){
  const data=db.prepare(`SELECT s.id,s.job,s.domain,s.geo,s.label,s.frequency,s.unit,j.source,
   count(*) n,sum(o.current) periods,min(o.period_start) first,max(o.period_start) last
   FROM dx_series s JOIN dx_jobs j ON j.id=s.job JOIN kg_observations o ON o.target=s.id GROUP BY s.id`).all();
- const last=db.prepare('SELECT value,quality,period_start ts FROM kg_observations WHERE target=? AND metric=? AND source=? AND current=1 ORDER BY period_start DESC LIMIT 2');
+ const last=db.prepare('SELECT value,quality,fetched_at,period_start ts FROM kg_observations WHERE target=? AND metric=? AND source=? AND current=1 ORDER BY period_start DESC LIMIT 2');
+ const jobStatus=db.prepare('SELECT success,error FROM dx_jobs WHERE id=?');
  for(const s of data){
   const [a,b]=last.all(s.id,s.label,s.source);
   s.gaps=completeness(s.frequency,s.first,s.last,s.periods);
   s.stale=at-s.last>day*({daily:15,weekly:23,monthly:100,quarterly:185,annual:730}[s.frequency]);
   s.value=a?.value;s.quality=a?.quality;
+  const job=jobStatus.get(s.job);
+  s.freshness=freshness({at:a?.ts,fetched:job?.success??a?.fetched_at,now:at,error:job?.error,
+    cadence:day*({daily:1,weekly:7,monthly:31,quarterly:92,annual:365}[s.frequency]||1),
+    policy:s.source==='IMF PortWatch'?'port':'publication'});
   s.delta=a&&b&&completeness(s.frequency,b.ts,a.ts,2)===0?Number((a.value-b.value).toFixed(8)):null;
  }
  const status=db.prepare(`SELECT source,max(attempt) attempt,max(success) success,sum(errors) errors,sum(duplicates) duplicates,

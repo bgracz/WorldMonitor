@@ -21,12 +21,18 @@ export function schedule(store,data) {
         const next=deadlines.get(source.id)??state?.next??0;
         return next<=now || (force && !state?.error && now-(state?.attempt??0)>=120_000);
       });
-      if(data)try{pending.unshift(...data.offer(now));}catch{console.error("Data Expansion · odczyt kolejki niedostępny");}
+      const important=s=>/^(?:fred-|f-|nbp-|ecb$|bitcoin$|coin-|port-activity$|portwatch$|aisstream$)/.test(s.id);
+      pending.sort((a,b)=>Number(important(b))-Number(important(a)));
+      if(data)try{
+        const offered=data.offer(now);
+        pending.unshift(...offered.filter(x=>!x.history));
+        pending.push(...offered.filter(x=>x.history));
+      }catch{console.error("Data Expansion · odczyt kolejki niedostępny");}
       const hosts=new Set();
       const hostOf=source=>source.provider==='IMF PortWatch'?'IMF PortWatch':source.url?new URL(source.url).hostname:source.provider||source.id;
       const work=async()=>{
         while (!stopped && pending.length) {
-          const index=pending.findIndex(x=>!hosts.has(hostOf(x)));
+          const index=pending.findIndex(x=>!hosts.has(hostOf(x))&&(!x.history||!pending.some(next=>!next.history)));
           if (index===-1) {await new Promise(r=>setTimeout(r,200));continue;}
           const [source]=pending.splice(index,1);
           const host=hostOf(source);

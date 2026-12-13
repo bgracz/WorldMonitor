@@ -1,3 +1,7 @@
+# Intelligence, Live Data & Visual Experience · feature/intelligence-live-data-visual-v030
+
+Podstawa 21328c4. Weekly 13.12 odrzucony z length (4096 tokenów). Kontrolowane ponowienie z puli automatycznej, zachowanie pierwszego raportu i źródeł. Notowania Coinbase w RAM, aktualność, spójne doby PortWatch, pasek operacyjny i widoki opisano w docs/quality-reliability.md i docs/data-sources.md. 183 testy, build i 3 okna Chromium.
+
 # Quality & Reliability · feature/quality-reliability-v030
 
 Produkcja 13.12.2026 18:35 CET · 21328c4671238cbeb376840264ee2121fb80cf77, v0.3.0 Quality & Reliability. 181/181, TS i build OK. [Odbiór, replay, okna i rollback](docs/quality-reliability.md) oraz [13 ustaleń](docs/audit-remediation.md). Po 20:01 i 21:31 CET sprawdzić cztery zmienione RSS. Kontrole po 24/72/168 h oraz rozstrzygnięcie GIE, presji pamięci, jakości odrzuceń i pominięć. NO-GO dla v0.3.1 do ponownej oceny.

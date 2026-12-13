@@ -23,12 +23,13 @@ export function nextReport(t) {
   }
 }
 export const briefSlot=row=>row.brief_slot||(/^brief:(morning|evening|weekly):\d{4}-\d{2}-\d{2}$/.exec(row.job||'')?.[1]??'extra');
-const rowPool=row=>row.quotaKind||poolFor(row.kind);
+const rowPool=row=>row.quotaKind||(row.brief_slot==='weekly-retry'?'event':poolFor(row.kind));
 export function debitHistory(rows,day) {
   let extras=0;
   const capacity=POOLS.brief-reportNames(day).length;
   return rows.map(row=>{
     if(row.kind!=='brief')return row;
+    if(row.brief_slot==='weekly-retry')return {...row,quotaKind:'event'};
     const slot=briefSlot(row);
     if(slot!=='extra'||row.brief_slot==='extra')return row;
     if(extras++<capacity)return row;

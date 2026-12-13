@@ -1,3 +1,4 @@
+import {portLayers,latestDay} from './freshness.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { statfsSync } from 'node:fs';
@@ -260,7 +261,12 @@ export function openStore(path) {
       max(1,(SELECT count(DISTINCT source) FROM event_sources o WHERE o.key=e.key)) sourceCount FROM events e WHERE `+
       clauses.join(' AND ')+' ORDER BY '+order+',e.key LIMIT ? OFFSET ?').all(...args,pageLimit,offset);
   };
-  const snapshots=(layer)=>db.prepare('SELECT * FROM snapshots WHERE layer=? AND expires>? ORDER BY ts DESC,value DESC LIMIT 1600').all(layer,Date.now());
+  const currentSnapshots=db.prepare('SELECT * FROM snapshots WHERE layer=? AND expires>? ORDER BY ts DESC,value DESC LIMIT 1600');
+  const portSnapshots=db.prepare('SELECT * FROM snapshots WHERE layer=? ORDER BY ts DESC,value DESC LIMIT 3000');
+  const maritime=layer=>latestDay(portSnapshots.all(layer));
+  const snapshots=layer=>portLayers.includes(layer)
+    ?maritime(layer).rows.filter(row=>row.expires>Date.now()).slice(0,1600)
+    :currentSnapshots.all(layer,Date.now());
   const coverage=(now)=> {
     const bounds=db.prepare("SELECT count(*) total,coalesce(sum(lat IS NOT NULL),0) located,count(DISTINCT nullif(country,'')) countries FROM events").get();
     const hour=Math.floor(now/3_600_000);
@@ -299,5 +305,5 @@ export function openStore(path) {
     });
     return {counts,previous,categories,regions,hourly,daily,markets,retention:effective(),diskLow:free()<thresholds.shorten||!canWrite()||eventRows.get().value>=limit};
   };
-  return {db,canWrite,record,maintain,status,report,events,dashboard,market,disabled,toggle,snapshots,coverage,layerStats,countryStats,close:()=>db.close()};
+  return {db,canWrite,record,maintain,status,report,events,dashboard,market,disabled,toggle,snapshots,maritime,coverage,layerStats,countryStats,close:()=>db.close()};
 }

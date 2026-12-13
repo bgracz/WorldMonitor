@@ -26,8 +26,9 @@ const context=body=>(body.evidence??[]).some(e=>e.verification==='official');
 function card(row) {
   const body=decode(row.body,{});
   return {id:row.id,title:row.title,kind:row.kind,scope:row.scope,cat:row.cat,country:row.country,region:row.region,
-    level:row.level??null,created:row.created,model:row.model,quality:body.quality,assessment:body.assessment,accepted:body.mode==='llm'&&row.model===MODEL,
+    level:row.level??null,created:row.created,periodEnd:row.period_end,model:row.model,quality:body.quality,assessment:body.assessment,accepted:body.mode==='llm'&&row.model===MODEL,
     evidenceCount:body.evidence?.length??0,excerpt:entries(body,'interpretation')[0]?.text??body.summary??'',
+    significance:body.sections?.selection?.reason,consequence:body.hypotheses?.[0]?.text,
     visitedCountry:row.country||((body.evidence||[]).find(e=>/^[A-Z]{2}$/.test(e.country||''))?.country??'')};
 }
 function signature(text) {return text.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');}

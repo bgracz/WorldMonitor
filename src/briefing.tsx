@@ -31,7 +31,7 @@ export function Briefing({doc,sources}:{doc:IntelDocument;sources:ReactNode}){
   const ai=(points?:Point[])=>points?.map((p,i)=><p key={i} className="br-ai"><small>GPT-OSS</small> {p.text} {p.refs.map(cite)}</p>);
   const restricted=b.evidence.filter(e=>e.source==='faastatus'&&/\b(?:PPR|TRANSIENT|NON SKED|GENERAL AVIATION|DLY|DAILY)\b|\b(?:CLSD|CLOSED) TO (?!ALL\b)/i.test(e.detail));
   const parts:[string,ReactNode][]=[
-    ['Synteza',<>
+    ['Executive Summary',<>
       {restricted.length>0&&<p><strong>Uwaga na zakres komunikatów FAA.</strong> Ograniczenia dotyczą określonych lotów lub godzin. Same w sobie nie potwierdzają zamknięcia całych lotnisk ani skali zakłóceń. {restricted.map(e=>cite(e.id))}</p>}
       {b.interpretation.length?ai(b.interpretation):<p>{b.summary}</p>}
       <small>Wybór redakcyjny według reguł GlobalPulse · {s.group.length} tematów · {s.quotes.length} wskaźników</small>
@@ -60,7 +60,7 @@ export function Briefing({doc,sources}:{doc:IntelDocument;sources:ReactNode}){
     ['Zmiany od poprzedniego raportu',s.comparison?<><a href={resultHref('document',s.comparison.id)}>{s.comparison.title} · {stamp.format(s.comparison.end)}</a>
       <p>Materiały z późniejszą datą w bieżącym wyborze</p>{s.updates.length?s.updates.map(ref=><div key={ref}>{topic(ref).title} {cite(ref)}</div>):'Brak nowych pozycji w wyborze.'}
       <p>Nowsze odczyty wspólnych serii · {s.changes.length?s.changes.map(cite):'brak porównywalnych aktualizacji'}</p></>:<p>Brak wcześniejszego raportu właściwego typu.</p>],
-    ['Do obserwacji',<>{ai(b.watchlist)}{s.watch.map(w=><p key={w.ref}>{topic(w.ref).title} {cite(w.ref)}<br/><small>Reguły wyboru · {w.reason}</small></p>)}
+    ['Ryzyka, scenariusze i Watchlist',<>{ai(b.watchlist)}{s.watch.map(w=><p key={w.ref}>{topic(w.ref).title} {cite(w.ref)}<br/><small>Reguły wyboru · {w.reason}</small></p>)}
       {!b.watchlist?.length&&!s.watch.length&&'Brak wyróżnionych tematów.'}</>],
     ['Niepewności i ograniczenia',<>{ai(b.uncertainties)}<p>Daty publikacji mogą różnić się od czasu zdarzenia. Wybór zależy od pokrycia źródeł. Brak wpisu nie przesądza o braku zdarzenia.</p>
       {s.retrospective&&<p>Odtworzenie na podstawie zachowanych rekordów dostępnych do końca okresu. Późniejsze rewizje i utracone wersje mogą ograniczać pokrycie.</p>}
@@ -68,7 +68,7 @@ export function Briefing({doc,sources}:{doc:IntelDocument;sources:ReactNode}){
     ['Źródła · '+b.evidence.length,sources],
     ['Metadane techniczne',<p>{doc.model} · {b.contract||'bez odpowiedzi modelu'} · {number.format(doc.elapsed/1000)} s · {doc.id} {b.call&&' · wywołanie #'+b.call} {b.retryOf&&' · ponowienie #'+b.retryOf} {b.reason}</p>]
   ];
-  return <div className="brief-paper" ref={root}>
+  return <div className={'brief-paper'+(doc.scope==='weekly'?' weekly-paper':'')} ref={root}>
     <strong className={'br-status '+b.quality}>{labels[b.quality||'rules']}</strong>
     <details className="br-nav"><summary>Spis sekcji</summary>{parts.map(([name],i)=><button key={name} onClick={()=>go(i+1)}>{name}</button>)}</details>
     {parts.map(([name,content],i)=><details key={name} open={i<parts.length-2}><summary>{name}</summary>{content}</details>)}

@@ -12,7 +12,7 @@ const tasks={
   test:define('Porównaj odczyty i oceń ograniczenia.'),
   morning:define('Podsumuj zmiany od wieczora i priorytety dnia.',daily,440),
   evening:define('Podsumuj dobę i zmiany od poranka. Połącz perspektywy różnych domen.',daily,500),
-  weekly:define('Przedstaw rozwój tematów tygodnia i ograniczenia porównania.',{...daily,summary:[1,4],developments:[0,6]},540)
+  weekly:define('Zacznij od najważniejszego wniosku. Zestaw rozwój wydarzeń i odczytów, porównaj z poprzednim tygodniem, jeśli masz zgodne dowody. W watchlist przedstaw ryzyka i warunki scenariuszy na kolejny tydzień. Zwykle wystarczy 6–8 punktów w całym JSON.',{...daily,summary:[1,3],developments:[0,4],watchlist:[0,3],uncertainties:[1,2]},440)
 };
 export const taskNames=Object.keys(tasks);
 export function contract(task) {

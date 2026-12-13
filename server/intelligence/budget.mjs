@@ -1,6 +1,6 @@
 import {reliability} from './reliability.mjs';
 import { makeCallResults } from './call-results.mjs';
-import { DAY,debitHistory,protectedCalls,quota,scheduleView } from './scheduling.mjs';
+import { DAY,HOUR,debitHistory,protectedCalls,quota,scheduleView } from './scheduling.mjs';
 export const NANO=1_000_000_000;
 export const CAPS={rpm:3,day:48,month:1500,reserve:12,budget:NANO,output:4096,inputPrice:100,outputPrice:400};
 
@@ -73,10 +73,14 @@ export function makeBudget(db,limits) {
     const backoff=meta('backoff');
     if(backoff?.until>t)return {reason:'przerwa-dostawcy',until:backoff.until};
     if(job&&query('SELECT 1 FROM intel_premium_calls WHERE job=?',job))return {reason:'próba-już-zapisana'};
+    let weeklyRetry=false;
     if(options.retryOf){
       const parent=query('SELECT * FROM intel_premium_calls WHERE id=?',options.retryOf);
+      weeklyRetry=parent?.brief_slot==='weekly'&&/^brief:weekly:\d{4}-\d{2}-\d{2}$/.test(parent.job||'');
+      const outsideWindow=weeklyRetry?parent.ts<t-36*HOUR:parent&&
+        (parent.ts<t-HOUR||Math.floor(t/DAY)!==Math.floor(parent.ts/DAY));
       if(!parent||parent.retry_of||parent.kind!==kind||kind!=='brief'||options.report||!parent.job||job!==parent.job+':retry'||
-        parent.cost==null||parent.ts<t-3600000||Math.floor(t/DAY)!==Math.floor(parent.ts/DAY)||
+        parent.cost==null||outsideWindow||
         !['błędny-schemat','odpowiedź-ucięta','pusta-odpowiedź','błędny-json'].includes(parent.status)||
         query('SELECT 1 FROM intel_premium_calls WHERE retry_of=?',parent.id))return {reason:'ponowienie-niedozwolone'};
     }
@@ -96,15 +100,16 @@ export function makeBudget(db,limits) {
     }
     const rows=today(s);
     const todayProtected=rows.filter(row=>!row.quotaKind&&(row.kind==='brief'||row.kind==='analyst')).length;
-    if(!['brief','analyst'].includes(kind)&&s.day+Math.max(0,CAPS.reserve-todayProtected)>=limits.day)
+    if((weeklyRetry||!['brief','analyst'].includes(kind))&&s.day+Math.max(0,CAPS.reserve-todayProtected)>=limits.day)
       return {reason:'rezerwa-dzienna-briefingów-i-analyst',until:s.dayStart+DAY};
-    const pacing=quota(t,rows,kind,options);
+    const chargedPool=weeklyRetry?'event':kind;
+    const pacing=quota(t,rows,chargedPool,options);
     if(pacing.reason)return pacing;
-    const protectedCount=protectedCalls(t,s.reset,rows,kind);
+    const protectedCount=protectedCalls(t,s.reset,rows,chargedPool);
     if(s.attemptsMonth+1+protectedCount>limits.month)return {reason:'rezerwa-miesięczna-prób',until:s.dayStart+DAY};
     const available=Math.min(s.remaining,options.accountRemaining??Infinity,options.accountBalance??Infinity);
     if(amount+protectedCount*protectedPrice>available)return {reason:'rezerwa-finansowa-briefingów-i-analyst',until:s.dayStart+DAY};
-    return pacing;
+    return weeklyRetry?{...pacing,briefSlot:'weekly-retry'}:pacing;
   }
   function check(t,kind,amount,job,options) {
     const result=decision(t,kind,amount,job,options);
@@ -207,7 +212,7 @@ export function makeBudget(db,limits) {
     const documents=results.read(recent.map(row=>row.id));
     for(const child of recent.filter(x=>x.retry_of)){
       const retry=documents.get(child.id)?.find(x=>x.documentId);
-      if(retry)for(const item of documents.get(child.retry_of)||[])Object.assign(item,{documentId:retry.documentId,publication:retry.publication});
+      if(retry)for(const item of documents.get(child.retry_of)||[])if(!item.documentId)Object.assign(item,{documentId:retry.documentId,publication:retry.publication});
     }
     const history=recent.map(({diagnostic,...row})=>({...row,diagnostic:diagnostic?JSON.parse(diagnostic):null,results:documents.get(row.id)??[]}));
     const todayRows=today(s);

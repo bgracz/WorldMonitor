@@ -139,7 +139,7 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     const clean=({id,title,source,detail,ts,published,verification,measured,eventAt,calc})=>
       ({id,title:redact(title).slice(0,185),source:redact(source).slice(0,80),detail:redact(detail).slice(0,210),
         date:timestamp(ts),measured:timestamp(measured),eventAt:timestamp(eventAt),calc,published:timestamp(published),verification:redact(verification).slice(0,32)});
-    const maxEvidence=retry?10:compact?12:AI_LIMITS.evidence;
+    const maxEvidence=compact?12:retry?(task==='weekly'?16:10):AI_LIMITS.evidence;
     const n=Math.min(groups?.length??0,AI_LIMITS.groups);
     const batch=groups?.slice(0,n).map(group=>{
       const sourceCount=group.evidence.findIndex(e=>e.graphFact);
@@ -163,7 +163,7 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
       const content=JSON.stringify({...payload,memory:payload.memory.filter(m=>!(m.match(/\bE[0-9]+\b/g)||[]).some(ref=>Number(ref.slice(1))>serial))}),context=Buffer.byteLength(prompt)+Buffer.byteLength(content);
       if(context>AI_LIMITS.context)continue;
       const maxTokens=Math.min(limits.output,compact?compactRequest.output:
-        blocks.length>1?blocks.length*1200+400:serial>18||context>13_000?CAPS.output:serial>12?3072:2048);
+        task==='weekly'?CAPS.output:blocks.length>1?blocks.length*1200+400:serial>18||context>13_000?CAPS.output:serial>12?3072:2048);
       const body=JSON.stringify({model:MODEL,messages:[{role:'system',content:prompt},{role:'user',content}],
         max_tokens:maxTokens,reasoning:{effort:'medium'},stream:false,response_format:responseFormat(spec,payload.evidence,batch),
         provider:{only:[PROVIDER],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:.10,completion:.40,request:0}}});

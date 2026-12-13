@@ -1,3 +1,7 @@
+import {liveMarkets} from './live-markets.mjs';
+import {freshness,marketPolicy,portLayers} from './freshness.mjs';
+import {snapshot as normalizeSnapshot} from './knowledge/normalization.mjs';
+import {expirySQL} from './intelligence/alerts.mjs';
 import {admission} from './boundaries.mjs';
 import {relevance} from './intelligence/relevance.mjs';
 import {ready,dataEngine} from './data/engine.mjs';
@@ -29,7 +33,8 @@ const data=resolve(process.env.GP_DATA||'.gp-data');
 mkdirSync(data,{recursive:true,mode:0o700});
 const database=resolve(data,'globalpulse.sqlite');
 const store=openStore(database);
-const agent=createAgent(store,{auto:process.env.GP_PAUSE_INTELLIGENCE!=='1'});
+const live=liveMarkets({enabled:process.env.GP_PAUSE_SOURCES!=='1'});
+const agent=createAgent(store,{liveReadings:live.rows,auto:process.env.GP_PAUSE_INTELLIGENCE!=='1'});
 const knowledgeEnabled=process.env.GP_PAUSE_KNOWLEDGE!=='1';
 if(knowledgeEnabled)transaction(store.db,()=>{migrate(store.db);registerInputs(store.db);});
 if(knowledgeEnabled)ready(store);
@@ -98,6 +103,7 @@ app.post('/api/logout',(req,res)=>{
   res.clearCookie(cookie,cookieOptions).json({ok:true});
 });
 app.post('/api/refresh',(req,res)=>{
+  void live.refresh();
   if (!scheduler?.refresh()) return res.status(429).json({error:'Aktualizacja trwa lub obowiązuje limit. Spróbuj za 2 minuty.'});
   res.status(202).json({ok:true});
 });
@@ -164,6 +170,32 @@ app.get('/api/layers/:name',(req,res)=>{
   if (reference.layers.some(x=>x.id===id)) return res.json({features:layerFeatures(id,area,zoom)});
   res.json({snapshots:store.snapshots(id).filter(x=>x.lat!==null&&within([x.lon,x.lat,x.lon,x.lat],area)).slice(0,id==='port-activity'?1600:zoom<4?700:1500)});
 });
+app.get('/api/maritime/:layer',(req,res)=>{
+  const layer=req.params.layer;
+  if(layer==='ais'){
+    const rows=aisData(),status=store.status('aisstream');
+    return res.json({rows,at:rows.length?Math.max(...rows.map(x=>x.ts)):null,freshness:freshness({
+      at:rows.length?Math.max(...rows.map(x=>x.ts)):null,fetched:status?.last,error:status?.error,access:aisEnabled,cadence:240_000,policy:'trade'
+    })});
+  }
+  if(!portLayers.includes(layer))return res.sendStatus(404);
+  const {at,rows}=store.maritime(layer);
+  const status=rows[0]?store.status(rows[0].source):store.status(layer==='chokepoints'?'portwatch':layer);
+  const q=string(req.query.q,80).toLowerCase();
+  const match=rows.filter(row=>!q||row.title.toLowerCase().includes(q));
+  const key=string(req.query.key,80);
+  const selected=key&&rows.find(row=>row.key===key);
+  let history=[];
+  if(selected&&knowledgeEnabled){
+    const definition=normalizeSnapshot(selected)[0];
+    if(definition)history=store.db.prepare(`SELECT period_start ts,value FROM kg_observations
+      WHERE target=? AND metric=? AND source=? AND current=1 AND period_start<=? ORDER BY period_start DESC LIMIT 60`)
+      .all(definition.entity.id,definition.metric,selected.source,at).reverse();
+  }
+  res.json({at,rows:match.slice(0,80),total:match.length,history,freshness:freshness({
+    at,fetched:status?.last,cadence:86400000,policy:'port',error:status?.error
+  })});
+});
 app.get('/api/places',(req,res)=>res.json(findPlaces(string(req.query.q,60))));
 app.get('/api/countries/:code',(req,res)=>{
   const code=iso(req.params.code),country=countries.get(code);
@@ -192,8 +224,17 @@ app.get('/api/dashboard',(req,res)=>{
     return {...perf.get(id),id,name,last:row?.last??null,count:row?.count??0,error:row?.error??null,interval,kind,country,region,cat,provider,
       state:disabled.has(id)?'disabled':!row?'pending':row.error?'error':now-row.last>interval*2.5?'stale':'ok'};
   });
-  res.json({...store.dashboard(now),status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
-    version:process.env.GP_RELEASE||'dev',revision:'Quality & Reliability Update'});
+  const dash=store.dashboard(now),bySource=new Map(status.map(row=>[row.id,row]));
+  const marketRows=dash.markets.map(row=>({...row,freshness:freshness({
+    at:row.ts,fetched:bySource.get(row.source)?.last??row.fetched,now,error:bySource.get(row.source)?.error,
+    access:!disabled.has(row.source),...marketPolicy(row.source,row.symbol)
+  })}));
+  const ks=knowledge.status(),as=agent.settings();
+  const relevant=store.db.prepare(`SELECT count(*) n FROM intel_alerts WHERE level>=3 AND seen=0 AND archived=0 AND ${expirySQL}>?`).get(now).n;
+  res.json({...dash,markets:marketRows,liveMarkets:live.rows(),command:{alerts:relevant,
+    ai:!as.active?'Pauza':agent.router.status().automatic?'Aktywne':'Tryb reguł',
+    knowledge:!ks.enabled?'Pauza':ks.error?'Błąd':ks.latest?.guard?.pause?'Wstrzymany':ks.ready?'Gotowy':'Start'},status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
+    version:process.env.GP_RELEASE||'dev',revision:'Intelligence, Live Data & Visual Experience'});
 });
 let cachedCoverage;
 app.get('/api/coverage',(req,res)=>{
@@ -218,6 +259,7 @@ const port=Number(process.env.GP_PORT||8793);
 const listener=app.listen(port,'127.0.0.1',()=>console.log('GlobalPulse listening on loopback',port));
 listener.requestTimeout=15_000;
 process.on('SIGTERM',()=>{
+  live.stop();
   agent.stop();
   knowledge.stop();
   scheduler?.stop();

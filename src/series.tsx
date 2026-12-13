@@ -1,10 +1,11 @@
 import {createContext,useState,useEffect,useContext,type ReactNode} from 'react';
-import {api} from './model';
+import {Fresh} from './readings';
+import {api,type Freshness} from './model';
 import {PanelControls} from './workspace';
 import {ChartNoAxesCombined,Scale} from 'lucide-react';
 import './series.css';
 
-type Series={id:string;domain:string;source:string;label:string;geo:string;frequency:string;periods:number;n:number;unit:string;value:number;delta:number|null;first:number;last:number;quality:string;stale:boolean;gaps:number|null};
+type Series={id:string;domain:string;source:string;label:string;geo:string;frequency:string;periods:number;n:number;unit:string;value:number;delta:number|null;first:number;last:number;quality:string;stale:boolean;freshness?:Freshness;gaps:number|null};
 type State={oldest:number;cap:number;chunk:number;source:string;configured:boolean;series:number;n:number;attempt:number;success:number;error:string;note:string|null;errors:number;duplicates:number;first:number;last:number;done:number;jobs:number;paused:number;hold:number;baseline:number;hours:number;requests:number;url:string};
 type Report={status:State[];data:Series[];changes:{id:number;job:string;at:number;kind:string;data:string[];prior:string}[]};
 const Context=createContext<{report?:Report;error:string;toggle:(s:State,k:'paused'|'hold')=>void}>({error:'',toggle:()=>{}});
@@ -24,7 +25,8 @@ export function SeriesProvider({children}:{children:ReactNode}){
   }
   load();const timer=setInterval(load,60000);
   document.addEventListener('visibilitychange',load);
-  return ()=>{clearInterval(timer);controller.abort();document.removeEventListener('visibilitychange',load);};
+  window.addEventListener('globalpulse:refresh',load);
+  return ()=>{clearInterval(timer);controller.abort();document.removeEventListener('visibilitychange',load);window.removeEventListener('globalpulse:refresh',load);};
  },[version]);
  async function toggle(s:State,field:'paused'|'hold'){
   try{await api('/api/data/control',undefined,{source:s.source,field,value:!s[field]});bump(x=>x+1);}
@@ -51,7 +53,7 @@ export function SeriesList({domain}:{domain:string}){
  <input type="search" aria-label={'Filtr serii '+domain} placeholder={'Filtruj '+rows.length+' serii · nazwa, obszar, źródło'} value={q} onChange={e=>set(e.target.value)}/>
  <div className="dx-list">{rows.filter(s=>[s.label,s.geo,s.source].join(' ').toLowerCase().includes(q.toLowerCase())).map(s=><div key={s.id}>
  <button onClick={()=>pick(selected===s.id?'':s.id)} aria-expanded={selected===s.id}>
- <span>{s.label} · {s.geo}<small>{s.source} · {date(s.last)} {s.stale?' · historyczne':''}</small></span>
+ <span>{s.label} · {s.geo}<small>{s.source} · {date(s.last)} <Fresh value={s.freshness} period/></small></span>
  <b>{fmt.format(s.value)} {s.unit}<small>Δ {s.delta===null?'—':fmt.format(s.delta)+(s.unit==='%'?' pp':'')}</small></b></button>
  {selected===s.id&&<Trace s={s}/>}</div>)}</div>
  <small>Δ względem poprzedniego okresu · wolumeny IMF są szacunkowe. Daty oznaczają początek okresu UTC.</small></>}
@@ -78,4 +80,23 @@ export function Sanctions(){
  {!report?.changes.length&&<small>Brak zarejestrowanych zmian. Pierwszy import jest stanem odniesienia.</small>}
  <div className="dx-list">{report?.changes.map(c=><article key={c.id}>{c.job.toUpperCase()} · {c.kind} · {c.data[1]}<small>Wykryto {hour(c.at)} · {c.prior&&c.prior!==c.data[2]?c.prior+' → ':''}{c.data[2]} {c.data[4]} {c.data[5]}</small>{/^https?:\/\/eur-lex\.europa\.eu\//.test(c.data[6])&&<a href={c.data[6]} rel="noreferrer" target="_blank">EUR-Lex</a>}</article>)}</div>
  <small>SDN i sankcje finansowe UE · zmiany w rejestrach organizacji. Data wykrycia może różnić się od daty wejścia aktu w życie.</small></div></section>;
+}
+
+export function EnergyOverview(){
+ const {report,error}=useContext(Context);
+ const slots=[
+  ['Magazyny gazu','GIE AGSI',/^AGSI full$/,'EU'],
+  ['LNG · przepływ','GIE ALSI',/^ALSI dtmi.lng$/,'EU'],
+  ['Zapasy ropy · USA','EIA',/^Ropa komercyjna$/,'US'],
+  ['Elektroenergetyka','ENTSO-E',/^Day-ahead/,'PL']
+ ] as const;
+ return <div className="energy-board" aria-label="Kluczowe dane energetyczne">{slots.map(([title,source,pattern,geo])=>{
+   const series=report?.data.find(row=>row.source===source&&pattern.test(row.label)&&row.geo===geo);
+   const status=report?.status.find(row=>row.source===source);
+   const body=<><span>{title}</span><b>{series?fmt.format(series.value)+' '+series.unit:'—'}</b>
+     {series?.unit==='%'&&series.value>=0&&series.value<=100&&<meter min={0} max={100} value={series.value} aria-label="Zapełnienie magazynów"/>}
+     <small>{source} {series?'· '+date(series.last):status&&!status.configured?'· brak dostępu':error?'· błąd odczytu':'· brak serii'}</small>
+     <Fresh value={series?.freshness} period/></>;
+   return series?<a key={title} href={'#knowledge/'+encodeURIComponent(series.id)}>{body}</a>:<div key={title}>{body}</div>;
+ })}</div>;
 }

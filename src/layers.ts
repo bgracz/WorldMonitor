@@ -6,7 +6,7 @@ export type Country={code:string;name:string;region:string;center:number[]};
 export type Catalog={layers:Omit<Layer,'kind'>[];providers:Record<string,[string,string,string]>;countries:Country[]};
 export type LayerCount={id:string;n:number;updated:number;reason?:string};
 export type ReferenceFeatures=Feature<Geometry,{name:string;country:string;detail:string;rank:number;value?:number;ts?:number;source?:string;url?:string}>[];
-export type Snapshot={title:string;country:string;ts:number;lat:number;lon:number;value:number;detail:string;url:string;bearing?:number;groupId?:string;eventKey?:string};
+export type Snapshot={key?:string;title:string;country:string;ts:number;lat:number;lon:number;value:number;detail:string;url:string;bearing?:number;groupId?:string;eventKey?:string};
 export type LayerData={features?:ReferenceFeatures;snapshots?:Snapshot[]};
 const dynamic=(group:string,source:string,ids:Category[]):Layer[]=>ids.map(id=>({id,title:palette(id)[0],color:palette(id)[1],kind:'event',source,group}));
 const snapshot=(id:string,title:string,group:string,source:string,color:string,description:string,zoom=.5):Layer=>({id,title,group,source,color,description,kind:'snapshot',zoom});

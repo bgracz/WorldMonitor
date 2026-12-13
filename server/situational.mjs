@@ -60,7 +60,7 @@ export function countryArea(code,store) {
 function portQuery(value,name,params) {
   return value(portApi+name+'/FeatureServer/0/query?'+new URLSearchParams({f:'json',returnGeometry:'false',...params}))();
 }
-async function pages(value,name,params,size=1_000,max=3) {
+async function pages(value,name,params,size=1_000,max=4) {
   const rows=[];
   for (let i=0;i<max;i++) {
     const data=await portQuery(value,name,{...params,resultOffset:String(i*size),resultRecordCount:String(size)});
@@ -68,26 +68,26 @@ async function pages(value,name,params,size=1_000,max=3) {
     rows.push(...data.features.map(x=>x.attributes));
     if (data.features.length<size&&!data.exceededTransferLimit) return rows;
   }
-  return rows;
+  throw new Error('Niekompletny zbiór IMF PortWatch');
 }
 let portsCache;
 async function ports(value) {
-  const latest=await pages(value,'Daily_Ports_Data',{where:'1=1',outFields:'date',
-    orderByFields:'date DESC'},1,1);
-  const date=latest[0]?.date;
+  const latest=await portQuery(value,'Daily_Ports_Data',{where:'1=1',outFields:'date',orderByFields:'date DESC',resultRecordCount:'1'});
+  const date=latest.features?.[0]?.attributes?.date;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Brak daty zbioru IMF PortWatch');
   if (!portsCache || Date.now()-portsCache.ts>7*day) {
     portsCache={ts:Date.now(),rows:await pages(value,'PortWatch_ports_database',{where:'1=1',outFields:'portid,portname,ISO3,lat,lon,pageid',orderByFields:'ObjectId ASC'})};
   }
-  const fields=['portid','portcalls','portcalls_container','portcalls_tanker','portcalls_dry_bulk','portcalls_general_cargo','portcalls_roro'];
+  const fields=['date','portid','portcalls','portcalls_container','portcalls_tanker','portcalls_dry_bulk','portcalls_general_cargo','portcalls_roro'];
   const joined=await pages(value,'Daily_Ports_Data',{where:"date = DATE '"+date+"'",
     outFields:fields.join(','),orderByFields:'ObjectId ASC'});
   const calls=new Map(joined.map(row=>[row.portid,row]));
+  if(joined.some(row=>row.date!==date)||calls.size!==joined.length)throw Error('Niespójna doba IMF PortWatch');
   const snapshots=portsCache.rows.flatMap(p=>{
     const row=calls.get(p.portid);
-    if (!row||!Number.isFinite(row.portcalls)||row.portcalls<=0||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)) return [];
-    const detail=['Kontenerowce '+row.portcalls_container,'Tankowce '+row.portcalls_tanker,'Masowce '+row.portcalls_dry_bulk,
-      'Drobnica '+row.portcalls_general_cargo,'Ro-Ro '+row.portcalls_roro].join(' · ');
+    if (!row||!Number.isFinite(row.portcalls)||row.portcalls<0||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)) return [];
+    const detail=[['Kontenerowce',row.portcalls_container],['Tankowce',row.portcalls_tanker],['Masowce',row.portcalls_dry_bulk],
+      ['Drobnica',row.portcalls_general_cargo],['Ro-Ro',row.portcalls_roro]].filter(([,n])=>Number.isFinite(n)).map(([label,n])=>label+' '+n).join(' · ');
     return [{layer:'port-activity',lat:p.lat,lon:p.lon,title:p.portname+' · '+p.ISO3,ts:Date.parse(date),country:iso3.get(p.ISO3),
       value:row.portcalls,detail:'Zawinięcia w ciągu doby · '+detail,url:'https://portwatch.imf.org/pages/'+encodeURIComponent(p.pageid),expires:3*day}];
   });

@@ -18,10 +18,13 @@ export type EventItem = {
   location:string; lat:number|null; lon:number|null; accuracy:string; detail:string; high:number; country:string; region:string; publisher:string; language:string; verification:string; sourceCount:number;
 };
 export type Source = {attempts?:number;successes?:number;elapsed?:number;id:string; name:string; last:number|null; count:number; error:string|null; state:'pending'|'error'|'stale'|'ok'|'disabled'; kind?:string; interval:number; provider?:string; country?:string; region?:string; cat?:string};
-export type Market = {symbol:string; source:string; ts:number; value:number; change:number|null; stale:boolean; history:{ts:number;value:number}[]};
+export type Freshness={state:string;at:number|null;fetched:number|null;cadence:number;policy:string};
+export type LiveMarket={symbol:string;source:string;ts?:number;value?:number;freshness:Freshness};
+export type Market = {symbol:string; source:string; ts:number; value:number; fetched?:number; freshness?:Freshness; change:number|null; stale:boolean; history:{ts:number;value:number}[]};
 export type Dashboard = {
   counts:{n:number;high:number}; previous:number; categories:{cat:Category;n:number}[]; regions:{location:string;n:number}[];
   hourly:{hour:number;n:number}[]; daily:{day:number;n:number;high:number}[]; markets:Market[]; status:Source[];
+  liveMarkets?:LiveMarket[]; command?:{alerts:number;ai:string;knowledge:string};
   busy:boolean; lastManual:number; retention:number; diskLow:boolean; version:string;
 };
 export const layers:Category[]=['geo','conflict','earthquake','fire','flood','volcano','disaster','storm'];

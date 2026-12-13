@@ -108,7 +108,7 @@ export function WorldMap({items,selected,focus,onPick,onCountry,onView,view,over
       return response.json();
     }).then(data=>{
       if (controller.signal.aborted) return;
-      L.geoJSON(data,{style:{fillColor:'#213139',fillOpacity:1,color:'#4b6470',opacity:.83,weight:.72},onEachFeature(feature,layer) {
+      L.geoJSON(data,{style:{fillColor:'#17242a',fillOpacity:1,color:'#55727b',opacity:.86,weight:.78},onEachFeature(feature,layer) {
         const {country,name}=feature.properties;
         layer.bindTooltip(label(name||''),{sticky:true,direction:'top'});
         if (country) layer.on('click',()=>callbacks.current.onCountry(country));
@@ -131,7 +131,7 @@ export function WorldMap({items,selected,focus,onPick,onCountry,onView,view,over
     const list=items.flatMap(item=>{
       if (item.lat===null||item.lon===null||(markers==='priority'&&!item.high)) return [];
       const marker=L.marker([item.lat,item.lon],{alt:item.high?'Wysoki priorytet':'Wydarzenie',title:item.title,
-        icon:L.divIcon({className:'marker'+(item.high?' critical':''),iconSize:[14,14],
+        icon:L.divIcon({className:'marker'+(item.high?' critical':''),iconSize:item.high?[17,17]:[11,11],
           html:'<span style="--event-color:'+palette(item.cat)[1]+';opacity:'+Number(opacity[item.cat]??1)+'"></span>'})});
       marker.on('click',()=>callbacks.current.onPick(item));
       marker.bindTooltip(label(item.title),{direction:'top',offset:[0,-4]});

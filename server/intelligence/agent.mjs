@@ -67,7 +67,7 @@ function uniqEvidence(items,max=AI_LIMITS.evidence) {
   return out;
 }
 const percentage=n=>new Intl.NumberFormat('pl-PL',{maximumFractionDigits:2}).format(n);
-export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=true}={}) {
+export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=true,liveReadings=()=>[]}={}) {
   const memory=initIntelligence(store.db);
   const {db}=memory;
   const process=makeProcessing(memory);
@@ -84,8 +84,8 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   const scopeEvidence=(groups,max=18)=>uniqEvidence(groups.flatMap(g=>g.evidence.slice(0,groups.length>10?1:3)),max);
   function quoteRows(end,start=end-2*DAY) {
     return Object.entries(markets).flatMap(([symbol,url])=>{
-      const last=db.prepare('SELECT ts,value,source FROM quotes WHERE symbol=? AND ts<=? ORDER BY ts DESC LIMIT 1').get(symbol,end);
-      const old=db.prepare('SELECT ts,value FROM quotes WHERE symbol=? AND ts<? ORDER BY ts DESC LIMIT 1').get(symbol,Math.min(start,last?.ts??start));
+      const last=db.prepare('SELECT ts,value,source FROM quotes WHERE symbol=? AND ts<=? AND fetched<=? ORDER BY ts DESC LIMIT 1').get(symbol,end,end);
+      const old=db.prepare('SELECT ts,value FROM quotes WHERE symbol=? AND ts<? AND fetched<=? ORDER BY ts DESC LIMIT 1').get(symbol,Math.min(start,last?.ts??start),end);
       if(!last||last.ts<end-4*DAY||!old?.value) return [];
       const move=(last.value/old.value-1)*100;
       const unit=/^(?:Brent|WTI) USD$/.test(symbol)?'USD za baryłkę':symbol.endsWith('/PLN')?'PLN':symbol.endsWith('USD')?'USD':'pkt';
@@ -150,14 +150,16 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const report=j.kind==='brief'&&!j.payload.manual&&!retryOf?j.payload.mode:undefined;
     const expired=report&&j.payload.at&&Math.floor(j.payload.at/DAY)!==Math.floor(now()/DAY);
     const ai=expired?{reason:'okno-briefingu-minęło'}:await router.analyze({kind:callKind,
-      task:j.kind==='brief'?j.payload.mode:callKind,job:retryOf?j.id+':retry':j.id,retryOf,reportAt:end,scheduled:!j.payload.manual,critical:review?.critical,report,
+      task:j.kind==='brief'?j.payload.mode:callKind,job:retryOf?(j.payload.original||j.id)+':retry':j.id,retryOf,reportAt:end,scheduled:!j.payload.manual,critical:review?.critical,report,
       groupId:review?.scope,target:{scope,title},question:j.payload.question??title,evidence,recent:context});
     if(report&&ai.id&&ai.cost!=null&&['błędny-schemat','odpowiedź-ucięta','pusta-odpowiedź','błędny-json'].includes(ai.reason)&&
       ai.until&&ai.until<end+3600000&&Math.floor(ai.until/DAY)===Math.floor(end/DAY)&&
-      router.overview().scheduler.pools.find(x=>x.pool==='brief')?.left>0&&new Date(end).getUTCDay()!==0){
+      (report==='weekly'||router.overview().scheduler.pools.find(x=>x.pool==='brief')?.left>0&&new Date(end).getUTCDay()!==0)){
       db.prepare('UPDATE intel_jobs SET payload=? WHERE id=?').run(encode({...j.payload,retryOf:ai.id}),j.id);
       return {due:ai.until,reason:'ponowienie-formatu'};
     }
+    if(retryOf&&j.payload.mode==='weekly'&&!ai.id&&!j.payload.manual&&ai.until&&ai.until<end+4*HOUR)
+      return {due:Math.max(now()+15_000,ai.until),reason:ai.reason};
     const pending=retryOf||briefing&&ai.reason!=='trwa-wywołanie'&&ai.reason!=='limit-minutowy'?null:postponement(j,ai);
     if(pending)return pending;
     if(review&&j.kind==='rank'&&!ai.id) {
@@ -366,6 +368,15 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     }
     if(j.kind==='brief') {
       if(db.prepare('SELECT 1 FROM intel_document WHERE id=?').get(j.id))return;
+      if(j.payload.original){
+        const original=db.prepare("SELECT * FROM intel_document WHERE id=? AND scope='weekly' AND kind='brief' AND model='rules'").get(j.payload.original);
+        if(!original||original.period_end!==j.payload.at)return {skip:'brak-oryginału'};
+        const body=decode(original.body,{});
+        return completeDocument({job:j,kind:'brief',scope:'weekly',title:original.title+' · Wersja AI',
+          start:original.period_start,end:original.period_end,evidence:body.evidence,summary:body.summary,
+          sections:{...body.sections,retrospective:true,previousReports:[original.id,...(body.sections?.previousReports||[])]},
+          context:[]});
+      }
       const spec=await buildBriefing(memory,j,j.payload.at||t,settings);
       if(j.payload.localOnly)return memory.transaction(()=>saveDocument(spec,{}));
       return completeDocument(spec);
@@ -398,7 +409,12 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       const targets=picks(db,end,q,code);
       const extra=targets.length?indicators(db,end,false,targets,period).map(m=>m.proof):[];
       if(/sankcj|ofac/i.test(q))extra.push(...changes(db,end,begin));
-      const evidence=uniqEvidence(trade?extra:[...extra.slice(0,4),...(marketQuestion?quoteRows(end,begin).slice(0,5):[]),...scopeEvidence(selected,15),
+      const liveProofs=trade||period?[]:liveReadings().filter(x=>x.ts<=end&&x.freshness.state==='aktualne'&&
+        (q.includes(x.symbol.toLowerCase())||({BTC:/bitcoin|\bbtc\b/,ETH:/ethereum|\beth\b/,SOL:/solana|\bsol\b/,XRP:/ripple|\bxrp\b/,ADA:/cardano|\bada\b/})[x.symbol.split('/')[0]]?.test(q)))
+        .map(x=>({key:x.symbol+':trade:'+x.ts,title:x.symbol+' · Ostatnia transakcja',ts:x.ts,measured:x.ts,
+          source:x.source,verification:'official',url:'https://exchange.coinbase.com/trade/'+x.symbol.replace('/','-'),
+          detail:new Intl.NumberFormat('pl-PL',{maximumFractionDigits:8}).format(x.value)+' USD · Ostatnia transakcja'}));
+      const evidence=uniqEvidence(trade?extra:[...liveProofs,...extra.slice(0,4),...(marketQuestion?quoteRows(end,begin).slice(0,5):[]),...scopeEvidence(selected,15),
         ...(!mena?topical.slice(0,5):[]),...relatedDocs.flatMap(x=>x.body.evidence?.slice(0,1)||[])],AI_LIMITS.evidence);
       const cacheKey=hash(encode([q,evidence.map(x=>x.key)]));
       await completeDocument({job:{...j,payload:{...j.payload,question:message.question}},kind:'answer',scope:message.thread,exact:trade,
@@ -441,7 +457,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     for(const mode of Object.keys(layout)) {
       const slot=warsawSlot(t,mode);
       if(slot&&t-slot.at<=(mode==='weekly'?36:14)*HOUR)
-        job({id:'brief:'+slot.key,kind:'brief',scope:mode,payload:{mode,at:slot.at}});
+        job({id:'brief:'+slot.key,kind:'brief',scope:mode,priority:mode==='weekly'?100:rank.brief,payload:{mode,at:slot.at}});
     }
   }
   async function tick({scheduler=true}={}) {

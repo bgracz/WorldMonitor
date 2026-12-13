@@ -11,7 +11,7 @@ const priorities=['Informacyjny','Niski','Średni','Wysoki','Krytyczny'];
 const scopes:Record<string,string>={Europe:'Europa',Africa:'Afryka',Americas:'Ameryki',Asia:'Azja',Oceania:'Oceania'};
 const reportNames:Record<string,string>={morning:'Morning Briefing',evening:'Evening Briefing',weekly:'Weekly Intelligence Report'};
 const kindNames:Record<string,string>={analysis:'Wydarzenie',country:'Państwo lub region',connection:'Powiązanie',brief:'Briefing'};
-export type Result={id:string;title:string;kind:string;scope:string;cat:Category|'';country:string;region:string;level:number|null;
+export type Result={periodEnd?:number;significance?:string;consequence?:string;id:string;title:string;kind:string;scope:string;cat:Category|'';country:string;region:string;level:number|null;
   created:number;model:string;assessment?:string;quality?:string;accepted:boolean;evidenceCount:number;excerpt:string;visitedCountry:string};
 type Finding={text:string;documentId:string;title:string;index?:number;kind?:string;level?:number|null};
 export type FeedConnection={id:string;a:string;b:string;titleA:string;titleB:string;catA:Category;catB:Category;
@@ -25,9 +25,12 @@ const display=(row:Result)=>row.quality==='partial'?'GPT-OSS · częściowa':row
 
 export function ResultRow({row}:{row:Result}) {
   return <a className="intel-result-row" href={resultHref('document',row.id)}>
-    <div><small>{row.cat?palette(row.cat)[0]:kindNames[row.kind]}{place(row)&&' · '+place(row)} · {stamp.format(row.created)}</small>
+    <div><small>{row.cat?palette(row.cat)[0]:kindNames[row.kind]}{place(row)&&' · '+place(row)} · Analiza {stamp.format(row.created)}</small>
       <strong>{row.title}</strong>
       {row.excerpt&&<p>{row.excerpt}</p>}
+      {row.periodEnd&&<small>Materiał do {stamp.format(row.periodEnd)}</small>}
+      {row.significance&&<small>{row.significance}</small>}
+      {row.consequence&&<small className="result-hypothesis">Hipoteza · {row.consequence}</small>}
       <small>{row.level!=null?priorities[row.level]:'Bez oznaczenia priorytetu'} · {row.assessment} · {row.evidenceCount} dowodów · {row.quality==='partial'?'Walidacja częściowa':row.accepted?'Walidacja zaliczona':display(row)}</small>
     </div><ChevronRight size={15}/></a>;
 }

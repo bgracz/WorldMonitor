@@ -56,3 +56,6 @@ Sprzęt dostosowujemy do potrzeb projektu. Optymalizacja nie może trwale pogars
 
 ## Quality & Reliability v0.3.0
 Jakość informacji ma pierwszeństwo przed liczbą zapisów. Zachowuj funkcjonalność, usuwaj zbędne koszty, a uzasadnione skalowanie sprzętu proponuj administratorowi z pomiarami. Nie poświęcaj cicho wartościowej historii. Stosuj wspólną ocenę istotności przed kolejką, alertem i publikacją. Wymagaj dowodów, czasu dostępności i pochodzenia. Nie promuj niepotwierdzonych twierdzeń ani nie wydawaj środków na parafrazy. Sprawdzaj braki oraz fałszywe odrzucenia. Każda poprawka wymaga regresji. Przed przełączeniem wydania sprawdź pojemność i odtwarzalność kopii. Usunięcie wcześniejszej kopii wymaga osobnej zgody. Zachowaj roadmapę z AUDIT.md i bramki z docs/audit-remediation.md.
+
+## Intelligence, Live Data & Visual Experience
+Ostatnie transakcje Coinbase przechowuj w ograniczonej pamięci procesu, z czasem dostawcy. Nie dopisuj ich do historii dziennych świec. Wyświetlaj datę pomiaru, udane pobranie i rodzaj serii. Jedno zestawienie PortWatch powinno zawierać jedną dobę z publikacji dostawcy. Powtórzenie raportu tygodniowego jest rozliczane przez Budget Guard w dostępnej puli automatycznej. Przy odtworzeniu używaj dowodów i okresu pierwotnego dokumentu.

@@ -135,3 +135,32 @@ test('valid weekend RSS feed without entries, broken response and HTML', async t
  body='<html>Unavailable</html>';
  await assert.rejects(load);
 });
+import {freshness,latestDay} from './freshness.mjs';
+import {ticker} from './live-markets.mjs';
+import {makeBudget,CAPS} from './intelligence/budget.mjs';
+
+test('freshness uses measurement time, regular market holidays and the common PortWatch day',()=>{
+ const now=Date.UTC(2026,11,25,17),hour=3600000;
+ assert.equal(freshness({at:now-hour*25,fetched:now,now,cadence:5*60000,policy:'trade'}).state,'nieaktualne');
+ assert.equal(freshness({at:now-hour*25,now,cadence:hour*24,policy:'market-close'}).state,'rynek zamknięty');
+ assert.equal(freshness({at:now-hour*25,now,cadence:hour*24,policy:'port'}).state,'oczekiwanie na publikację');
+ assert.deepEqual(latestDay([{ts:1,value:8},{ts:2,value:0},{ts:2,value:3}]),{at:2,rows:[{ts:2,value:0},{ts:2,value:3}]});
+ assert.throws(()=>ticker({price:'0',time:new Date(now).toISOString()},now));
+});
+test('weekly retry uses one automation credit and keeps the evening and Analyst pools',()=>{
+ const {db,close}=openStore(':memory:');
+ const budget=makeBudget(db,CAPS),now=Date.UTC(2026,11,13,19);
+ const job='brief:weekly:2026-12-13';
+ const first=budget.reserve(now,'brief',3,job,{report:'weekly'});
+ budget.settle(first.id,{cost:3,elapsed:100,status:'odpowiedź-ucięta',stage:1},now);
+ const retry=budget.reserve(now+60000,'brief',3,job+':retry',{retryOf:first.id});
+ assert.ok(retry.id);
+ budget.settle(retry.id,{cost:3,elapsed:100,status:'ok',stage:4},now+61000);
+ assert.equal(budget.reserve(now+120000,'brief',3,job+':retry',{retryOf:first.id}).reason,'próba-już-zapisana');
+ assert.equal(budget.overview(now+120000).scheduler.pools.find(x=>x.pool==='event').used,1);
+ const evening=budget.reserve(now+3600000,'brief',3,'brief:evening:2026-12-13',{report:'evening'});
+ assert.ok(evening.id);
+ budget.settle(evening.id,{cost:3,elapsed:100,status:'ok',stage:4},now+3601000);
+ assert.ok(budget.reserve(now+3600000,'analyst',3,'query').id);
+ close();
+});

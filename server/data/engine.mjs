@@ -53,7 +53,7 @@ export function dataEngine(store,path){
       usage.get(source,iso(now).slice(0,7)).n>=20000)continue;
     if(family(source)==='GIE'&&(shared.get(iso(now)).n>=(history?100:150)||shared.get(iso(now).slice(0,7)).n>=20000))continue;
     selected.add(family(source));
-    out.push({provider:source,runData:async()=>{
+    out.push({provider:source,history,runData:async()=>{
      lock.add(family(source));
      try{await pull(j,s,history);}finally{lock.delete(family(source));}
     }});

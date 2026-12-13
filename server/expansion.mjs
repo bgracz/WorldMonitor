@@ -253,16 +253,18 @@ async function firms(value) {
 async function portWatch(value) {
   const base='https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/';
   const query=(service,params)=>value(base+service+'/FeatureServer/0/query?'+new URLSearchParams({f:'json',returnGeometry:'false',...params}))();
-  const last=new Date(Date.now()-14*day).toISOString().slice(0,10);
-  const [chokes,flows]=await Promise.all([
+  const [chokes,latest]=await Promise.all([
     query('PortWatch_chokepoints_database',{where:'1=1',outFields:'portid,portname,lat,lon,ISO3,pageid'}),
-    query('Daily_Chokepoints_Data',{where:"date >= '"+last+"'",outFields:'date,portid,n_total',orderByFields:'date DESC',resultRecordCount:'1600'})
+    query('Daily_Chokepoints_Data',{where:'1=1',outFields:'date',orderByFields:'date DESC',resultRecordCount:'1'})
   ]);
-  if (!chokes.features||!flows.features) throw new Error('Nieprawidłowy wynik PortWatch');
+  const date=latest.features?.[0]?.attributes?.date;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Brak daty tranzytów IMF PortWatch');
+  const flows=await query('Daily_Chokepoints_Data',{where:"date = DATE '"+date+"'",outFields:'date,portid,n_total',resultRecordCount:'500'});
+  if(!chokes.features?.length||!flows.features?.length||chokes.exceededTransferLimit||flows.exceededTransferLimit)throw Error('Niekompletny zbiór IMF PortWatch');
   const reports=Map.groupBy(flows.features.map(x=>x.attributes),x=>x.portid);
   return {snapshots:chokes.features.flatMap(({attributes:x})=>{
     const report=reports.get(x.portid)?.[0];
-    if (!report||!Number.isFinite(report.n_total)) return [];
+    if (!report||report.date!==date||reports.get(x.portid).length!==1||!Number.isFinite(report.n_total)||report.n_total<0) return [];
     return [{layer:'chokepoints',title:x.portname,lat:x.lat,lon:x.lon,country:iso3.get(x.ISO3),
       value:report.n_total,ts:Date.parse(report.date),
       detail:report.date+' · '+report.n_total+' przejść wg IMF PortWatch',
