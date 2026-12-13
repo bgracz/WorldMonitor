@@ -66,7 +66,7 @@ export function Monitor({filter}:{filter:(type:string)=>void}){
  const utc=history.data?.utc||[];
  const dailyRows=daily.filter(x=>o&&x.at>=o.at-days*86400000);
  return <>
- <div className="km-tools"><b>Knowledge Growth</b>{[1,7,30,90,365,730].map(n=><button key={n} className={days===n?'on':''} onClick={()=>range(n)}>{n===1?'24 h':n+' d'}</button>)} <small>Warszawa · pomiar {date(o?.at)} · {current.error?'błąd':current.at?'odczyt '+date(current.at):'pobieranie…'}</small></div>
+ <div className="km-tools"><b>Knowledge Growth</b><small>Przyrost techniczny · obejmuje pomiary, rewizje i import historii. Nie mierzy liczby wniosków.</small>{[1,7,30,90,365,730].map(n=><button key={n} className={days===n?'on':''} onClick={()=>range(n)}>{n===1?'24 h':n+' d'}</button>)} <small>Warszawa · pomiar {date(o?.at)} · {current.error?'błąd':current.at?'odczyt '+date(current.at):'pobieranie…'}</small></div>
  {(current.error||history.error)&&<p className="error">Ostatni odczyt nieudany · {current.error||history.error}</p>}
  {o&&<><div className="km-counters">{[Database,GitBranch,ChartLine,Layers].map((Icon,i)=>{
   const k=[...keys.slice(0,3),'queue'][i],v=i===3?o.queue:o.values[k];

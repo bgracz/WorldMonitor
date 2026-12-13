@@ -65,6 +65,7 @@ function RelationDetails({id,select}:{id:string;select:(value:string)=>void}) {
   return <div className="kg-inspector"><h3>{relationNames[data.type]||data.type}</h3>
     <div className="intel-chips">{data.nodes.map(n=><button key={n.id} className="outline" onClick={()=>select(n.id)}>{n.name}</button>)}</div>
     <p>{data.nodes[0]?.name} {data.symmetric?'↔':'→'} {data.nodes[1]?.name}</p>
+    {['SAME_TOPIC','RELATED_TO'].includes(data.type)&&<p>Powiązanie tematyczne. Wspólna etykieta nie potwierdza zależności. Starsza kategoria środowiska obejmuje też sejsmologię.</p>}
     <p>{data.reason}</p><small>{data.status} · Jakość {data.quality}/100 · {data.origin} · {data.version}</small>
     <p>Utworzono {formatDate(data.first_seen)} · Aktualizacja {formatDate(data.updated)}</p>
     {data.valid_from!=null&&<p>Okres {formatDate(data.valid_from)} – {formatDate(data.valid_to)}</p>}
@@ -78,7 +79,7 @@ function EntityDetails({id,edge,add}:{id:string;edge:(value:string)=>void;add:(v
   const {data,error}=read<Entity>('/entity/'+encodeURIComponent(id));
   if(error)return <p className="error">{error}</p>;
   if(!data||data.id!==id)return <p>Odczyt encji…</p>;
-  return <div className="kg-inspector"><h3>{data.name}</h3>
+  return <div className="kg-inspector"><h3>{data.name}</h3>{data.type==='LOCATION'&&<small>Identyfikator lokalizacji · {data.id}</small>}
     <small>{entityNames[data.type]}{data.country&&' · '+data.country} · Dopasowanie {data.confidence}/100</small>
     <p>{data.namespace&&data.namespace+' · '}{data.external_id||data.id}</p>
     <p>Pierwszy zapis {formatDate(data.first_seen)} · Aktualizacja {formatDate(data.last_seen)}</p>

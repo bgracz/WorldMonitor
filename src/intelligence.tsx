@@ -23,7 +23,7 @@ type Statement={text:string;refs:string[]};
 export type Group={id:string;title:string;cat:Category;country:string;region:string;first:number;last:number;updated:number;score:number;level:number;
   rationale:string;verification:string;evidence:Evidence[];revision:string;articles:number;independent:number;event_key:string;lat:number|null;lon:number|null};
 export type IntelDocument={id:string;title:string;kind:string;scope:string;country:string;created:number;period_start:number;period_end:number;model:string;elapsed:number;feedback?:string|null;
-  body:{call?:number;retryOf?:number;quality?:keyof typeof labels;contract?:string;omitted?:string[];developments?:Statement[];watchlist?:Statement[];summary:string;mode:'rules'|'llm';reason?:string|null;cached?:boolean;evidence:Evidence[];
+  body:{assessment?:string;call?:number;retryOf?:number;quality?:keyof typeof labels;contract?:string;omitted?:string[];developments?:Statement[];watchlist?:Statement[];summary:string;mode:'rules'|'llm';reason?:string|null;cached?:boolean;evidence:Evidence[];
     interpretation:Statement[];hypotheses:Statement[];uncertainties:Statement[];
     sections?:{version?:string;group?:{id:string;title:string;cat?:Category;country?:string;level?:number}[];quotes?:Evidence[];
       selection?:{reason:string;score:number;factors:Record<string,number>};counts?:{cat:Category;n:number}[];previous?:number;dayCount?:number;weekShown?:number;coverage?:string;
@@ -34,7 +34,7 @@ type Connection={id:string;a:string;b:string;titleA:string;titleB:string;country
   body:{summary:string;alternative:string;ordering:{id:string;ts:number}[];evidence:Evidence[]};analysis?:IntelDocument|null};
 type Settings={active:boolean;profile:'ECO'|'BALANCED'|'INTENSIVE';watches:string[];regions:string[];muted:string[];alertLevel:number;interval:number};
 type Daily={day:number;processed:number;merged:number;analyses:number;briefs:number;alerts:number;connections:number;failures:number;deferred:number;cache:number};
-type Ops={settings:Settings;current:{kind:string;started:number}|null;jobs:{id:string;kind:string;state:string;created:number;finished:number|null;error:string|null;attempts:number}[];
+type Ops={screening?:{at:number;rows:[string,string,number][]};qualityWindow?:{to:number;quality:{cat:string;kind:string;label:string;n:number}[];costs:{cat:string;n:number;nano:number|null;published:number;rejected:number;evidenceErrors:number;pending:number;publishedCost:number|null}[]};settings:Settings;current:{kind:string;started:number}|null;jobs:{id:string;kind:string;state:string;created:number;finished:number|null;error:string|null;attempts:number}[];
   daily:Daily[];categories:{cat:Category;n:number}[];premium:Premium;scheduling:Selection;
   lastActivity:number|null;lastProcessing:number|null;available:boolean;
   metrics:{processed:number;merged:number;deferred:number;cache:number;failures:number;groups:number;analyses:number;connections:number;briefs:number;alerts:number;received:number;meanElapsed:number};
@@ -76,6 +76,7 @@ function DocumentCard({doc,onGroup,showMap,compact=false}:{doc:IntelDocument;onG
     <div className="intel-meta"><span>{stamp.format(doc.period_start)} – {stamp.format(doc.period_end)}</span><span>Utworzono {stamp.format(doc.created)}</span>
       {doc.elapsed>0&&<span>{number.format(doc.elapsed/1000)} s LLM</span>}{body.cached&&<span>Pamięć podręczna</span>}</div>
     {body.sections?.version==='brief-1'?<Briefing doc={doc} sources={<ListSources rows={evidence} showMap={showMap}/>}/>:<>
+    {body.assessment&&<small>{body.assessment} · ocena lokalna</small>}
     {body.quality&&body.mode==='llm'&&<small className={'br-status '+body.quality}>{labels[body.quality]}</small>}
     <p>{body.summary}</p>
     <div className="intel-chips">{(body.sections?.group||[]).slice(0,3).map(g=><a key={g.id} className="outline kg-mini-link"
@@ -353,6 +354,12 @@ function Operations() {
       <div className="intel-flow-list">{flow.map(([name,value],i)=><div key={name}><span className={i===5&&data.current?'processing':''}/>
         <strong>{name}</strong><small>{value}</small></div>)}</div>
     </section>
+    <details className="panel kg-box"><summary>Selekcja i jakość · ostatnia doba</summary>
+      {data.qualityWindow&&<><small>Odczyt {stamp.format(data.qualityWindow.to)} · koszt całego wywołania, wspólne pakiety osobno</small>
+      {data.qualityWindow.costs.map(r=><p key={r.cat}>{r.cat} · {r.n} prób · {r.published} publikacji · {r.rejected??0} odrzuceń (dowody i treść {r.evidenceErrors??0}) · {(r.nano??0)/1e9} USD rozliczone · publikacje {(r.publishedCost??0)/1e9} USD · oczekuje {r.pending}</p>)}
+      <h4>Dokumenty · ocena regułowa</h4>{data.qualityWindow.quality.map((r,i)=><div key={i}>{r.kind} {r.cat} · {r.label} · {r.n}</div>)}</>}
+      {data.screening&&<><h4>Ostatni wybór · {stamp.format(data.screening.at)}</h4>{data.screening.rows.map(([cat,reason,n],i)=><div key={i}>{cat} · {reason} · {n}</div>)}</>}
+    </details>
     <KnowledgeOperations/>
     <PremiumOperations data={data.premium} selection={data.scheduling} active={settings.active} refresh={refresh} blocked={!data.available} jobName={jobName}/>
     <div className="intel-work-grid">

@@ -1,3 +1,4 @@
+import {relevance} from './intelligence/relevance.mjs';
 import {ready,dataEngine} from './data/engine.mjs';
 import {dataApi} from './data/api.mjs';
 import express from 'express';
@@ -113,10 +114,16 @@ function filters(query) {
     offset:Math.min(350_000,Math.max(0,Math.floor(Number(query.offset)||0)))
   };
 }
+function rankRows(rows){
+  const settings=agent.settings();
+  const ranks=new Map(rows.map(r=>[r,relevance(r,settings).rank]));
+  return rows.sort((a,b)=>ranks.get(b)-ranks.get(a));
+}
 app.get('/api/events',(req,res)=>{
   const query=filters(req.query),zoom=Math.max(1,Math.min(10,Number(req.query.zoom)||2));
   const limit=query.mode==='map'?(zoom>=5?1501:zoom>=3?1051:701):51;
   const rows=store.events({...query,limit});
+  if(query.mode==='map'&&query.cat.length!==1)rankRows(rows);
   res.json({items:rows.slice(0,limit-1),more:rows.length===limit});
 });
 app.get('/api/export',(req,res)=>{
@@ -157,7 +164,7 @@ app.get('/api/countries/:code',(req,res)=>{
   if (!country) return res.sendStatus(404);
   const now=Date.now();
   res.json({country,...countryArea(code,store),...store.countryStats(code,now),infrastructure:countryInfrastructure(code),
-    events:store.events({country:code,since:now-30*DAY,cat:[],limit:20,offset:0})});
+    events:rankRows(store.events({country:code,since:now-30*DAY,cat:[],limit:180,offset:0})).slice(0,20)});
 });
 app.get('/api/countries/:code/economy',async(req,res)=>{
   const code=iso(req.params.code);
@@ -173,13 +180,14 @@ app.post('/api/sources/:id',(req,res)=>{
 });
 app.get('/api/dashboard',(req,res)=>{
   const now=Date.now(),disabled=store.disabled();
+  const perf=new Map(store.db.prepare('SELECT * FROM source_perf').all().map(row=>[row.id,row]));
   const status=sources.map(({id,name,interval,kind,country,region,cat,provider})=>{
     const row=store.status(id);
-    return {id,name,last:row?.last??null,count:row?.count??0,error:row?.error??null,interval,kind,country,region,cat,provider,
+    return {...perf.get(id),id,name,last:row?.last??null,count:row?.count??0,error:row?.error??null,interval,kind,country,region,cat,provider,
       state:disabled.has(id)?'disabled':!row?'pending':row.error?'error':now-row.last>interval*2.5?'stale':'ok'};
   });
   res.json({...store.dashboard(now),status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
-    version:process.env.GP_RELEASE||'dev',revision:'Data Expansion'});
+    version:process.env.GP_RELEASE||'dev',revision:'Quality & Reliability Update'});
 });
 let cachedCoverage;
 app.get('/api/coverage',(req,res)=>{

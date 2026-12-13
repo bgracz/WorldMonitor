@@ -180,5 +180,5 @@ export function structuredEvent(row) {
   return {entity:node('EVENT','event:'+row.key,clean(row.location,100)||row.title,
     {country:iso?.country,namespace:'gp-event',external:row.key}),source:row.source,metric:'magnitude',
     unit:'magnitude (typ niepodany)',currency:null,frequency:'event',ts,end:ts,value:Number(magnitude[1]),
-    fetched:stamp(row.fetched),quality:'source',url,detail:'Magnituda wg USGS · '+magnitude[1],themes:[themes.climate]};
+    fetched:stamp(row.fetched),quality:'source',url,detail:'Magnituda wg USGS · '+magnitude[1],themes:[]};
 }

@@ -146,7 +146,7 @@ export function SourcesCenter({sources,catalog,revision,onChange}:{sources:Sourc
       <select aria-label="Stan źródła" value={state} onChange={e=>setState(e.target.value)}><option value="">Wszystkie</option>{Object.entries(statusLabels).map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></div>
     {message&&<p className="empty error">{message}</p>}
     <div className="source-list">{sources.filter(x=>(!state||state===x.state)&&[x.name,x.country,x.region,x.kind].join(' ').toLowerCase().includes(filter.toLowerCase())).map(x=><div className="source-row" key={x.id}>
-      <i className={x.state}/><div><strong>{x.name}</strong><small>{x.error||statusLabels[x.state]} · {kinds[x.kind||'periodic']} · co {Math.round(x.interval/60000)} min{x.country?' · '+x.country:''}</small></div>
+      <i className={x.state}/><div><strong>{x.name}</strong><small>{x.error||statusLabels[x.state]} {x.attempts&&<>· {x.successes}/{x.attempts} · {x.elapsed} ms</>} · {kinds[x.kind||'periodic']} · co {Math.round(x.interval/60000)} min{x.country?' · '+x.country:''}</small></div>
       <div className="source-values"><time>{x.last?stamp.format(x.last):'—'}</time><small>{x.count} ostatnio · {data?.storedBySource[x.id]?.stored??0} zapisanych · {Math.round((data?.storedBySource[x.id]?.bytes||0)/1024)} KiB metadanych</small></div>
       <button className="outline" onClick={()=>toggle(x)}>{x.state==='disabled'?'Włącz':'Wyłącz'}</button></div>)}</div>
     {catalog&&<div className="catalog-attribution">{Object.entries(catalog.providers).map(([id,[name,url,license]])=><a key={id} target="_blank" rel="noopener noreferrer" href={url}>{name} · {license} <ArrowUpRight size={11}/></a>)}</div>}

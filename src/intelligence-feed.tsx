@@ -12,7 +12,7 @@ const scopes:Record<string,string>={Europe:'Europa',Africa:'Afryka',Americas:'Am
 const reportNames:Record<string,string>={morning:'Morning Briefing',evening:'Evening Briefing',weekly:'Weekly Intelligence Report'};
 const kindNames:Record<string,string>={analysis:'Wydarzenie',country:'Państwo lub region',connection:'Powiązanie',brief:'Briefing'};
 export type Result={id:string;title:string;kind:string;scope:string;cat:Category|'';country:string;region:string;level:number|null;
-  created:number;model:string;quality?:string;accepted:boolean;evidenceCount:number;excerpt:string;visitedCountry:string};
+  created:number;model:string;assessment?:string;quality?:string;accepted:boolean;evidenceCount:number;excerpt:string;visitedCountry:string};
 type Finding={text:string;documentId:string;title:string;index?:number;kind?:string;level?:number|null};
 export type FeedConnection={id:string;a:string;b:string;titleA:string;titleB:string;catA:Category;catB:Category;
   countryA:string;countryB:string;created:number;basis:string;certainty:string;summary:string;analysis:Result|null};
@@ -28,7 +28,7 @@ export function ResultRow({row}:{row:Result}) {
     <div><small>{row.cat?palette(row.cat)[0]:kindNames[row.kind]}{place(row)&&' · '+place(row)} · {stamp.format(row.created)}</small>
       <strong>{row.title}</strong>
       {row.excerpt&&<p>{row.excerpt}</p>}
-      <small>{row.level!=null?priorities[row.level]:'Bez oznaczenia priorytetu'} · {row.evidenceCount} dowodów · {row.quality==='partial'?'Walidacja częściowa':row.accepted?'Walidacja zaliczona':display(row)}</small>
+      <small>{row.level!=null?priorities[row.level]:'Bez oznaczenia priorytetu'} · {row.assessment} · {row.evidenceCount} dowodów · {row.quality==='partial'?'Walidacja częściowa':row.accepted?'Walidacja zaliczona':display(row)}</small>
     </div><ChevronRight size={15}/></a>;
 }
 function FindingRows({items,empty}:{items:Finding[];empty:string}) {

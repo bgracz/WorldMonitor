@@ -17,7 +17,7 @@ export type EventItem = {
   key:string; source:string; ts:number; cat:Category; title:string; url:string; summary:string;
   location:string; lat:number|null; lon:number|null; accuracy:string; detail:string; high:number; country:string; region:string; publisher:string; language:string; verification:string; sourceCount:number;
 };
-export type Source = {id:string; name:string; last:number|null; count:number; error:string|null; state:'pending'|'error'|'stale'|'ok'|'disabled'; kind?:string; interval:number; provider?:string; country?:string; region?:string; cat?:string};
+export type Source = {attempts?:number;successes?:number;elapsed?:number;id:string; name:string; last:number|null; count:number; error:string|null; state:'pending'|'error'|'stale'|'ok'|'disabled'; kind?:string; interval:number; provider?:string; country?:string; region?:string; cat?:string};
 export type Market = {symbol:string; source:string; ts:number; value:number; change:number|null; stale:boolean; history:{ts:number;value:number}[]};
 export type Dashboard = {
   counts:{n:number;high:number}; previous:number; categories:{cat:Category;n:number}[]; regions:{location:string;n:number}[];
