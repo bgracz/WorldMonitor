@@ -17,7 +17,7 @@ for(const task of taskNames)test('Schema, example, bounds and validator agree ·
   assert.deepEqual(responseFormat(c,proof).json_schema.schema.required,Object.keys(v));
   assert.equal(validatePoints(v,proof,c,now,[]).sectionsOk,c.keys.length);
   v[c.keys[0]]=[];
-  assert.throws(()=>validatePoints(v,proof,c,now,[]),e=>e.diagnostic.issue==='schema.array_too_short');
+  assert.throws(()=>validatePoints(v,proof,c,now,[]),e=>e.diagnostic.issue===(c.singleSummary?'schema.invalid_type':'schema.array_too_short'));
 });
 for(const [change,code] of [
   [v=>delete v.watchlist,'missing_field'],[v=>v.prompt='xyz','unexpected_field'],[v=>v.summary=null,'invalid_type'],

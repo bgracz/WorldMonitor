@@ -170,3 +170,12 @@ test('weekly retry uses one automation credit and keeps the evening and Analyst 
  assert.ok(budget.reserve(now+3600000,'analyst',3,'query').id);
  close();
 });
+import {contract} from './intelligence/contracts.mjs';
+import {validatePoints} from './intelligence/validation.mjs';
+test('weekly v3 requires a substantive summary object and preserves the report format',()=>{
+ const spec=contract('weekly'),evidence=[{id:'E1',title:'Kontekst do sprawdzenia'}];
+ assert.equal(spec.schema(['E1']).properties.summary.type,'object');
+ assert.throws(()=>validatePoints({...spec.example,summary:[]},evidence,spec,Date.now(),[]),{diagnostic:{issue:'schema.invalid_type',step:'schema',path:'$.summary',expected:'object',actual:'array'}});
+ const result=validatePoints(spec.example,evidence,spec,Date.now(),[]);
+ assert.equal(result.result.summary.length,1);
+});

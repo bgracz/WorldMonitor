@@ -431,7 +431,7 @@ test('Partial reports, truncation and unverified charges remain distinct',async 
     if(mode==='test')return validResponse();
     const p={text:'Informacje wymagają potwierdzenia.',refs:['E1']};
     return validResponse({...priorTests.at(-1),usage:mode==='unknown'?{}:priorTests.at(-1).usage,
-      content:JSON.stringify({summary:[p],developments:[{text:'Cena ropy wzrosła o 96 procent.',refs:['E1']}],watchlist:[],uncertainties:[p]})},
+      content:JSON.stringify({summary:p,developments:[{text:'Cena ropy wzrosła o 96 procent.',refs:['E1']}],watchlist:[],uncertainties:[p]})},
       {finish_reason:mode==='length'?'length':'stop'});
   }});
   await router.test();
@@ -460,7 +460,8 @@ test('31 days of real router serialization with simulated token bills, rejection
     if(JSON.parse(body.messages[1].content).task==='test')return validResponse();
     const input=Math.ceil(Buffer.byteLength(JSON.stringify(body))/3);
     const output=body.max_tokens>2048?2100:880;
-    const content=JSON.stringify(Object.fromEntries(body.response_format.json_schema.schema.required.map(x=>[x,[{text:'Dostępny materiał wymaga sprawdzenia.',refs:['E1']}]])));
+    const shape=body.response_format.json_schema.schema,p={text:'Dostępny materiał wymaga sprawdzenia.',refs:['E1']};
+    const content=JSON.stringify(Object.fromEntries(shape.required.map(x=>[x,shape.properties[x].type==='object'?p:[p]])));
     return validResponse({provider:'Google',content,usage:{prompt_tokens:input,completion_tokens:output,completion_tokens_details:{reasoning_tokens:470},
       cost:(input*90+output*360)/1e9}},{finish_reason:truncate?'length':'stop'});
   }});

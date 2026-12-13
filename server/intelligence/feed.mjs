@@ -104,7 +104,7 @@ export function makeFeed(agent,now=Date.now) {
         ORDER BY r.created DESC,r.id DESC LIMIT 1) ORDER BY
       (d.country IN (SELECT value FROM json_each(?)) OR d.scope IN (SELECT value FROM json_each(?))) DESC,d.created DESC,d.id DESC LIMIT 4`,
       JSON.stringify(settings.watches),JSON.stringify(settings.regions));
-    const briefing=one(documentQuery+" WHERE d.kind='brief'"+sort+' LIMIT 1');
+    const briefing=one(documentQuery+" WHERE d.kind='brief' AND NOT (d.model='rules' AND d.id LIKE '%:revision-ai')"+sort+' LIMIT 1');
     const rank=row=> (row.level??0)*12+Number(row.verification==='official'||context(decode(row.body,{})))*11+
       Number(settings.watches.includes(row.country)||settings.regions.includes(row.region))*10+
       Math.max(0,12-(t-row.created)/3_600_000);

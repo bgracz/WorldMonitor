@@ -142,6 +142,10 @@ const issueFor={
 };
 export function validatePoints(value,evidence,spec,at,normalizations,partial=true,path='$') {
   exactKeys(value,spec.keys,path);
+  if(spec.singleSummary){
+    if(type(value.summary)!=='object')throw shape('invalid_type',path+'.summary','object',type(value.summary));
+    value={...value,summary:[value.summary]};
+  }
   const output={},issues=[];
   let sectionsOk=0;
   // Validate the entire envelope and scan every point for hostile content before permitting salvage.

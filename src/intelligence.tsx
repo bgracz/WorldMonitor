@@ -72,7 +72,7 @@ function DocumentCard({doc,onGroup,showMap,compact=false}:{doc:IntelDocument;onG
     catch(e){setError((e as Error).message);}
   }
   return <article className={'intel-document'+(compact?' compact-doc':'')}>
-    <div className="intel-doc-top"><h3>{doc.title}</h3><span className={body.mode==='llm'?'intel-model llm':'intel-model'}>{models(doc.model)}</span></div>
+    <div className="intel-doc-top"><h3>{doc.model==='rules'&&doc.id.endsWith(':revision-ai')?doc.title.replace('Wersja AI','Odrzucona próba AI'):doc.title}</h3><span className={body.mode==='llm'?'intel-model llm':'intel-model'}>{models(doc.model)}</span></div>
     <div className="intel-meta"><span>{stamp.format(doc.period_start)} – {stamp.format(doc.period_end)}</span><span>Utworzono {stamp.format(doc.created)}</span>
       {doc.elapsed>0&&<span>{number.format(doc.elapsed/1000)} s LLM</span>}{body.cached&&<span>Pamięć podręczna</span>}</div>
     {body.sections?.version==='brief-1'?<Briefing doc={doc} sources={<ListSources rows={evidence} showMap={showMap}/>}/>:<>

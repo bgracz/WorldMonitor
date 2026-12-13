@@ -160,6 +160,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     }
     if(retryOf&&j.payload.mode==='weekly'&&!ai.id&&!j.payload.manual&&ai.until&&ai.until<end+4*HOUR)
       return {due:Math.max(now()+15_000,ai.until),reason:ai.reason};
+    if(j.payload.original&&!ai.result)return {skip:ai.reason||'brak-wyniku-rewizji'};
     const pending=retryOf||briefing&&ai.reason!=='trwa-wywołanie'&&ai.reason!=='limit-minutowy'?null:postponement(j,ai);
     if(pending)return pending;
     if(review&&j.kind==='rank'&&!ai.id) {
