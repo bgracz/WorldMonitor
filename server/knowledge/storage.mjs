@@ -111,6 +111,12 @@ export function registerInputs(db) {
     CREATE TRIGGER IF NOT EXISTS kg_group_update AFTER UPDATE OF revision ON intel_groups WHEN old.revision<>new.revision BEGIN
       INSERT INTO kg_inbox VALUES('group',new.rowid,new.updated) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
+    CREATE TABLE IF NOT EXISTS kg_quote_pending(symbol TEXT,source TEXT,ts INTEGER,value REAL,fetched INTEGER);
+    CREATE TRIGGER IF NOT EXISTS kg_quote_previous BEFORE UPDATE OF value ON quotes
+      WHEN old.value<>new.value AND EXISTS(SELECT 1 FROM kg_inbox WHERE kind='quote' AND source_row=old.rowid) BEGIN
+      INSERT INTO kg_quote_pending VALUES(old.symbol,old.source,old.ts,old.value,old.fetched);
+      INSERT INTO kg_inbox VALUES('prior',last_insert_rowid(),old.fetched);
+    END;
     CREATE TRIGGER IF NOT EXISTS kg_quote_insert AFTER INSERT ON quotes BEGIN
       INSERT INTO kg_inbox VALUES('quote',new.rowid,new.fetched) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;

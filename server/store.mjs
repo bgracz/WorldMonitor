@@ -91,7 +91,7 @@ export function openStore(path) {
   const aggregate=db.prepare(`INSERT INTO daily VALUES(?,?,?,?)
     ON CONFLICT(day,cat) DO UPDATE SET total=total+excluded.total,high=high+excluded.high`);
   const addQuote=db.prepare(`INSERT INTO quotes VALUES(?,?,?,?,?)
-    ON CONFLICT(symbol,ts) DO UPDATE SET value=excluded.value,fetched=excluded.fetched WHERE source=excluded.source`);
+    ON CONFLICT(symbol,ts) DO UPDATE SET value=excluded.value,fetched=excluded.fetched WHERE source=excluded.source AND excluded.fetched>=quotes.fetched`);
   const transaction = (work) => {
     db.exec('BEGIN IMMEDIATE');
     try {const result=work(); db.exec('COMMIT'); return result;}

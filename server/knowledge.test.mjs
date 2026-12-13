@@ -197,7 +197,7 @@ test('trade correction expires the wrong edge without deleting its evidence',()=
   close();
 });
 
-test('upserts merge work already queued by the same event, group or quote',()=>{
+test('upserts merge work already queued by the same event, group while preserving intermediate quote revisions',()=>{
   const {db,record,knowledge,close}=fixture(),t=sampleTime;
   const raw={symbol:'Brent USD',ts:t-DAY,value:70};
   record('fred-brent',{quotes:[raw]},t);
@@ -205,9 +205,9 @@ test('upserts merge work already queued by the same event, group or quote',()=>{
   const statement=db.prepare(`INSERT INTO intel_groups VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,updated=excluded.updated`);
   for(const revision of ['a','b'])statement.run('one','Group','geo','PL','Europe',t,t,t,3,2,'','reported','[]',revision,1,1,'event-one',null,null);
-  assert.equal(db.prepare('SELECT count(*) n FROM kg_inbox').get().n,2);
-  assert.equal(knowledge.live(profiles.BALANCED.batch,t+5),2);
-  assert.equal(db.prepare('SELECT value FROM kg_observations').get().value,71);
+  assert.equal(db.prepare('SELECT count(*) n FROM kg_inbox').get().n,3);
+  assert.equal(knowledge.live(profiles.BALANCED.batch,t+5),3);
+  assert.equal(db.prepare('SELECT value FROM kg_observations WHERE current=1').get().value,71);
   close();
 });
 test('archive expansion preserves the prior checkpoint and replays stored quotes exactly once',()=>{
@@ -269,5 +269,24 @@ test('series returns at most 2000 ordered observations',()=>{
   assert.equal(result.length,graphLimits.series);
   assert.equal(result[0].value,0);
   assert.equal(result.at(-1).value,1999);
+  close();
+});
+test('pending revisions survive worker restart, replay, PIT and delayed older input',()=>{
+  const {db,record,close}=fixture(), t=sampleTime, row={symbol:'Brent USD',ts:t-DAY};
+  for(const [i,value] of [70,70,71,72,70].entries())
+    record('fred-brent',{quotes:[{...row,value}]},t+i);
+  const kg=knowledgeScheduler(db,':memory:');
+  kg.live(1,t+10);
+  const next=knowledgeScheduler(db,':memory:');
+  next.live(20,t+20);
+  record('fred-brent',{quotes:[{...row,value:77}]},t-1);
+  next.reconcile(10,t+21);
+  const versions=db.prepare('SELECT value,current FROM kg_observations ORDER BY rowid').all();
+  assert.deepEqual(versions.map(r=>r.value),[70,71,72,70]);
+  assert.deepEqual(versions.map(r=>r.current),[0,0,0,1]);
+  const pit=cutoff=>graphQueries(db).series('fred:DCOILBRENTEU',{cutoff}).map(r=>r.value);
+  assert.deepEqual(pit(t+9),[]);
+  assert.deepEqual(pit(t+10),[70]);
+  assert.deepEqual(pit(t+20),[70]);
   close();
 });

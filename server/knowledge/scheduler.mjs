@@ -60,7 +60,10 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
       const current=select.all(limit);
       let count=0;
       for(const row of current) {
-        if(row.kind==='dx'){
+        if(row.kind==='prior'){
+          graph.ingest('quote',db.prepare('SELECT * FROM kg_quote_pending WHERE rowid=?').get(row.source_row),t);
+          db.prepare('DELETE FROM kg_quote_pending WHERE rowid=?').run(row.source_row);
+        }else if(row.kind==='dx'){
           const pending=db.prepare('SELECT payload FROM dx_pending WHERE id=?').get(row.source_row);
           if(pending)ingestData(graph,JSON.parse(pending.payload),t);
           db.prepare('DELETE FROM dx_pending WHERE id=?').run(row.source_row);
@@ -82,7 +85,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
     return batch(expired=>{
       let count=0;
       for(const row of rows) {
-        graph.ingest(kind,row,t);
+        if(progress.added===undefined||kind!=='event'||row.source==='usgs'&&row.cat==='earthquake')graph.ingest(kind,row,t);
         count++;
         if(expired())break;
       }
@@ -114,6 +117,19 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
     return scan(progress,'quote',progress.anchor-90*DAY-1,t-retention.observations*DAY,limit,t,more=>{
       progress.done=!more;
       saved.set(key,progress);
+    });
+  }
+  // Independent, resumable sweep of retained raw inputs. DX already uses a durable payload queue.
+  function reconcile(limit,t) {
+    const key='reconcile-v2';
+    const p=saved.get(key,{index:0,cursor:null,anchor:t,processed:0,added:0});
+    const kind=['quote','snapshot','event'][p.index];
+    if(!kind||saved.get('backfill')?.paused)return 0;
+    const before=db.prepare('SELECT max(rowid) id FROM kg_observations').get().id??0;
+    return scan(p,kind,p.anchor,p.anchor-(kind==='event'?90:730)*DAY,limit,t,more=>{
+      p.added+=db.prepare('SELECT count(*) n FROM kg_observations WHERE rowid>?').get(before).n;
+      if(!more)p.index++;
+      saved.set(key,p);
     });
   }
   function tidy(t,urgent) {
@@ -216,6 +232,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
         count=history(profile.batch,t);
         if(count)task='historia';
         else if((count=olderQuotes(profile.batch,t)))task='historia notowań';
+        else if((count=reconcile(profile.batch,t)))task='uzgodnienie';
       }
     }
     if(!guard.pause&&(forceSummary||t-lastSample>(lastSample?3600_000:300_000)))summary=stats(sample,t);
@@ -223,5 +240,5 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
     return {t,sample,guard,settings,task,count,summary,maintenance:saved.get('maintenance'),
       progress:saved.get('backfill'),olderQuotes:saved.get('backfill-quotes-730-v1'),batchMs,work:{...statsOfWork},delay:guard.pause?15_000:task==='oczekiwanie'?8_000:profile.delay};
   }
-  return {cycle,history,olderQuotes,live,graph,stats};
+  return {cycle,reconcile,history,olderQuotes,live,graph,stats};
 }

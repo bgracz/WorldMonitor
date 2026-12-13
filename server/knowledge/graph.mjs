@@ -132,25 +132,21 @@ export function buildGraph(db,{windows=graphLimits.windows}={}) {
   }
   function observe(item,now) {
     const target=entity(item.entity,now);
-    const identity=['observation',target,item.source,item.metric,item.unit,item.ts,item.value];
-    if(item.domain){
-      const last=get('SELECT value,quality FROM kg_observations WHERE target=? AND metric=? AND source=? AND period_start=? AND current=1',target,item.metric,item.source,item.ts);
-      if(last?.value===item.value&&last.quality===item.quality)return false;
-      identity.push(item.quality,item.fetched);
-    }
-    const id=key(...identity);
-    const exists=get('SELECT id,current FROM kg_observations WHERE id=?',id);
-    if(exists)return false;
+    const series=[target,item.metric,item.source,item.unit,item.frequency,item.currency??null];
+    const findPrevious=`SELECT id,evidence,period_start,period_end,fetched_at,value,quality
+      FROM kg_observations WHERE target=? AND metric=? AND source=? AND unit=? AND frequency=? AND currency IS ? AND current=1`;
+    const same=get(findPrevious+' AND period_start=? ORDER BY indexed_at DESC,rowid DESC LIMIT 1',...series,item.ts);
+    // Arrival order is not the measurement period. Never promote a stale replay.
+    if(same&&(item.fetched==null||item.fetched<same.fetched_at||
+      same.value===item.value&&same.quality===item.quality&&same.period_end===item.end))return false;
+    const id=key('observation-v2',...series,item.ts,item.end,item.value,item.quality,same?.id??null);
     const valueText=item.detail+' · '+item.metric+': '+item.value+' '+item.unit;
     const ev=evidence({source:item.source,url:item.url,kind:'measurement',quality:92,measured:item.ts,
       fetched:item.fetched,available:item.fetched,indexed:now,precision:item.frequency,
-      identity:key('series',target,item.metric,item.ts),title:item.entity.name,excerpt:clean(valueText,250)});
+      identity:id,title:item.entity.name,excerpt:clean(valueText,250)});
     if(!ev)return false;
-    const findPrevious=`SELECT id,evidence,period_start,period_end,fetched_at
-      FROM kg_observations WHERE target=? AND metric=? AND source=? AND unit=? AND current=1`;
-    const same=get(findPrevious+' AND period_start=? ORDER BY indexed_at DESC LIMIT 1',target,item.metric,item.source,item.unit,item.ts);
-    const older=get(findPrevious+' AND period_start<? ORDER BY period_start DESC LIMIT 1',target,item.metric,item.source,item.unit,item.ts);
-    const newer=get(findPrevious+' AND period_start>? ORDER BY period_start ASC LIMIT 1',target,item.metric,item.source,item.unit,item.ts);
+    const older=get(findPrevious+' AND period_start<? ORDER BY period_start DESC LIMIT 1',...series,item.ts);
+    const newer=get(findPrevious+' AND period_start>? ORDER BY period_start ASC LIMIT 1',...series,item.ts);
     const current=!same||item.fetched!==null&&(same.fetched_at===null||item.fetched>=same.fetched_at);
     if(same&&current)run('UPDATE kg_observations SET current=0 WHERE id=?',same.id);
     entity(node('OBSERVATION',id,item.value+' '+item.unit,{country:item.entity.country}),now);

@@ -1,5 +1,6 @@
 # Quality & Reliability · feature/quality-reliability-v030
 
+Etap II · P1-01, P1-02 PARTIAL. 15/15 Knowledge. Zmieniony test kolejki wymaga zachowania poprzedniej wartości zamiast jej utraty. Odczyt PIT wymaga indeksacji i dostępności, osobny rejestr wersji po poprzedniku. Jednorazowy kursor reconcile-v2 sprawdza notowania, zachowane migawki i pomiary USGS po historii. DX korzysta z dx_pending, brak drugiej pełnej kopii źródłowej. Katalog na kopii przez node scripts/series-quality.mjs PLIK. Nieznana dokładna przyczyna luki wrześniowej.
 Etap I. P1-06/P2-04 PARTIAL. Produkcja aa234fa. Rozpoczęto weryfikację kopii, test składni narzędzia OK. Stan w docs/quality-reliability.md.
 
 # GlobalPulse v0.3.0 Data Expansion · audyt 13.12.2026

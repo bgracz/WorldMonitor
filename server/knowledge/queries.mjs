@@ -133,9 +133,13 @@ export function graphQueries(db) {
   }
   function series(id,{from=0,to=Date.now(),cutoff=Date.now(),limit=32}={}) {
     if(!validId(id))return [];
-    return all(`SELECT o.*,e.url,e.title,e.excerpt FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
+    return all(`SELECT o.*,e.url,e.title,e.excerpt,e.published_at FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
       WHERE o.target=? AND o.period_start BETWEEN ? AND ? AND o.indexed_at<=? AND coalesce(o.available_at,o.indexed_at)<=?
-      ORDER BY o.period_start DESC,o.indexed_at DESC LIMIT ?`,id,from,to,cutoff,cutoff,bounded(limit,1,graphLimits.series,32));
+      AND NOT EXISTS(SELECT 1 FROM kg_observations n WHERE n.target=o.target AND n.metric=o.metric AND n.source=o.source
+       AND n.period_start=o.period_start AND n.unit=o.unit AND n.currency IS o.currency AND n.frequency=o.frequency
+       AND n.indexed_at<=? AND coalesce(n.available_at,n.indexed_at)<=?
+       AND (coalesce(n.fetched_at,-1),n.indexed_at,n.rowid)>(coalesce(o.fetched_at,-1),o.indexed_at,o.rowid))
+      ORDER BY o.period_start DESC,o.indexed_at DESC LIMIT ?`,id,from,to,cutoff,cutoff,cutoff,cutoff,bounded(limit,1,graphLimits.series,32));
   }
   function timeline(ids,filters) {
     const rows=[];
