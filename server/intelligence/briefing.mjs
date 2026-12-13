@@ -1,3 +1,4 @@
+import {relevance as signal} from './relevance.mjs';
 import {picks,changes as listChanges} from '../data/context.mjs';
 import {setImmediate as yieldLoop} from 'node:timers/promises';
 import {DAY,decode} from './storage.mjs';
@@ -18,12 +19,13 @@ const number=n=>new Intl.NumberFormat('pl-PL',{maximumFractionDigits:6,useGroupi
 const validUrl=s=>/^https?:\/\//i.test(s);
 const rules=[
   [/(?:sanctions?|sankcj|ceasefire|rozejm|treaty|wybor|election|embargo|regulat|central bank|interest rate|stóp procent|taryf|tariffs?|government|parliament|european union)/iu,'decyzje polityczne lub gospodarcze'],
-  [/(?:supply|shortage|prices?|exports?|imports?|oil|gas |energy|dostaw|handel|trading|inflation|inflac|ropa|gazu)/iu,'rynek lub podaż'],
+  [/(?:supply|shortage|prices?|exports?|imports?|\boil\b|\bgas\b|energy|dostaw|handel|trading|inflation|inflac|ropa|gazu)/iu,'rynek lub podaż'],
   [/(?:closure|disrupt|blockade|shut down|outage|zamkni|zakłóc|strajk|strike|evacuat|ewakuac|blackout)/iu,'zakłócenie lub działania ochronne']
 ];
 const crisis=/\b(?:catastrophic|tsunami warning|extreme|mass evacuation|state of emergency|major disaster|disaster declaration|klęski żywiołowej|stan wyjątkowy|red alert)\b/iu;
 export function relevance(g,end,settings,previous,linked) {
   const e=g.evidence[0],text=g.title+' '+e.detail;
+  if(g.cat==='earthquake'&&!signal(g,settings).eligible)return null;
   const signals=rules.filter(([re])=>re.test(text)).map(x=>x[1]);
   const disaster=g.verification==='official'&&(crisis.test(text)||e.source==='gdacs'&&/\bred\b/i.test(text)||
     g.cat==='earthquake'&&/\bM(?:agnitude)?\s*[789](?:\.|\b)/i.test(text));
@@ -77,7 +79,7 @@ export function indicators(db,end,weekly,only=null) {
   const ports=db.prepare("SELECT target FROM kg_observations WHERE metric='calls' AND indexed_at<=? AND period_start<=? AND period_start>=?-14*86400000 ORDER BY period_start DESC,value DESC LIMIT 5").all(end,end,end);
   const get=db.prepare(`SELECT o.*,e.url,e.title FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
     WHERE o.target=? AND o.metric=coalesce(?,o.metric) AND o.period_start<=? AND o.indexed_at<=?
-    AND coalesce(o.available_at,o.indexed_at)<=? ORDER BY o.period_start DESC,o.indexed_at DESC LIMIT 18`);
+    AND coalesce(o.available_at,o.indexed_at)<=? ORDER BY o.period_start DESC,o.fetched_at DESC,o.indexed_at DESC,o.rowid DESC LIMIT 18`);
   const result=[];
   for(const key of new Set(only??[...series,...picks(db,end),...ports.map(x=>x.target)])) {
     const [a,...rest]=get.all(key,key.startsWith('port:')?'calls':null,end,end,end);

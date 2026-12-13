@@ -26,7 +26,7 @@ const context=body=>(body.evidence??[]).some(e=>e.verification==='official');
 function card(row) {
   const body=decode(row.body,{});
   return {id:row.id,title:row.title,kind:row.kind,scope:row.scope,cat:row.cat,country:row.country,region:row.region,
-    level:row.level??null,created:row.created,model:row.model,quality:body.quality,accepted:body.mode==='llm'&&row.model===MODEL,
+    level:row.level??null,created:row.created,model:row.model,quality:body.quality,assessment:body.assessment,accepted:body.mode==='llm'&&row.model===MODEL,
     evidenceCount:body.evidence?.length??0,excerpt:entries(body,'interpretation')[0]?.text??body.summary??'',
     visitedCountry:row.country||((body.evidence||[]).find(e=>/^[A-Z]{2}$/.test(e.country||''))?.country??'')};
 }
@@ -107,7 +107,10 @@ export function makeFeed(agent,now=Date.now) {
     const rank=row=> (row.level??0)*12+Number(row.verification==='official'||context(decode(row.body,{})))*11+
       Number(settings.watches.includes(row.country)||settings.regions.includes(row.region))*10+
       Math.max(0,12-(t-row.created)/3_600_000);
-    const findings=uniqueStatements([...today].sort((a,b)=>rank(b)-rank(a)||b.created-a.created)
+    const findings=uniqueStatements(today.filter(row=>{
+      const a=decode(row.body,{}).assessment;
+      return !a||a.startsWith('analiza');
+    }).sort((a,b)=>rank(b)-rank(a)||b.created-a.created)
       .flatMap(row=>entries(decode(row.body,{}),'interpretation').map(({text},index)=>({
         text,index,documentId:row.id,title:row.title,level:row.level??null,created:row.created
       }))));

@@ -35,3 +35,11 @@ test('expiry, KEV qualification and tied cursor',()=>{
   assert.deepEqual(page(s.db,'active','',1,2,'b',2).map(x=>x.id),['a']);
   s.close();
 });
+import {unsupported,classifyResult} from './intelligence/quality.mjs';
+import {relevance as brief} from './intelligence/briefing.mjs';
+test('semantic veto and conservative document labels',()=>{
+ assert.equal(unsupported('Ostrzeżenie o 12 CST','12 PST'),'strefa');
+ for(const s of ['Typowa aktywność','Odczuwalne trzęsienie','Aktywne wykorzystanie CVE'])assert.ok(unsupported(s,'M 2'));
+ assert.equal(classifyResult({mode:'llm',interpretation:[{text:'Ta sama wiadomość'}]}),'streszczenie źródeł');
+ assert.equal(brief({cat:'world',title:'Las Vegas today',last:1,independent:1,level:0,evidence:[{detail:''}]},1,{watches:[],regions:[]},null,new Set()),null);
+});

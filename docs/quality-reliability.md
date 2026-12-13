@@ -12,3 +12,6 @@
 
 ## IV · P1-04 PARTIAL, P2-01 FIXED / PRODUCTION VALIDATION PENDING
 6/6 testów. Historia klasyfikowana przy odczycie, bez aktualizacji flag przeczytania. Kursor updated + ID. GP_WATCH_PRODUCTS to opcjonalne nazwy rozdzielone przecinkiem, dopasowanie nie potwierdza ekspozycji.
+
+## V · P1-05 i P2-06 PARTIAL
+68/68 w testach jakości, kontraktów i raportów. Nowy kontrakt v2, reguły odrzucania niepopartych twierdzeń i stref, ocena redakcyjna odrębna od walidacji. Nie gwarantuje prawdziwości.

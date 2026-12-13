@@ -1,3 +1,4 @@
+import {classifyResult} from './quality.mjs';
 import {assessment} from './alerts.mjs';
 import {pool,relevance} from './relevance.mjs';
 import {picks,changes} from '../data/context.mjs';
@@ -113,6 +114,11 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const body={summary,evidence,sections,quality:ai.result?ai.quality:'rules',omitted:ai.omitted,contract:ai.contract,call:ai.id,retryOf:j.payload.retryOf,
       developments:ai.result?.developments,watchlist:ai.result?.watchlist,mode:ai.result?'llm':'rules',reason:ai.reason??null,
       interpretation:ai.result?.interpretation??ai.result?.summary??[],hypotheses:ai.result?.hypotheses??[],uncertainties:ai.result?.uncertainties??[]};
+    body.assessment=classifyResult(body);
+    if(!ai.result&&kind==='analysis'&&evidence.length){
+      body.summary=[evidence[0].detail||title,summary,'Źródła w zestawie: '+new Set(evidence.map(e=>e.source)).size,
+        'Skutki wymagają odrębnego potwierdzenia.'].join(' · ');
+    }
     memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:ai.model||'rules',body,elapsed:ai.elapsed||0,cacheKey});
     if(ai.result)router.publish(ai.id,scope,j.id,title);
     if(kind==='brief'){
@@ -130,7 +136,12 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     if(cacheKey&&kind==='answer') {
       const cached=db.prepare('SELECT * FROM intel_document WHERE cache_key=? AND model=? ORDER BY created DESC LIMIT 1').get(cacheKey,MODEL);
       if(cached) {
-        memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:cached.model,
+        body.assessment=classifyResult(body);
+    if(!ai.result&&kind==='analysis'&&evidence.length){
+      body.summary=[evidence[0].detail||title,summary,'Źródła w zestawie: '+new Set(evidence.map(e=>e.source)).size,
+        'Skutki wymagają odrębnego potwierdzenia.'].join(' · ');
+    }
+    memory.putDocument({id:j.id,kind,scope,title,cat,country,created:now(),start,end,model:cached.model,
           body:{...decode(cached.body,{}),cached:true},cacheKey});
         memory.stats('cache',1,now());
         return;
@@ -381,7 +392,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       const queryGroups=memory.groups({since:begin,until:end,country:code,limit:100});
       const filtered=queryGroups.filter(x=>(!requested.length||requested.includes(x.cat))&&(!mena||'AE BH EG IL IQ IR JO KW LB OM PS QA SA SY TR YE'.split(' ').includes(x.country)));
       const topical=rawEvidence(begin,end,message.question,requested,code);
-      const selected=diversify(filtered,7);
+      const selected=diversify(filtered.sort((a,b)=>relevance(b,settings).rank-relevance(a,settings).rank),7);
       const prior=db.prepare(`SELECT d.* FROM intel_messages m JOIN intel_document d ON d.id=m.doc
         WHERE m.thread=? AND m.id!=? ORDER BY m.created DESC LIMIT 2`).all(message.thread,message.id)
         .map(row=>({...row,body:decode(row.body,{})}));
