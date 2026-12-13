@@ -135,7 +135,7 @@ nature|Nature|GB|science|en|https://www.nature.com/nature.rss
 physorg|Phys.org|GB|science|en|https://phys.org/rss-feed/
 sciencedaily|ScienceDaily|US|science|en|https://www.sciencedaily.com/rss/all.xml
 spacenews|SpaceNews|US|space|en|https://spacenews.com/feed/
-spacecom|Space.com|US|space|en|https://www.space.com/feeds/all
+spacecom|Space.com|US|space|en|https://www.space.com/feeds.xml
 universetoday|Universe Today|CA|space|en|https://www.universetoday.com/feed/
 federalreserve|Federal Reserve|US|finance|en|https://www.federalreserve.gov/feeds/press_all.xml
 ecbnews|ECB Press|DE|finance|en|https://www.ecb.europa.eu/rss/press.html

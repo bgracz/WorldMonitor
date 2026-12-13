@@ -33,3 +33,101 @@ Build i Chromium 7 rozmiarów, brak przepełnienia. Nowe oznaczenia, ostatnia se
 
 ## XI · P2-02 PARTIAL · kanały bez publikacji
 Wydanie 0d20be4 przełączono 12:49:49 UTC. Po restarcie arXiv ML zwrócił prawidłowy RSS o wielkości 892 B bez item. Test rozróżnia pełny pusty kanał, ucięcie XML i HTML. 181/181, build TS OK. Bez zmiany migracji.
+
+## Odbiór 13.12.2026 · Europe/Warsaw
+
+Kod produkcyjny c4b7c89d3c07f59e17f429510c46b6c80e4bed67, gałąź feature/quality-reliability-v030. Poprzedni stabilny aa234fa3bed726a44314ba53e3d80e79a213e428. Zmiana 13:49:49, poprawka pustego kanału RSS 13:52:48. Nie zmieniano domeny, kluczy, limitów ani tagów. [Rejestr ustaleń](audit-remediation.md).
+
+### Próba na danych zachowanych
+
+Na odizolowanej kopii z 13:28, przez `node scripts/quality-replay.mjs PLIK 2026-12-13T07:25:00Z`. Identyczne wejście dla obu reguł, okno 36 h dla grup, 48 h dla alertów, profil BALANCED bez personalizacji. Użyto zachowanych rekordów z datą ostatniego zdarzenia w oknie. Mogą uwzględniać późniejsze korekty. CSV z audytu nie zawierały pełnego wejścia. To porównanie selekcji przed kontrolą zmian, budżetu i cooldownu. Nie symuluje faktycznej publikacji ani cen.
+
+|Próba|Poprzednia|Nowa|
+|---|---|---|
+|Do oceny przez kolejkę|36 z limitem 36, 25 sejsmicznych, 10 powodziowych, 1 komunikat|24 z 424, lotnictwo 7, geo 5, konflikt 3, bezpieczeństwo 3, gospodarka 2, energia 2, świat i komunikaty po 1|
+|Poziom grup|36 poziomu 2|13 poziomu 0, 3 poziomu 1, 8 poziomu 2|
+|Z linkiem i opisem|36/36|24/24|
+|Potencjalne alerty grupowe od poziomu 3 przed limitem|30 cyber|0|
+|Czas odczytu i wyboru|1233 ms, alerty 639 ms|21 ms po rozgrzaniu, alerty 70 ms|
+
+400 poza wyborem, w tym 35 CVSS, 50 ostrzeżeń lokalnych, 20 sejsmicznych, 13 FAA i 282 bez wystarczającego sygnału ogólnego. Pierwsza próba jeszcze promowała 30 regionalnych ostrzeżeń NWS poza kategorią warning. Ta próba służyła dostrojeniu. Brak krytycznych w starej próbce uniemożliwia oszacowanie czułości. Sprawdzić również 7 przypadków FAA wobec treści ograniczeń. Z 390 pomiarów 29 par niepewnych i zero wiarygodnych połączeń w tej próbie. W starszych rekordach często brakuje głębokości i skali. W 128 punktach z odwołaniami heurystyka oznaczyła 33 do kontroli, w tym 1 strefę czasu. Nie jest to liczba dowiedzionych błędów. RSS procesu na końcu próby 58,1 MiB. Różne rozgrzanie cache i kolejność zapytań wykluczają wniosek o trwałym przyspieszeniu.
+
+### Testy i pomiary
+
+* 168 wcześniej, obecnie 181/181, brak pominiętych. npm run build z tsc, ostrzeżenia bundlera. Miesiąc symulowany przez router z atrapą kosztów, 1468 prób, 66 raportów, 279 odpowiedzi Analyst, 7 ponowień, 8 odrzuceń i 0,71725923 USD. Bez płatnej próby. Bez zmian limitu 1 USD, 3/48/1500. Sprawdzić po pierwszym pełnym okresie.
+* Lokalny Chromium z wyłączonymi dostawcami, 1920×1080, 1440×900, 1366×768, 768×1024, 390×844, 375×812 i 844×390. Login, Feed, handel, źródła i graf bez przepełnienia lub błędów JS. Identyczny scenariusz do liczników grafu jak w audycie. Dashboard 934–2166 → 926–1335 ms (16–20 → 16–18 żądań), graf 331–448 → 368–464 ms (6). Pojedyncze przejścia, bez wniosków o p95. Dodatkowo widoki AI, Brent, ścieżki, zasoby, odczyt i archiwizacja testowego alertu. Po 31,5 s na 1440 i 390 po 14 żądań. Brak ruchu do modelu. Pełnej nawigacji nie powtarzano po zmianie wyłącznie RSS.
+* Izolowana kopia i odtworzenie przeszły quick_check, integrity_check i foreign_key_check. Po dwóch migracjach i próbce 100 wejść ponownie quick_check i FK OK. Różnica 7 stron po 4096 B obejmuje próbkę. Produkcja po migracji quick_check OK i brak naruszeń FK. Po ostatnim restarcie HTTPS / i /api/session 200, Dashboard i Operations bez sesji 401. Po pierwszym przełączeniu dwie próby z Mikrusa przekroczyły 5 s, powtórki poprawne. Proxy środowiska Cloud odmawia tunelu HTTPS. Logowanie testowane lokalnie i na kopii z zastępczym poświadczeniem, bez użycia hasła produkcyjnego.
+* 13:49:33 → 13:55:50 CET. SQLite 570 → 572 MiB wg du, wolne 3158 → 3155 MiB. Encje 125833 → 125852, obserwacje 96017 → 96025, relacje 159518 → 159551, dowody 96444 → 96455. 42205 → 42247 wydarzeń. Obie kolejki KG i DX 0 na końcu, 59 historycznych błędów zadań AI, zero nowych. 235 dokumentów, 176 alertów. 118 prób, 57543930 nanoUSD, brak rezerw nierozliczonych. Cgroup 335 → 172 MiB, CPU ok. 1,6% rdzenia od poprzedniego startu → 2,2% przez 182 s z rozruchem i uzgodnieniem. Różne okna. Bez OOM i samoczynnych restartów. 72019 zdarzeń high przed restartem nie jest czasem presji. Kontrola systemd nie wykazała nowych niesprawnych jednostek.
+* Wstępny backfill 45845 wejść w fazie zakończonej. Osobne uzgodnienie 7352 sprawdzonych wejść i 6 nowych wersji o 13:55:50. Na kopii 12.09 Fed Funds, BTC, ETH, ADA, XRP i SOL przeszły od zera do jednej zgodnej wersji, nadal po jednej po powtórzeniu. Na produkcji potwierdzono każdą bieżącą wersję. Ponowne pobranie identycznego odczytu nie uruchamiało samo naprawy. Pierwotna przyczyna luki nieznana.
+* DX 81 zadań bez zapisanego bieżącego błędu. ENTSO-E 24 pauzy, AGSI 6 hold historii, ALSI 5/6 zakończonych, Comtrade 18/18 i EIA v2 5/5. Wg audytu Comtrade 352 wewnętrzne luki w 65 seriach, ALSI 60 w trzech. Nie utożsamiać końca kursora z kompletnością. Statusy podstawowe 210 bez błędu, 7 z błędem (w tym 6 sprzed przełączenia). Sprawdzić świeże odpowiedzi GDELT, Premium Times, IODA, ISS, NVD i starego ID fred przed uznaniem ich za sprawne. arXiv ML sprawdzone niezależnie nowym adapterem, panel czeka na kolejny cykl.
+
+### Rozmiary i rotacja
+
+Największe tabele i indeksy wg dbstat na kopii, MiB. Nie usuwano indeksów. Szczególnej uwagi wymagają kolejne migawki, indeksy relacji, rewizje i koszt dowodów. Zachować śledzenie pochodzenia zamiast kasowania historii.
+
+|Obiekt|MiB|
+|---|---:|
+|kg_relations|77.29|
+|kg_revisions|44.57|
+|intel_groups|41.36|
+|kg_evidence|27.72|
+|sqlite_autoindex_kg_relation_evidence_1|23.16|
+|intel_changes|22.77|
+|kg_observations|21.91|
+|events|20.04|
+|kg_relation_evidence|20.0|
+|sqlite_autoindex_kg_relations_2|17.57|
+|kg_entities|15.46|
+|kg_visible|12.2|
+|sqlite_autoindex_intel_terms_1|11.91|
+|kg_evidence_links|11.39|
+|kg_edge_b|10.97|
+|intel_terms|10.92|
+|kg_aliases|10.8|
+|kg_edge_a|10.58|
+|sqlite_autoindex_kg_revisions_1|9.74|
+|sqlite_autoindex_kg_aliases_1|9.22|
+|kg_series|8.77|
+|sqlite_autoindex_kg_relations_1|8.48|
+|search_data|7.01|
+|sqlite_autoindex_kg_entities_1|6.9|
+|kg_evidence_origin|5.93|
+
+### Wdrożenie i wycofanie
+
+1. Zweryfikować commit, brak aktywnego deploymentu, wolne miejsce i właściwego użytkownika wewnątrz przestrzeni montowań usługi DynamicUser. Z aktualnego checkoutu `python3 scripts/capacity.py /opt/globalpulse/releases/POPRZEDNI_SHA` to raport do kontroli, bez usuwania. Minimum dla nowej próby to 2 × aktualny plik SQLite + 1536 MiB wolnego, dodatkowo uwzględnić rozmiar stagingu i ruch innych usług. Odrzucić wdrożenie przy presji Guard.
+2. Nowy katalog pod /opt/globalpulse z trybem 0700, kopia /etc/globalpulse/settings przez cp -a i readlink -f current do previous. Zachować LoadCredential. W nowym katalogu pod PrivateNetwork=yes z limitem 15% CPU i 180 MiB uruchomić scripts/verify-restore.py przez absolutną ścieżkę z RELEASE ustawionym na katalog wydania. Wymaga Pythona z obsługą schematu SQLite. Sprawdzić wynik RESTORE PASS, zapisać sumę backup.sqlite. Próbę scripts/quality-migration.mjs wykonywać tylko na pliku restore/globalpulse.sqlite w tej samej izolacji. Nigdy na bazie czynnej ani kopii bazowej.
+3. Po regresji i push zbudować wydanie w releases/SHA. Zweryfikować sumę paczki. Identyczne zależności mogą korzystać z hardlinków bez edycji w miejscu. Zmienić wyłącznie GP_RELEASE, atomowo przełączyć current i zrestartować globalpulse. Sprawdzić HTTPS, odmowę anonimowych odczytów, limity, quick_check i FK po migracji, kursory i ledger.
+4. Powrót z tej rewizji do stanu sprzed zmian. Jako administrator w /opt/globalpulse sprawdzić, że wartość previous wskazuje aa234fa i porównać ustawienia bez ujawniania ich zawartości. W oknie serwisowym wykonać poniższe polecenia. Zostawić aktywną bazę wraz z nowymi dokumentami i kosztami. Stare wydanie nie przetworzy kolejki prior. Przy niepustej kolejce wstrzymać worker do ponownego uruchomienia wersji zgodnej z tym typem. Nie opróżniać kolejki ręcznie.
+
+```sh
+set -eu
+cd /opt/globalpulse
+old=$(cat pre-quality-v030/previous)
+test "$old" = /opt/globalpulse/releases/aa234fa3bed726a44314ba53e3d80e79a213e428
+test -r "$old/server/index.mjs"
+ln -s "$old" .rollback-quality
+sed -i "s/^GP_RELEASE=.*/GP_RELEASE=${old##*/}/" /etc/globalpulse/settings
+mv -Tf .rollback-quality current
+systemctl restart globalpulse
+systemctl is-active globalpulse
+curl -fsS https://globalpulse.bieda.it/api/session
+```
+
+W razie uszkodzenia SQLite zatrzymać zapisy, zachować uszkodzony stan, osobno uzgodnić późniejsze koszty, dokumenty i kolejki przed awaryjnym przywróceniem. Nie usuwać WAL/SHM. Nie wykonywać pełnego VACUUM pod presją. Retencja 90 dni zdarzeń, 180 analiz, 730 odczytów i briefingów, 14 diagnostyki. Ledger i oceny trwałe. Dwie najnowsze zweryfikowane kopie oraz obecne i poprzednie stabilne wydanie to docelowy zestaw po zatwierdzonej rotacji. Zachować także znane dobre wydanie sprzed migracji do zamknięcia obserwacji. Nie przeprowadzano rotacji, pozostawiono kopię, próbę odtworzenia (569 MiB) i stare wydania. Brak zatwierdzonego zewnętrznego nośnika.
+
+Obecne 10 GiB i 1 GiB RAM bez swap pozwalają na bieżący ruch pod nadzorem. Przed 4 GiB planować co najmniej 20 GiB przy zewnętrznej drugiej kopii i 2 GiB RAM. Rekomendacja 25–30 GiB i 2 GiB RAM wynika z 4 GiB danych, 8 GiB na dwie kopie, 4 GiB próby odtworzenia i zapasu na system, WAL, staging oraz inne usługi. Ponownie zmierzyć tempo wzrostu i cgroup po tygodniu. Sprzętu i limitów nie zmieniono.
+
+### Okna kontroli
+
+Na spójnej kopii po 14, 16 i 20 grudnia 2026 o 13:53 CET wykonać z katalogu wydania:
+
+```sh
+node scripts/quality-window.mjs PLIK 2026-12-13T12:52:48Z
+node scripts/series-quality.mjs PLIK
+```
+
+Wybrać complete=true. JSONL obejmuje 24, 72 i 168 godzin. Porównać z analogicznym przedziałem kończącym się przed 12:49:49 UTC i docs/audit/*.csv. Koszt w nanoUSD. Dla kategorii dzielić n przez sumę n osobno dla wydarzeń, dokumentów i prób. Porównać udział rejected, publikacje, kompletność raportów i przyczyny w Operations. Nie zliczać kosztu batch wielokrotnie. events używa czasu źródła, groups ostatniej aktualizacji materiału, dokumenty i alerty czasu zapisu. Godzinowe zasoby to bajty danych, procent CPU, bajty cgroup i kolejka. Sprawdzić też memory.events, dziennik Guard, dbstat, foreign_key_check i przyrost kursora. unsupported to stan na moment odczytu. Pełne godziny i częściowe brzegi rozpatrywać osobno. Multi oznacza grupę wielu artykułów, nie dowodzi duplikatu. Dla każdego okna sprawdzić ręcznie co najmniej po 10 wybranych i odrzuconych kandydatów z różnych domen, wszystkie pilne alerty i briefingi względem dowodów, czasu, skutków i wcześniejszych wersji. Brakujące przypadki oznaczyć jako brak próby. Obserwacja użyteczności wymaga niezależnej kontroli. Nie wykonuje się w tym celu ponownych generacji.
+
+## XII · P2-02 PARTIAL · bezpośredni kanał HTTPS Space.com
+181/181, build TS OK. Dostawca przekierowuje feeds/all kodem 301 do HTTP. Bezpośredni adres HTTPS feeds.xml zwrócił 50 wpisów na Mikrusie. Nie osłabiono zasad przekierowań. O 13:56:12 w produkcji każda z 6 naprawionych pozycji 12.09 ma zgodną wartość, jeden dowód i relację OBSERVED_FOR.

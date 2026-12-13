@@ -28,3 +28,8 @@ Wspólny pułap na jedną nazwę to 20 000 w miesiącu UTC. To lokalne bezpieczn
 nie deklaracja kwot przydzielonych przez dostawcę. Open-Meteo może liczyć
 długie zakresy jako więcej jednostek. Monitor liczy żądania aplikacji.
 Odpowiedź 429 respektuje Retry-After. Stan uruchomienia opisuje HANDOVER.md.
+
+## Quality & Reliability · obserwacja wejść
+Źródła z sources.mjs używają ręcznych przekierowań HTTPS z ograniczoną listą hostów. Po zmianie adresu nagłówki wejściowe nie są przekazywane. Błędy w monitorze mają słownik bez surowych odpowiedzi. source_perf liczy próby i powodzenie od migracji. RSS 2.0 z tytułem, linkiem i opisem może mieć zero wpisów. HTML nie zastępuje RSS. Kolejne 429 GDELT oznacza co najmniej 6 h oczekiwania. NVD pobiera do 100 rekordów na stronę wg lastModified, ze stałą górną granicą i minutą nakładania. Transakcja obejmuje zapis i source_cursor. Ograniczony okres publikacji w events nadal obowiązuje. GP_WATCH_PRODUCTS to opcjonalne frazy produktu oddzielone przecinkiem, bez potwierdzania lokalnej instalacji.
+
+AGSI i ALSI mają wspólną lokalną pulę do 150 prób UTC/dobę i 20 tys./miesiąc. Historia jest dopuszczona poniżej 100/dobę, z uwzględnieniem Guard. Hold to trwała flaga wstrzymania historii. Nie ma informacji o autorze ani motywie ustawienia. Po potwierdzeniu licencji i limitu wznowić jeden kraj w panelu źródeł i sprawdzić cursor, błędy i jednostki przed kolejnym. dtmi.lng nie zastępuje zapasu LNG ani sendOut. Wymagane potwierdzenie słownika jednostek. Zapytania Analyst o import lub eksport ograniczono do obsługiwanych reporterów, kierunku, HS, partnera świat, USD lub kg i opcjonalnego okresu YYYY lub YYYY-MM. Przy pytaniach wieloznacznych zweryfikować kod ręcznie. Bez interpolacji, sumowania grup HS lub konwersji masy.

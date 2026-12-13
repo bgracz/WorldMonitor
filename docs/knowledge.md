@@ -297,3 +297,10 @@ Szczegóły w [opisie importu](data-expansion.md) i [katalogu](data-sources.md).
 Roadmapa po tej rewizji obejmuje osobny audyt ogólny, decyzję o poprawkach,
 Statistical Intelligence 0.3.1, Causal & Hypothesis Engine 0.3.2 oraz
 Adaptive Learning & Risk Index 0.3.3.
+
+## Quality & Reliability · wersje i uzgodnienie
+Klucz szeregu uwzględnia cel, źródło, miarę, jednostkę, walutę i częstotliwość. W obrębie okresu ID nowej obserwacji zależy także od poprzednika. Wcześniejszy stan notowania czekającego w kg_inbox zostaje w kg_quote_pending do zatwierdzenia transakcji workera. Spóźniona kopia z wcześniejszym fetched nie zastępuje nowszej wersji. Identyczna wartość, jakość i koniec okresu nie generują rewizji. Historia sprzed migracji może nie obejmować wszystkich stanów pośrednich.
+
+series wybiera ostatnią znaną wersję każdego okresu po ograniczeniu dostępności i indeksacji przez cutoff. Brak czasu pozyskania ogranicza użycie do czasu indeksacji. Publikacja pozostaje osobnym, opcjonalnym polem dowodu. Nie używać bieżącej flagi current do odtwarzania przeszłości. Pozostałe odczyty grafu nie są pełną rekonstrukcją historyczną.
+
+Po dotychczasowym backfillu, przy pustej kolejce i zgodzie Guard, kursor kg_state.reconcile-v2 przechodzi kolejno notowania, zachowane migawki (730 dni), wydarzenia (90 dni, pomiary USGS). Indeks 3 oznacza koniec przebiegu, processed liczy sprawdzone wejścia, added zapisane wersje. DX ma własną kolejkę. Nie zerować kursorów. Na odizolowanej kopii uruchom `node scripts/series-quality.mjs PLIK`. JSONL podaje wymiary, wersje, zakresy, rewizje, publikację i wewnętrzne luki kalendarzowe DX. Pozostałe serie wymagają sprawdzenia kalendarza i metodologii u wydawcy. Nie uzupełniać braków zerami. kg_rollup.duration przypisuje poprzedniemu stanowi odstępy do 30 sekund w jednym procesie i koszyku. Luki i restart nie są czasem pauzy. Licznik high w cgroup mierzy zdarzenia jądra.

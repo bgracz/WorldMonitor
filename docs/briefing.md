@@ -116,3 +116,8 @@ jednorazowe. Przed aktualizacją RAM usługi wynosił 252,8 MiB i SQLite
 255,1 MiB. Po 58 s od startu 212,1 MiB i 256,2 MiB. CPU średnio 1,38%
 rdzenia w poprzednim wielogodzinnym oknie i 5,0% podczas pierwszej minuty
 z rozruchem. Porównanie trendów wymaga dłuższej obserwacji.
+
+## Quality & Reliability · interpretacja wyników
+Reguły intelligence/relevance.mjs oddzielają katalog pomiarów od wyboru do kolejki. Pula ostatnich 20 grup z każdej kategorii plus dwie pule wysokiego priorytetu jest deduplikowana po ID. Pilność, kontekst skutków i pominięcie kategorii w ostatnich sześciu godzinach uzupełniają ocenę nowości, wieku i kosztu. Nie gwarantuje to wykrycia każdej ważnej wiadomości. Wstrząsy dopasowuje się po odwołaniach lub rygorystycznych warunkach czasowo-przestrzennych, przy wielu kandydatach pozostają osobne. Nie zmieniamy dawnych grup.
+
+Po walidacji struktury sprawdzane są podstawy wybranych sformułowań w przywołanych dowodach, w tym strefy, odczuwalność, skutki, typowość i przyczynowość. Oznaczenie analizy z kontekstem wymaga porównania, ograniczeń i obserwacji na przyszłość. Jest to etykieta redakcyjna, bez gwarancji poprawności. Dokumenty starsze mogą nie mieć oceny. Lokalne skróty nie zastępują dowodów. AI Operations sumuje koszt jednej generacji raz także dla pakietów mieszanych. Przeglądaj wyrywkowo również pominięcia i sumy nierozliczone. Obowiązuje jedna ścieżka PREMIUM i dotychczasowy budżet.
