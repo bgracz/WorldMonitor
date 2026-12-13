@@ -151,13 +151,19 @@ test('weekly retry uses one automation credit and keeps the evening and Analyst 
  const {db,close}=openStore(':memory:');
  const budget=makeBudget(db,CAPS),now=Date.UTC(2026,11,13,19);
  const job='brief:weekly:2026-12-13';
+ for(const offset of [-10800000,-7200000,-3600000,0]){
+  const event=budget.reserve(now+offset,'event',3,'event:'+offset);
+  assert.ok(event.id);
+  budget.settle(event.id,{cost:3,elapsed:100,status:'ok',stage:4},now+offset+1000);
+ }
  const first=budget.reserve(now,'brief',3,job,{report:'weekly'});
  budget.settle(first.id,{cost:3,elapsed:100,status:'odpowiedź-ucięta',stage:1},now);
  const retry=budget.reserve(now+60000,'brief',3,job+':retry',{retryOf:first.id});
  assert.ok(retry.id);
  budget.settle(retry.id,{cost:3,elapsed:100,status:'ok',stage:4},now+61000);
  assert.equal(budget.reserve(now+120000,'brief',3,job+':retry',{retryOf:first.id}).reason,'próba-już-zapisana');
- assert.equal(budget.overview(now+120000).scheduler.pools.find(x=>x.pool==='event').used,1);
+ assert.equal(budget.overview(now+120000).scheduler.pools.find(x=>x.pool==='event').used,5);
+ assert.equal(budget.overview(now+120000).history.find(row=>row.retry_of===first.id).slot,now+3600000);
  const evening=budget.reserve(now+3600000,'brief',3,'brief:evening:2026-12-13',{report:'evening'});
  assert.ok(evening.id);
  budget.settle(evening.id,{cost:3,elapsed:100,status:'ok',stage:4},now+3601000);

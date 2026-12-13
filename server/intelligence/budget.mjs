@@ -103,7 +103,7 @@ export function makeBudget(db,limits) {
     if((weeklyRetry||!['brief','analyst'].includes(kind))&&s.day+Math.max(0,CAPS.reserve-todayProtected)>=limits.day)
       return {reason:'rezerwa-dzienna-briefingów-i-analyst',until:s.dayStart+DAY};
     const chargedPool=weeklyRetry?'event':kind;
-    const pacing=quota(t,rows,chargedPool,options);
+    const pacing=quota(t,rows,chargedPool,weeklyRetry?{...options,critical:true}:options);
     if(pacing.reason)return pacing;
     const protectedCount=protectedCalls(t,s.reset,rows,chargedPool);
     if(s.attemptsMonth+1+protectedCount>limits.month)return {reason:'rezerwa-miesięczna-prób',until:s.dayStart+DAY};
