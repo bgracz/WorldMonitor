@@ -1,6 +1,8 @@
 # Intelligence, Live Data & Visual Experience · feature/intelligence-live-data-visual-v030
 
-Podstawa 21328c4. Weekly 13.12 odrzucony z length (4096 tokenów). Kontrolowane ponowienie z puli automatycznej, zachowanie pierwszego raportu i źródeł. Notowania Coinbase w RAM, aktualność, spójne doby PortWatch, pasek operacyjny i widoki opisano w docs/quality-reliability.md i docs/data-sources.md. 183 testy, build i 3 okna Chromium.
+Produkcja 13.12.2026 od 21:15 CET, commit b6940f9260b3fde62e31defe8d03c1a2127aabc1. Pierwsze przełączenie 21:10:51 CET. 184 testy, build z TypeScript i Chromium 1440, 1920 i emulacja iPhone 390 px. HTTPS i ochrona API sprawdzone z Mikrusa. Nowy katalog wydania i kopia w /opt/globalpulse/pre-live-visual-v030. Procedura powrotu w docs/quality-reliability.md.
+
+Weekly z 13.12 zakończony obcięciem #126. Jedyna kontrolowana próba #130 rozliczona na 0,00081639 USD, odrzucona z powodu pustego summary. Wdrożono weekly-v3 z wymaganym obiektem i testami. Oryginał oraz odrzucona próba zachowane. Kolejna generacja zgodnie z harmonogramem. Coinbase 5 par USD potwierdzonych na VPS. PortWatch 2071 portów (1004 zero) i 28 cieśnin (2 zero), dobowe odczyty 4 i 6 grudnia. Daty z dostawcy. Pozostałe klasy aktywów używają oficjalnych danych okresowych. Osobny punkt odniesienia do obserwacji od 21:15:26 CET. Szczegóły w docs/quality-reliability.md.
 
 # Quality & Reliability · feature/quality-reliability-v030
 
