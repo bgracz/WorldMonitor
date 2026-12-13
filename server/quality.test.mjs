@@ -124,3 +124,14 @@ test('NWS across categories and holdout evacuation',()=>{
   assert.equal(relevance({...g,title:'Mass evacuation'}).urgent,true);
  }
 });
+import {rss} from './sources.mjs';
+test('valid weekend RSS feed without entries, broken response and HTML', async t=>{
+ let body='<rss version="2.0"><channel><title>ML</title><link>https://example.org</link><description>ML</description></channel></rss>';
+ t.mock.method(globalThis,'fetch',async()=>new Response(body));
+ const load=rss('https://example.org/feed','science');
+ assert.deepEqual(await load(),{events:[]});
+ body=body.slice(0,-7);
+ await assert.rejects(load);
+ body='<html>Unavailable</html>';
+ await assert.rejects(load);
+});

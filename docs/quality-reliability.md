@@ -30,3 +30,6 @@ Build i Chromium 7 rozmiarów, brak przepełnienia. Nowe oznaczenia, ostatnia se
 
 ## X · Regresja i próba migracji
 180/180 i build TS OK. Na odtworzonej kopii dwukrotna migracja, 100 wejść uzgodnienia, quick_check i FK OK. 145537 stron po próbie, 145530 przed. Katalog 3990 grup szeregów. Chromium 7 wymiarów i 2 cykle nawigacji z odświeżaniem bez wywołań modelu. Po pierwszym replay ograniczono też lokalne NWS w kategoriach temperatury i powodzi. Poprawiono ścieżkę trafienia cache i dobór okresu HS.
+
+## XI · P2-02 PARTIAL · kanały bez publikacji
+Wydanie 0d20be4 przełączono 12:49:49 UTC. Po restarcie arXiv ML zwrócił prawidłowy RSS o wielkości 892 B bez item. Test rozróżnia pełny pusty kanał, ucięcie XML i HTML. 181/181, build TS OK. Bez zmiany migracji.

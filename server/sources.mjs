@@ -1,5 +1,5 @@
 import {fetchSource} from './boundaries.mjs';
-import { XMLParser } from 'fast-xml-parser';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 
 const xml = new XMLParser({ ignoreAttributes: false, parseTagValue: false, processEntities: false });
 const minute = 60_000;
@@ -38,7 +38,12 @@ const value = (url, kind = 'json', conditional=false) => async () => {
   }
   if (kind === 'xml') {
     if (/<!DOCTYPE[^>]*\[/i.test(body)) throw new Error('Niedozwolona deklaracja encji XML');
-    return xml.parse(body);
+    const parsed=xml.parse(body);
+    if(conditional&&parsed.rss?.channel&&!parsed.rss.channel.item&&XMLValidator.validate(body)!==true){
+      validators.delete(url);
+      throw new Error('Nieprawidłowy RSS/Atom');
+    }
+    return parsed;
   }
   return kind === 'text' ? body : JSON.parse(body);
 };
@@ -55,6 +60,8 @@ const rss = (url, fallback, meta={}) => async () => {
   const data = await value(url,'xml',true)();
   if (data===null) return {unchanged:true};
   const channel=data.rss?.channel||data.feed||data['rdf:RDF'];
+  // RSS 2.0 permits zero items. Only accept a complete, identified channel.
+  if(data.rss?.channel&&!channel.item&&channel.title&&channel.link&&channel.description)return {events:[]};
   if (!channel||!(channel.item||channel.entry)) {
     validators.delete(url);
     throw new Error(data.html?'RSS · HTML zamiast kanału':'Nieprawidłowy RSS/Atom');
