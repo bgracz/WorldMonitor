@@ -21,3 +21,6 @@
 
 ## VII · P2-03, P3-01 PARTIAL
 Build i Chromium 7 rozmiarów, brak przepełnienia. Nowe oznaczenia, ostatnia selekcja i koszt raz na wywołanie. Na kopii node scripts/quality-window.mjs PLIK START_ISO po 24/72/168 h. Porównać też próbkę niezakwalifikowanych, alertów i raportów z dowodami, lokalne etykiety nie mierzą poprawności.
+
+## VIII · P1-06, P2-04 PARTIAL
+28/28. Usunięto cięcie retencji do tygodnia i awaryjne kasowanie 1200 zdarzeń. Raport pojemności tylko wskazuje kopie i wydania do przeglądu, nie usuwa. Baza z 13:28 CET przeszła quick_check, integrity_check oraz foreign_key_check. Ranking dbstat na kopii w rejestrze.

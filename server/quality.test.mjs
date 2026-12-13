@@ -56,3 +56,11 @@ test('NVD fixed window, interrupted and repeated pages, incomplete response',()=
  assert.equal(nvdPage(b,{startIndex:1,totalResults:2,vulnerabilities:[item]}).more,false);
  s.close();
 });
+import {guardDecision,MiB} from './knowledge/resources.mjs';
+test('storage pressure first stops history, then writes, independent of CPU',()=>{
+ const guard=(total,free)=>guardDecision({disk:{total:total*MiB,free:free*MiB},available:500*MiB,memoryMax:null,cpu:1,cores:1,load:0});
+ assert.equal(guard(1600,2000).backfill,false);
+ assert.equal(guard(1000,1200).backfill,false);
+ assert.equal(guard(1952,3000).pause,true);
+ assert.equal(guard(600,749).pause,true);
+});

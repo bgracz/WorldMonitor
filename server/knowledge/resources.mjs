@@ -63,8 +63,8 @@ export function guardDecision({disk,available,memoryCurrent,memoryMax,cpu,cores,
   const memoryPressure=available<resourceLimits.minRam||memoryMax!==null&&memoryCurrent!==null&&memoryCurrent>=memoryMax*resourceLimits.memoryRatio;
   if(memoryPressure)return {storage,resource:'presja-pamięci',pause:true,backfill:false};
   if(load>cores*1.35||loopDelay>180)return {storage,resource:'presja-CPU',pause:true,backfill:false};
-  const slow=load>cores*.8||loopDelay>80||cpu>resourceLimits.slowCpu;
-  return {storage,resource:slow?'spowolnienie':'normal',pause:false,backfill:!slow&&storage!=='optimize'};
+  const slow=storage==='optimize'||disk.free!==null&&disk.free<thresholds.shorten||load>cores*.8||loopDelay>80||cpu>resourceLimits.slowCpu;
+  return {storage,resource:slow?'spowolnienie':'normal',pause:false,backfill:!slow&&storage==='normal'};
 }
 
 function availableMemory() {

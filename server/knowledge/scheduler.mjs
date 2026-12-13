@@ -135,9 +135,9 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
   function tidy(t,urgent) {
     const start=systemSample(path).disk.total;
     const recent=t-retention.events*DAY;
-    const eligible=t-(urgent?2:retention.candidates)*DAY;
+    const eligible=t-retention.candidates*DAY;
     transaction(db,()=>{
-      if(urgent)db.prepare(`DELETE FROM events WHERE rowid IN (SELECT rowid FROM events ORDER BY ts ASC LIMIT 1200)`).run();
+
       db.prepare('DELETE FROM kg_unresolved WHERE id IN (SELECT id FROM kg_unresolved WHERE seen<? LIMIT 500)').run(eligible);
       db.prepare(`DELETE FROM kg_relations WHERE id IN (SELECT id FROM kg_relations WHERE
         status IN ('niepotwierdzona','ograniczona') AND updated<? LIMIT 350)`).run(eligible);
@@ -218,11 +218,11 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
     const date=Object.fromEntries(warsaw.formatToParts(t).map(x=>[x.type,x.value]));
     const civil=date.year+'-'+date.month+'-'+date.day;
     const daySlot=saved.get('daily');
-    const due=maintenance||pressure&&t-lastMaintenance.at>15_000
+    const due=maintenance||pressure&&t-lastMaintenance.at>900_000
       ||t-lastMaintenance.at>=6*HOUR||date.hour==='03'&&daySlot!==civil;
     let task='oczekiwanie',count=0,summary=null;
     const diskPressure=guard.resource==='rezerwa-zapisu';
-    if(due&&(!guard.pause||diskPressure)&&sample.disk.free>450*MiB) {
+    if(due&&(!guard.pause||diskPressure&&sample.disk.total<thresholds.limit)&&sample.disk.free>thresholds.minFree) {
       task='konserwacja';tidy(t,pressure);
       if(date.hour==='03')saved.set('daily',civil);
     } else if(!settings.paused&&!guard.pause) {
@@ -236,7 +236,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
       }
     }
     if(!guard.pause&&(forceSummary||t-lastSample>(lastSample?3600_000:300_000)))summary=stats(sample,t);
-    try{observe(t,sample,task,count,guard,settings.paused,batchMs);}catch(e){if(e.errcode!==5)throw e;}
+    try{if(sample.disk.total<thresholds.stop&&sample.disk.free>thresholds.minFree)observe(t,sample,task,count,guard,settings.paused,batchMs);}catch(e){if(e.errcode!==5)throw e;}
     return {t,sample,guard,settings,task,count,summary,maintenance:saved.get('maintenance'),
       progress:saved.get('backfill'),olderQuotes:saved.get('backfill-quotes-730-v1'),batchMs,work:{...statsOfWork},delay:guard.pause?15_000:task==='oczekiwanie'?8_000:profile.delay};
   }

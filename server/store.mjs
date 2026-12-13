@@ -105,7 +105,7 @@ export function openStore(path) {
     const info=statfsSync(dirname(path));
     return info.bavail*info.bsize;
   };
-  const effective = () => free()<thresholds.shorten ? Math.min(retention,7) : retention;
+  const effective = () => retention;
   const originMatch=db.prepare('SELECT key FROM events WHERE url=? AND ts>=? AND cat=? LIMIT 1');
   const groupMatch=db.prepare('SELECT e.key,e.title FROM news_keys n JOIN events e ON e.key=n.key WHERE n.signature=? AND e.ts>=? ORDER BY e.ts DESC LIMIT 20');
   const putOrigin=db.prepare('INSERT OR IGNORE INTO event_sources VALUES(?,?,?,?,?,?)');
@@ -156,7 +156,7 @@ export function openStore(path) {
         const point=bounded(event.lat,-90,90)&&bounded(event.lon,-180,180)&&Boolean(event.accuracy);
         const high=Number(Boolean(event.high));
         const old=exists.get(key);
-        if(!old&&added>=eventRoom)continue;
+        if(!old&&added>=eventRoom)throw Error('Limit wydarzeń · wymagane zwiększenie pojemności');
         const country=(/^[A-Z]{2}$/.test(event.country)?event.country:'')||(point?countryAt(event.lon,event.lat):'');
         const published=Number.isFinite(event.published)?event.published:null;
         const result=insert.get(key,id,ref,ts,now,cat,title,url,trim(event.summary,640),trim(event.location,140),
@@ -201,13 +201,6 @@ export function openStore(path) {
     const cutoff=now-effective()*DAY;
     transaction(()=>{
       db.prepare(`DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE ts<? ORDER BY ts LIMIT 2000)`).run(cutoff);
-      const overflow=Math.max(0,eventRows.get().value-limit);
-      if (overflow) {
-        const oldest=db.prepare('SELECT ts FROM events ORDER BY ts,rowid LIMIT 1 OFFSET ?').get(Math.min(overflow,2000)-1);
-        db.prepare(`DELETE FROM events WHERE rowid IN (SELECT rowid FROM events ORDER BY ts,rowid LIMIT ?)`)
-          .run(Math.min(overflow,2000));
-        db.prepare("INSERT INTO limits VALUES('event_floor',?) ON CONFLICT(name) DO UPDATE SET value=max(value,excluded.value)").run(oldest.ts);
-      }
       db.prepare('DELETE FROM daily WHERE day<? OR total<=0').run(Math.floor(now/DAY)-aggregates+1);
       db.prepare('DELETE FROM quotes WHERE ts<?').run(now-aggregates*DAY);
       db.prepare('DELETE FROM snapshots WHERE expires<?').run(now);
@@ -304,7 +297,7 @@ export function openStore(path) {
       return {...last,change:previous?.value ? (last.value/previous.value-1)*100:null,stale:now-last.ts>(series.length<20?80:4)*DAY,
         history:series.slice(-30).map(({ts,value})=>({ts,value}))};
     });
-    return {counts,previous,categories,regions,hourly,daily,markets,retention:effective(),diskLow:free()<minFree};
+    return {counts,previous,categories,regions,hourly,daily,markets,retention:effective(),diskLow:free()<thresholds.shorten||!canWrite()||eventRows.get().value>=limit};
   };
   return {db,canWrite,record,maintain,status,report,events,dashboard,market,disabled,toggle,snapshots,coverage,layerStats,countryStats,close:()=>db.close()};
 }
