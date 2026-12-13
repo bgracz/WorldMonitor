@@ -55,7 +55,7 @@ interia|Interia Wydarzenia|PL|poland|pl|https://wydarzenia.interia.pl/feed
 onet|Onet Wiadomości|PL|poland|pl|https://wiadomosci.onet.pl/.feed
 wp|WP Wiadomości|PL|poland|pl|https://wiadomosci.wp.pl/rss.xml
 bankier|Bankier|PL|finance|pl|https://www.bankier.pl/rss/wiadomosci.xml
-niebezpiecznik|Niebezpiecznik|PL|cyber|pl|https://niebezpiecznik.pl/feed/
+niebezpiecznik|Niebezpiecznik|PL|cyber|pl|https://feeds.feedburner.com/niebezpiecznik/
 defence24|Defence24|PL|security|pl|https://defence24.pl/rss
 npr|NPR World|US|world|en|https://feeds.npr.org/1004/rss.xml
 nprbiz|NPR Business|US|economy|en|https://feeds.npr.org/1006/rss.xml
@@ -76,7 +76,7 @@ latercera|La Tercera|CL|world|es|https://www.latercera.com/arc/outboundfeeds/rss
 elcomercio|El Comercio Perú|PE|world|es|https://elcomercio.pe/arcio/rss/
 jpost|Jerusalem Post|IL|geo|en|https://www.jpost.com/rss/rssfeedsheadlines.aspx
 arabnews|Arab News|SA|world|en|https://www.arabnews.com/rss.xml
-dailynews|Daily News Egypt|EG|world|en|https://www.dailynewsegypt.com/feed/
+dailynews|Daily News Egypt|EG|world|en|https://dailynewsegypt.com/feed/
 almonitor|Al-Monitor|US|geo|en|https://www.al-monitor.com/rss
 africanews|Africanews|CG|world|en|https://www.africanews.com/feed/rss
 allafrica|AllAfrica|ZA|world|en|https://allafrica.com/tools/headlines/rdf/latest/headlines.rdf
@@ -118,8 +118,8 @@ techcrunch|TechCrunch|US|tech|en|https://techcrunch.com/feed/
 arst|Ars Technica|US|tech|en|https://feeds.arstechnica.com/arstechnica/index
 wired|Wired|US|tech|en|https://www.wired.com/feed/rss
 mittech|MIT Technology Review|US|tech|en|https://www.technologyreview.com/feed/
-theregister|The Register|GB|tech|en|https://www.theregister.com/headlines.atom
-githubblog|GitHub Blog|US|tech|en|https://github.blog/feed/
+theregister|The Register|GB|tech|en|https://api.theregister.com/api/v1/article?orderBy=published&site_id=2&remapper=rss&content=node
+githubblog|GitHub Blog|US|tech|en|https://blog.github.com/feed/
 kubernetes|Kubernetes Blog|US|tech|en|https://kubernetes.io/feed.xml
 cloudflareblog|Cloudflare Blog|US|cyber|en|https://blog.cloudflare.com/rss/
 bleeping|BleepingComputer|US|cyber|en|https://www.bleepingcomputer.com/feed/

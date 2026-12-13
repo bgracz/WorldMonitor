@@ -131,3 +131,7 @@ Wybrać complete=true. JSONL obejmuje 24, 72 i 168 godzin. Porównać z analogic
 
 ## XII · P2-02 PARTIAL · bezpośredni kanał HTTPS Space.com
 181/181, build TS OK. Dostawca przekierowuje feeds/all kodem 301 do HTTP. Bezpośredni adres HTTPS feeds.xml zwrócił 50 wpisów na Mikrusie. Nie osłabiono zasad przekierowań. O 13:56:12 w produkcji każda z 6 naprawionych pozycji 12.09 ma zgodną wartość, jeden dowód i relację OBSERVED_FOR.
+
+## XIII · P2-02 i P2-05 PARTIAL · pozostałe migracje RSS
+
+Po pełniejszym cyklu ujawniono cztery dalsze przekierowania. Zamiast poszerzać uprawnienia całych hostów, wpisano docelowe kanały HTTPS. Daily News Egypt, The Register, GitHub Blog oraz Niebezpiecznik zwróciły odpowiednio 10, 50, 10 i 15 wpisów w próbie adaptera z VPS. W ostatnim przypadku oryginalny serwer wskazał HTTP. Sprawdzono FeedBurner po HTTPS i domenę artykułu. Bez zmian mechanizmu sesji, modelu, bazy i migracji. 181/181 testów i kompilacja z TypeScript. O 18:34 CET kursor uzgodnienia osiągnął indeks 3, 51698 sprawdzonych wejść, 6 przywróconych.

@@ -1,5 +1,6 @@
 # Quality & Reliability · feature/quality-reliability-v030
 
+Etap XIII · P2-02, P2-05 PARTIAL. Cztery zweryfikowane bezpośrednie adresy HTTPS, 181/181 i build. Uzgodnienie zakończone. Szczegóły w docs/quality-reliability.md.
 Etap XII · P2-02 PARTIAL · bezpośredni kanał HTTPS Space.com. 181/181, build TS OK. Dostawca przekierowuje feeds/all kodem 301 do HTTP. Bezpośredni adres HTTPS feeds.xml zwrócił 50 wpisów na Mikrusie. Nie osłabiono zasad przekierowań. O 13:56:12 w produkcji każda z 6 naprawionych pozycji 12.09 ma zgodną wartość, jeden dowód i relację OBSERVED_FOR.
 Etap XI · P2-02 PARTIAL · kanały bez publikacji. Wydanie 0d20be4 przełączono 12:49:49 UTC. Po restarcie arXiv ML zwrócił prawidłowy RSS o wielkości 892 B bez item. Test rozróżnia pełny pusty kanał, ucięcie XML i HTML. 181/181, build TS OK. Bez zmiany migracji.
 Etap X · Regresja i próba migracji. 180/180 i build TS OK. Na odtworzonej kopii dwukrotna migracja, 100 wejść uzgodnienia, quick_check i FK OK. 145537 stron po próbie, 145530 przed. Katalog 3990 grup szeregów. Chromium 7 wymiarów i 2 cykle nawigacji z odświeżaniem bez wywołań modelu. Po pierwszym replay ograniczono też lokalne NWS w kategoriach temperatury i powodzi. Poprawiono ścieżkę trafienia cache i dobór okresu HS.
