@@ -4,7 +4,7 @@
 
 ## Wyniki produkcyjne przed optymalizacją
 
-Porównanie wykorzystuje dwa przedziały po 20 h 43 min 27 s. Granica to 13.12 o 13:49:49 CET, początek uruchomienia poprawek Quality & Reliability. Odczyt końcowy 14.12 o 10:33:16 CET. Nie jest to pełna doba. Porównanie zawiera różne pory dnia i wolumeny źródeł. Przedziały liczone według czasu publikacji wydarzenia, ostatniego zdarzenia w grupie i czasu zapisu wywołania. Stan grup został odczytany po obu przedziałach, zatem może uwzględniać późniejszą deduplikację.
+Porównanie wykorzystuje dwa przedziały po 20 h 43 min 27 s. Granica to 13.12 o 13:49:49 CET, początek uruchomienia poprawek Quality & Reliability. Odczyt końcowy 14.12 o 10:33:16 CET. Początek okna bazowego to 12.12 o 17:06:22 CET. Każde okno jest krótsze od pełnej doby. Porównanie zawiera różne pory dnia i wolumeny źródeł. Przedziały liczone według czasu publikacji wydarzenia, ostatniego zdarzenia w grupie i czasu zapisu wywołania. Stan grup został odczytany po obu przedziałach, zatem może uwzględniać późniejszą deduplikację.
 
 | Wskaźnik | Przed Q&R | Po Q&R |
 |---|---:|---:|
@@ -34,6 +34,18 @@ Przejrzano tytuły i opublikowane ustalenia 19 dokumentów GPT z przedziału, wr
 - **Morning 14.12** · częściowy GPT, 11 tematów, 0,00176067 USD. Źródło wspiera ryzyko cyfrowych komponentów w dużych projektach fotowoltaicznych i magazynach. Uogólnienie na całą energetykę wykracza poza ten dowód. Zestawienie z benchmarkiem SwingState nie uzasadnia wspólnego wniosku. Zmiana własności aktywów BP sama nie wykazuje zmniejszenia podaży. To realne ograniczenia nadal istotne w Quality Gate. Sama obecność poprawnych odwołań nie rozstrzyga zakresu znaczeniowego.
 
 Wykryte braki jakości mają różne przyczyny. Format i ucięcie są zdiagnozowane, błędy dat i wartości mają niezależne kody. Zwięzłe lub jednorodne dowody ograniczają syntezę, a przypisanie prawidłowych refs nie wystarcza do wykluczenia uogólnienia. Nie zmieniano progów kontraktu, promptu, budżetu, liczby chronionych prób ani dostawcy.
+
+Ręczna klasyfikacja opracowań według dostarczonych dowodów:
+
+| Klasa | Liczba | Materiały |
+|---|---:|---|
+| Wartościowa analiza | 0 | Brak |
+| Analiza ograniczona | 7 | Zamknięcie SAN (nieznana liczba rejsów), prognozy rynkowe Indii, wiec Lisnarda, wcześniejszy raport USA o ostrzeżeniach, turystyka regionalna w Australii, finansowanie zdrowia w Nigerii, indyjska inflacja hurtowa |
+| Obserwacja | 5 | Regionalny zapis FCDO o Serbii, cztery podstawowe meldunki FAA (AUS, MIA, DFW, FLL) |
+| Streszczenie źródeł | 3 | Poparcie Zielonych we Francji, stanowisko Arabii Saudyjskiej i sojuszników, sondaż RMF |
+| Mylące lub błędne ustalenie | 4 | Maj 2029 przedstawiony jako ustalony termin, ograniczenie wywiadów jako rezygnacja z nich, uogólnienie Morning Briefing i błędna wspólna przyczyna w nowszym raporcie USA |
+
+Ostatni regionalny raport przypisał DFW, MIA i FLL wspólną przyczynę pogodową. Przywołane zgłoszenie FAA dla DFW podawało STAFFING, a zgłoszenia MIA/FLL burze. Nowa kontrola odrzuca tę sprzeczność osobno dla kodu lotniska i ocala niezależne poprawne punkty. Historia opublikowanej analizy pozostaje w bazie, bez ponownego zlecenia modelowi. Reguła dotyczy rozpoznawalnych przypisań pogody i personelu w meldunkach FAA, bez wnioskowania o pozostałych przyczynach. W SAN zapis nie pozwala policzyć operacji. W pozostałych wskazanych przypadkach nadal potrzebna jest lepsza ocena zakresu twierdzeń.
 
 ### Centrum alertów
 
@@ -100,3 +112,23 @@ Dysk ok. 9,8 GiB. Po ręcznym odzyskaniu ok. 2,35 GiB przez administratora pocz�
 **CONDITIONAL GO** dla prac lokalnych na wybranych zweryfikowanych szeregach po decyzji administratora. Zacząć od dziennych notowań walut/surowców i potwierdzonych regularnych odczytów EIA lub PortWatch, z oddzielną kontrolą jednostek, dni handlowych, dostępności, rewizji, braków i opóźnienia wydawcy. Stosować poziomy odniesienia, trendy, Z-score/MAD/EWMA i sezonowość tylko po kwalifikacji serii. Niska liczba miesięcznych obserwacji GSCPI, Eurostat i części przepływów Comtrade ogranicza wnioskowanie. Warunkiem rozszerzenia produkcyjnego jest obserwacja Guard przez pełny cykl pobrań, odtwarzalna kopia i wystarczająca przestrzeń. Jakość briefingów i analiz GPT wymaga niezależnej oceny, a wydatki na odrzucenia dalszej redukcji. Rozszerzenie źródeł może nastąpić po kwalifikacji bezpłatnych pierwotnych dostawców, z kompletną ścieżką do grafu, mapy, analityki, źródeł i telemetrii. Dzisiejsza rewizja nie rozpoczyna v0.3.1.
 
 Kolejnym zakresem do decyzji jest niezależny dobór pierwotnych źródeł z przeglądem publicznego katalogu World Monitor. Nie wymaga jego kodu, API ani backendu. Zatwierdzony kierunek osobnej odświeżonej warstwy wizualnej to zachowanie układu i wspólne zmienne CSS. Paleta do kolejnego wydania to tło #080D14, panele #101D29, obramowania #34495B, akcent #FFAA45, wykresy #63D5F5 i tekst #F1F5F9.
+
+## Wdrożenie i odwracalność
+
+14.12.2026 o 10:47:21 CET uruchomiono poprawkę Guard i briefingu (`10191431653aff817c3a96e8511ebceba9d485b5`). O 10:50:36 CET uruchomiono sprawdzoną poprawkę walidacji FAA (`94878f40b57546590c614f38d7ccafd88a3875cc`). Druga paczka zawiera przyrost walidacji aplikacji bez migracji i używa świeżo odtworzonej kopii bazowej zweryfikowanej w tym samym oknie. Ustawienia obu punktów przełączenia zapisano oddzielnie. Weryfikacja ostatniego wdrożenia zakończyła się o 10:50:42. HTTPS i sesja działały, odczyty Dashboardu, grafu i AI Operations bez sesji zwracały 401. Nginx, DeskBuddy i PM2 były aktywne. Limity systemd zgadzają się z 448/512 MiB i 70% CPU. Zmieniono wyłącznie powiązanie wydania i GP_RELEASE, zachowano poświadczenia i bazę.
+
+| Pomiar CET | RSS procesu | cgroup | Anon / pliki | Pliki aktywne / nieaktywne | MemAvailable VPS | PSI cgroup some/full avg10 |
+|---|---:|---:|---:|---:|---:|---:|
+| 10:32:31, stan początkowy | 235,8 MiB | 389,1 MiB | 209,4 / 175,1 MiB | 101,3 / 73,8 MiB | 471 MiB | 0 / 0 |
+| 10:45:27, aktywna próba odtworzenia | 236,2 MiB | 284,1 MiB | 211,6 / 68,3 MiB | 34,0 / 34,3 MiB | 445,1 MiB | 0 / 0 |
+| 10:47:49, po pierwszym przełączeniu | 166,3 MiB | 174,9 MiB | 108,6 / 62,6 MiB | 5,2 / 57,4 MiB | 570,0 MiB | 0,01 / 0,01 |
+| 10:49:53, po ponownym rozgrzaniu | 173,5 MiB | 196,3 MiB | 116,1 / 77,3 MiB | 20,4 / 56,9 MiB | 562,9 MiB | 0,09 / 0,09 |
+| 10:51:03, po końcowym przełączeniu | 162,4 MiB | 134,6 MiB | 104,5 / 27,4 MiB | 14,7 / 12,7 MiB | 572,6 MiB | 0,09 / 0,09 |
+
+Pomiary po restarcie mają krótką historię cache. Nie można z nich wywnioskować trwałej redukcji pamięci. Średnie użycie CPU przez usługę między 10:47:49 a 10:49:53 to około 2,3% jednego rdzenia z różnicy CPUUsageNSec. W logach po przełączeniu pojawił się stan presji CPU o 10:47:27 oraz stan presji RAM o 10:48:17. Pobór grafu był później kontynuowany. Po ostatecznym przełączeniu zapisano stan presji CPU o 10:50:41 w czasie startu. To potwierdza aktywność ochrony. Nie jest wynikiem pomiaru zmian częstotliwości w pełnej dobie. Nie odnotowano awaryjnych zdarzeń pamięci w odczytanych licznikach. Wstępny backfill faza 3, 45 845 wejść, uzgodnienie 51 698 wejść z sześcioma brakującymi wersjami. Przez pierwsze dwie minuty kolejka grafu miała 18, a następnie 1 pozycję. W tym czasie doszły cztery węzły, sześć relacji i dwa pomiary. Sprawdzono referencje do dowodów dla 25 najnowszych obserwacji. Stan końcowy zapisany o 10:51:03 to 150 711 encji, 191 592 relacje, 112 635 obserwacji, 113 194 dowody, jedno oczekujące zadanie grafu i pusta kolejka Data Expansion. Źródła 217 pozycji, 5 z bieżącym błędem wobec 6 w pierwszej migawce. Ledger 146 prób, 0,07282602 USD i zero nierozliczonych prób podczas obu przełączeń. Próby GUI nie uruchomiły modelu. Produkcyjnych testów płatnych nie zlecano. Weryfikacja efektu briefingu wymaga następnego naturalnego okna z cooldown.
+
+Kopia `/opt/globalpulse/pre-post-audit-v030/backup.sqlite` ma ok. 679 MiB. Kontrole quick_check, integrity_check i kluczy obcych poprawne. Kontrola odtworzonej bazy, porównanie dokumentów, węzłów, kursorów, kolejki i pełnego rejestru wywołań oraz start z 401 przeszły. Po `RESTORE PASS` zweryfikowano SHA-256 przed wdrożeniem. Udana próba usunęła ok. 679 MiB swojej kopii odtworzeniowej. Po niej ok. 3563 MiB wolnych, dane operacyjne ok. 681 MiB. Plan po wdrożeniu wyznaczył ok. 2896 MiB na kolejną kopię i test oraz ok. 160 MiB możliwego odzysku ze starszych niepowiązanych wydań, przed ewentualną dodatkową ochroną. Rotacja planuje pozostawić nową kopię i `pre-live-visual-v030`. Dla `pre-quality-v030` przewidywany odzysk to ok. 569 MiB, ale nie wykonano usunięcia. Poprzednie zachowane kopie nie mają obu wymaganych per-backup manifestów nowego formatu, a usunięcie konkretnego starszego backupu wymaga decyzji administratora. Historyczne wydania zachowano.
+
+Rollback ostatniej poprawki pobiera poprzedni symlink i konfigurację z `/opt/globalpulse/pre-post-audit-qa-v030`. Powrót do stanu sprzed całej rewizji korzysta z `/opt/globalpulse/pre-post-audit-v030`. Po weryfikacji docelowego katalogu wydania atomowo przełączyć `current`, odtworzyć odpowiedni plik `settings` z trybem i właścicielem oraz zrestartować usługę. Sprawdzić stan systemd, HTTPS i odmowę odczytu bez sesji. Rutynowy rollback pozostawia bazę wraz z nową historią i kosztami. Odtworzenie backupu jest procedurą awaryjną po potwierdzonym uszkodzeniu.
+
+**Testy** · 189/189 Node, 2/2 Python, TypeScript i build Vite. Miesiąc Routera przy atrapach: 1468 prób, 66 raportów, 279 zapytań Analyst, 7 wznowień, 8 odrzuceń i 0,717281190 USD w symulacji. Chromium 1440 × 900 i emulacja iPhone’a 390 × 844 na starszym o jedną poprawkę buildzie z identycznym frontendem, z dedykowanym widokiem zasobów. Sprawdzono logowanie na izolowanym poświadczeniu, odmowę anonimowych odczytów i modyfikacji, zachowanie układu, nawigację, archiwizację, etykiety, brak przepełnienia i błędów JavaScript oraz odświeżanie bez wywołań dostawcy. Bez próby na fizycznym iPhonie. Na produkcji nie używano prawdziwego hasła do przeglądarkowej próby UI.
