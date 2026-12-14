@@ -1,6 +1,7 @@
 import {unsupported} from './quality.mjs';
 import {unsupportedQuantity} from './numbers.mjs';
 import {contract} from './contracts.mjs';
+import {claimOptions,factRef,renderClaim} from '../reasoning/claims.mjs';
 export const redact=value=>String(value??'').replace(
   /\b(?:sk-[a-z0-9_-]{10,}|gsk_[a-z0-9_-]{10,}|AIza[a-z0-9_-]{16,}|Bearer\s+[^\s,;]+|(?:api[_ -]?key|token|password|hasło)\s*[:=]\s*[^\s,;]+)/giu,'[ukryte]'
 );
@@ -170,15 +171,23 @@ export function validatePoints(value,evidence,spec,at,normalizations,partial=tru
   for(const section of spec.keys){
     for(const [index,row] of value[section].entries()){
       try{
-        validateEvidence({[section]:[row]},evidence,at);
-        output[section].push(row);
+        if(spec.structured){
+          const facts=row.refs.map(id=>evidence.find(e=>e.id===id)?.fact);
+          if(facts.some((f,i)=>!f||f.id!==row.refs[i]||!factRef.test(f.id)))throw fail('błędne-odwołania',{section});
+          const text=claimOptions[section].includes(row.text)?renderClaim(row.text,facts,at):null;
+          if(!text)throw fail('brak-podstawy',{section,cause:'zakres-faktu-lub-operacji'});
+          output[section].push({text,refs:row.refs,operation:row.text});
+        }else{
+          validateEvidence({[section]:[row]},evidence,at);
+          output[section].push(row);
+        }
       }catch(error){
         const info=issueFor[error.code];
         if(!info)throw error;
         const [step,issue]=info;
         const invalid=row.refs.some(id=>!evidence.some(e=>e.id===id));
         const detail={...error.diagnostic,step,issue:invalid?'schema.invalid_evidence_id':error.diagnostic?.cause==='niezgodna-jednostka'?'validation.unit_mismatch':issue,
-          path:path+'.'+section+'['+index+'].'+(invalid?'refs':'text'),refs:row.refs.filter(x=>/^E\d{1,3}$/.test(x)).join(', '),
+          path:path+'.'+section+'['+index+'].'+(invalid?'refs':'text'),refs:row.refs.filter(x=>/^E\d{1,3}$/.test(x)||factRef.test(x)).join(', '),
           expected:invalid?'ID z przekazanych dowodów':'zgodność z cytowanym materiałem',actual:invalid?row.refs.length:row.text.length};
         if(!partial||step==='security'||error.code==='niepolska-odpowiedź')throw fail(error.code,detail);
         issues.push({code:error.code,...detail});

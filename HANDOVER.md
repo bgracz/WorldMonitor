@@ -1,7 +1,7 @@
 ## Aktywne prace v0.3.1
 
 Gałąź `feature/statistical-analytical-intelligence-v031` zaczyna od zweryfikowanego produkcyjnego `94878f4` i dokumentacyjnego `0a0c2c7`. Stan i kolejny krok znajdują się w [checkpointach v0.3.1](docs/v031-implementation-progress.md). Produkcja pozostaje na v0.3.0.
-Checkpoint C obejmuje deterministyczne pakiety oraz ograniczenie wywołań bez nowej wartości. Następny krok to Structured Evidence Contract i regresje.
+Checkpoint D obejmuje Structured Evidence Contract i rekonstrukcje 11 odrzuceń oraz czterech błędnych ustaleń. Następny krok to Morning, Evening i Weekly.
 
 # Intelligence, Live Data & Visual Experience · feature/intelligence-live-data-visual-v030
 

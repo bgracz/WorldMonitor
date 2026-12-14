@@ -133,22 +133,30 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
       } catch { /* The reservation continues to cover a charge that cannot yet be verified. */ }
     }
   }
-  function build(task,question,evidence,recent,groups,compact=false,retry=false) {
-    const spec=contract(groups?'batch':task);
+  function build(task,question,evidence,recent,groups,compact=false,retry=false,structured=false) {
+    const spec=contract(groups?'batch':task,{structured});
     const prompt=spec.prompt+(retry?' Popraw format. Podaj tylko najistotniejsze samodzielne punkty, krótko.':'');
-    const clean=({id,title,source,detail,ts,published,verification,measured,eventAt,calc})=>
-      ({id,title:redact(title).slice(0,185),source:redact(source).slice(0,80),detail:redact(detail).slice(0,210),
-        date:timestamp(ts),measured:timestamp(measured),eventAt:timestamp(eventAt),calc,published:timestamp(published),verification:redact(verification).slice(0,32)});
-    const maxEvidence=compact?12:retry?(task==='weekly'?16:10):AI_LIMITS.evidence;
+    function clean({id,title,source,detail,ts,published,verification,measured,eventAt,calc,fact}){
+      if(structured){
+        const {detail:fragment,url,limits,...fields}=fact;
+        const cleanFact=Object.fromEntries(Object.entries(fields).map(([key,value])=>[
+          key,typeof value==='string'?redact(value).slice(0,185):value
+        ]));
+        return {id:fact.id,fact:{...cleanFact,detail:redact(fragment).slice(0,170),limits:(limits||[]).map(s=>redact(s).slice(0,100))}};
+      }
+      return {id,title:redact(title).slice(0,185),source:redact(source).slice(0,80),detail:redact(detail).slice(0,210),
+        date:timestamp(ts),measured:timestamp(measured),eventAt:timestamp(eventAt),calc,published:timestamp(published),verification:redact(verification).slice(0,32)};
+    }
+    const maxEvidence=structured?compact?5:retry?6:10:compact?12:retry?(task==='weekly'?16:10):AI_LIMITS.evidence;
     const n=Math.min(groups?.length??0,AI_LIMITS.groups);
     const batch=groups?.slice(0,n).map(group=>{
       const sourceCount=group.evidence.findIndex(e=>e.graphFact);
-      const slice=Math.min(Math.floor(maxEvidence/n),sourceCount<0?Infinity:sourceCount+Math.floor(AI_LIMITS.graphFacts/n));
+      const slice=Math.min(Math.floor(maxEvidence/n),structured||sourceCount<0?Infinity:sourceCount+Math.floor(AI_LIMITS.graphFacts/n));
       return {id:group.id,title:redact(group.title).slice(0,160),evidence:group.evidence.slice(0,slice).map(clean)};
     });
     const payload={task,question:redact(question).slice(0,420),
       evidence:batch?undefined:evidence.slice(0,maxEvidence).map(clean),groups:batch,
-      memory:recent.slice(0,3).map(x=>redact(x).slice(0,160))};
+      memory:structured?[]:recent.slice(0,3).map(x=>redact(x).slice(0,160))};
     const shrink=()=>{
       if(payload.memory.length){payload.memory.pop();return true;}
       if(!batch){if(payload.evidence.length===1)return false;payload.evidence.pop();return true;}
@@ -159,24 +167,28 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     do {
       const blocks=batch?batch.map(g=>g.evidence):[payload.evidence];
       let serial=0;
-      for(const rows of blocks)for(const e of rows)e.id='E'+(++serial);
+      for(const rows of blocks)for(const e of rows){
+        serial++;
+        if(!structured)e.id='E'+serial;
+      }
       const content=JSON.stringify({...payload,memory:payload.memory.filter(m=>!(m.match(/\bE[0-9]+\b/g)||[]).some(ref=>Number(ref.slice(1))>serial))}),context=Buffer.byteLength(prompt)+Buffer.byteLength(content);
       if(context>AI_LIMITS.context)continue;
       const maxTokens=Math.min(limits.output,compact?compactRequest.output:
-        task==='weekly'?CAPS.output:blocks.length>1?blocks.length*1200+400:serial>18||context>13_000?CAPS.output:serial>12?3072:2048);
+        structured?blocks.length>1?2700:2048:task==='weekly'?CAPS.output:blocks.length>1?blocks.length*1200+400:serial>18||context>13_000?CAPS.output:serial>12?3072:2048);
       const body=JSON.stringify({model:MODEL,messages:[{role:'system',content:prompt},{role:'user',content}],
         max_tokens:maxTokens,reasoning:{effort:'medium'},stream:false,response_format:responseFormat(spec,payload.evidence,batch),
         provider:{only:[PROVIDER],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:.10,completion:.40,request:0}}});
       const wire=Buffer.byteLength(body);
       if(wire>(compact?compactRequest.wire:MAX_WIRE_BYTES))continue;
       const prepared={contract:spec.version,pack:compact?"compact":"full",contextBytes:context,wireBytes:wire,maxTokens,evidenceCount:serial,
+        structuredFacts:structured?serial:0,
         graphFacts:(batch?groups.flatMap((g,i)=>g.evidence.slice(0,batch[i]?.evidence.length||0)):evidence.slice(0,serial))
           .filter(e=>e.graphFact).length};
       return {body,spec,amount:estimatePrice(wire,maxTokens),evidence:payload.evidence,batch,prepared};
     }while(shrink());
     return null;
   }
-  async function analyze({kind,task,question,evidence=[],recent=[],job,scheduled=false,critical=false,report,groups,groupId,target,retryOf,reportAt}) {
+  async function analyze({kind,task,question,evidence=[],recent=[],job,scheduled=false,critical=false,report,groups,groupId,target,retryOf,reportAt,structured=false}) {
     if(configError)return {reason:configError};
     if(!canWrite())return {reason:'limit-dysku'};
     if(kind!=='test'&&!tested())return {reason:'wymagany-test-połączenia'};
@@ -185,7 +197,9 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     if(groups?.some(g=>!/^[a-z0-9_-]{1,48}$/i.test(g.id)||!g.evidence?.length)||
       groups&&new Set(groups.map(g=>g.id)).size!==groups.length)return {reason:'błędne-grupy'};
     const taskName=taskNames.includes(task)?task:taskNames.includes(kind)?kind:'event';
-    const make=compact=>build(taskName,question,evidence,recent,groups,compact,!!retryOf);
+    if(structured&&(groups?groups.flatMap(g=>g.evidence):evidence).some(e=>!/^F[a-f0-9]{20}$/.test(e.fact?.id||'')))
+      return {reason:'brak-zweryfikowanych-faktów'};
+    const make=compact=>build(taskName,question,evidence,recent,groups,compact,!!retryOf,structured);
     let payload=make(false);
     if(!payload)return {reason:'limit-kontekstu'};
     const preOptions={critical,report,retryOf};

@@ -1,0 +1,11 @@
+# Structured Evidence Contract v0.3.1
+
+`GP_STRUCTURED_EVIDENCE=1` wymaga aktywnych statystyk i reasoningu. Nowszy kontrakt wykorzystuje ścisłe obiekty o dotychczasowym podziale na niezależne sekcje. `refs` zawiera identyfikatory F otrzymane w danej grupie. `text` jest operacją z dozwolonego zbioru, np. pomiar, zmiana, trend, anomalia lub rozbieżność. Model wybiera znaczący materiał i operację. Aplikacja renderuje treść wraz z liczbami, kierunkiem zmiany, datami, jednostką, źródłem i ograniczeniem. Nie ma ścieżki publikacji dowolnego tekstu jako potwierdzonego ustalenia w tym kontrakcie.
+
+Każdy fakt zachowuje identyfikator źródłowego dowodu, encję, predykat, jednostkę, walutę, okres, publikację, pozyskanie, dostępność, indeksację, wersję, status oraz zakres. Renderowanie sprawdza podporządkowanie odcięciu i zgodność operacji z dowodami. Rozbieżność wymaga dwóch niezależnych materiałów o tym samym zakresie. Hipoteza ma formę jawnego pytania do dalszego sprawdzenia. Uciętych odpowiedzi nie odzyskujemy. Błędne punkty i grupy są odrzucane osobno, a zależne ustalenia usuwane. Stare dokumenty i diagnostyka zachowują dotychczasowy format.
+
+Pakiet structured zawiera maksymalnie 10 faktów (5 w trybie kompaktowym), a pojedyncza generacja zwykle do 2048 tokenów wyjściowych z reasoning w obrębie dotychczasowego limitu 4096. Model, cena, pula, miesięczny budżet, limit kontekstu i rezerwacja kosztu się nie zmieniają. Pakiet nie pobiera nieznanego materiału, nie zwiększa automatycznych ponowień i nie akceptuje samej samooceny. Kwalifikacja automatyczna pozostaje heurystyką, niezależną od późniejszej ręcznej oceny.
+
+## Regresje
+
+Zachowane przypadki odtworzono bez dopłacania za model. Brak trwałego archiwum odpowiedzi oznacza rekonstrukcje klas, nie wierną transkrypcję. `v031-reliability.test.mjs` pokrywa cztery daty (121, 129, 137, 145), dwie liczby/jednostki (132, 138), dwa przypadki grup batch (124, 131), tygodniowy schemat (130) i cztery mylące ustalenia. `premium.test.mjs` rekonstruuje ucięcia 122 i 126 i sprawdza prawidłowe rozliczenie bez publikacji. Prawidłowa odpowiedź z F przechodzi ten sam tor rezerwacji i rozliczenia w teście. To nie jest pomiar jakości GPT w produkcji.

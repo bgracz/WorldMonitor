@@ -509,3 +509,40 @@ test('31 days of real router serialization with simulated token bills, rejection
   assert.equal(analysts,279);assert.equal(briefs,66);assert.ok(retries>0);
   console.log('Monthly mock',JSON.stringify({attempts:ops.balance.attemptsMonth,briefs,analysts,retries,rejected,spans,costNano:ops.balance.spent,reasoning:ops.stats.reasoning}));
 });
+
+test('Structured router preserves F references and reconstructs two length rejections without publication',async t=>{
+  const id='F00000000000000000001';
+  const fact={id,entity:'fred:SP500',predicate:'index',kind:'measurement',source:'FRED',label:'S&P 500',
+    fingerprint:'fixture',evidence:'fixture',origin:'fred',value:6020,unit:'index-point',period:NOW-2*86400000,
+    periodEnd:NOW-86400000,indexed:NOW-86400000,limits:[]};
+  const evidence=[{id,fact,graphFact:true}];
+  let scenario='test';
+  const setupResult=setup(t,{predict:body=>{
+    const args=JSON.parse(body.messages[1].content);
+    if(args.task==='test')return validResponse();
+    assert.equal(args.evidence[0].id,id);
+    assert.ok(body.response_format.json_schema.strict);
+    assert.ok(body.max_tokens<=4096);
+    const p={text:'pomiar',refs:[id]},n={text:'ograniczenie',refs:[id]};
+    const result=scenario==='126'?{summary:p,developments:[],watchlist:[],uncertainties:[n]}:
+      {interpretation:[p],hypotheses:[],uncertainties:[n]};
+    return validResponse({...priorTests.at(-1),content:JSON.stringify(result)},{finish_reason:scenario==='pass'?'stop':'length'});
+  }});
+  const {router,advance,store}=setupResult;
+  await router.test();
+  for(scenario of ['122','126','pass']){
+    advance(86400000);
+    const result=await router.analyze({kind:scenario==='126'?'brief':'country',task:scenario==='126'?'weekly':'country',
+      evidence,structured:true,job:'reconstructed-'+scenario,reportAt:NOW});
+    assert.ok(result.id,result.reason);
+    if(scenario==='pass'){
+      assert.match(result.result.interpretation[0].text,/6020 index-point/);
+      assert.equal(result.result.interpretation[0].refs[0],id);
+      assert.equal(result.contract,'country-facts-v1');
+    }else{
+      assert.equal(result.reason,'odpowiedź-ucięta');
+      assert.ok(!result.result);
+    }
+  }
+  assert.equal(store.db.prepare("select count(*) n from intel_premium_calls where status='odpowiedź-ucięta' and published=0 and cost>0").get().n,2);
+});

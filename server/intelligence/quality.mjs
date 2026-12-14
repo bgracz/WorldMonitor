@@ -48,6 +48,11 @@ export function unsupported(text,support,evidence=[]){
 export function classifyResult(body){
   if(body.mode!=='llm')return body.evidence.length>1?'streszczenie źródeł':'obserwacja';
   if(!body.interpretation.length)return body.hypotheses.length?'hipoteza':'obserwacja';
+  if(body.contract?.endsWith('-facts-v1')){
+    const analysis=body.interpretation.some(x=>['zmiana','trend','anomalia','rozbieżność','wspólna-encja'].includes(x.operation));
+    if(!analysis)return body.interpretation.some(x=>x.operation==='pomiar')?'obserwacja':'streszczenie źródeł';
+    return body.quality!=='partial'&&body.uncertainties.length?'analiza z kontekstem':'analiza ograniczona';
+  }
   const comparison=body.interpretation.some(x=>/względem|w porównaniu|różni|rozbież|w odróżnieniu/i.test(x.text)&&
     (x.refs.length>1||x.refs.some(id=>body.evidence.find(e=>e.id===id)?.calc))&&
     !body.evidence.some(e=>[e.title,e.detail].join(' ').toLowerCase().includes(x.text.toLowerCase())));

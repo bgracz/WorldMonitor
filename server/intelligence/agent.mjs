@@ -85,6 +85,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   const job=(job)=>memory.enqueue({...job,priority:job.priority??rank[job.kind]??20,now:now(),due:job.due??now()});
   const done=(kind,scope)=>memory.documents({kind,scope,limit:1})[0];
   const scopeEvidence=(groups,max=18)=>uniqEvidence(groups.flatMap(g=>g.evidence.slice(0,groups.length>10?1:3)),max);
+  const structuredEvidence=items=>items.filter(e=>e.fact).map(e=>({...e,id:e.fact.id}));
   function enrich(spec,at) {
     if(!flags.reasoning||spec.packet||spec.kind==='brief')return spec;
     let packet;
@@ -161,14 +162,16 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       }
     }
     const briefing=kind==='brief';
-    const evidence=briefing||spec.exact||spec.packet?spec.evidence:safeGraphContext(db,spec,now());
+    const available=briefing||spec.exact||spec.packet?spec.evidence:safeGraphContext(db,spec,now());
+    const structured=flags.evidence&&(!briefing||flags.briefing);
+    const evidence=structured?structuredEvidence(available):available;
     const retryOf=j.payload.retryOf;
     const callKind=kind==='analysis'?'event':kind==='country'?'country':j.kind;
     const report=j.kind==='brief'&&!j.payload.manual&&!retryOf?j.payload.mode:undefined;
     const expired=report&&j.payload.at&&Math.floor(j.payload.at/DAY)!==Math.floor(now()/DAY);
     const ai=expired?{reason:'okno-briefingu-minęło'}:spec.packet&&!spec.packet.useful?{reason:'brak-nowej-wartości'}:await router.analyze({kind:callKind,
       task:j.kind==='brief'?j.payload.mode:callKind,job:retryOf?(j.payload.original||j.id)+':retry':j.id,retryOf,reportAt:end,scheduled:!j.payload.manual,critical:review?.critical,report,
-      groupId:review?.scope,target:{scope,title},question:j.payload.question??title,evidence,recent:context});
+      groupId:review?.scope,target:{scope,title},question:j.payload.question??title,evidence,recent:context,structured});
     if(report&&ai.id&&ai.cost!=null&&['błędny-schemat','odpowiedź-ucięta','pusta-odpowiedź','błędny-json'].includes(ai.reason)&&
       ai.until&&ai.until<end+3600000&&Math.floor(ai.until/DAY)===Math.floor(end/DAY)&&
       (report==='weekly'||router.overview().scheduler.pools.find(x=>x.pool==='brief')?.left>0&&new Date(end).getUTCDay()!==0)){
@@ -185,7 +188,10 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       selection.record(review,now(),ai.reason);
       return {skip:ai.reason||'brak-danych'};
     }
-    memory.transaction(()=>saveDocument({...spec,evidence:briefing?evidence:evidence.slice(0,ai.evidenceCount??evidence.length)},ai));
+    const sent=evidence.slice(0,ai.evidenceCount??evidence.length);
+    const preserved=briefing&&structured?[...spec.evidence,...sent.filter(e=>!spec.evidence.some(x=>x.id===e.id))]:
+      briefing?available:ai.result?sent:available.slice(0,AI_LIMITS.evidence);
+    memory.transaction(()=>saveDocument({...spec,evidence:preserved},ai));
   }
   function eventSpec(j,g,review) {
     const earlier=memory.documents({kind:'analysis',scope:g.id,limit:2}).map(d=>d.body.summary);
@@ -234,11 +240,12 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const batch=[head,...qualified.slice(1).filter(x=>related(head.group,x.group)).slice(0,2)];
     if(batch.length===1)return completeDocument(head.spec??eventSpec(j,head.group,head));
     const specs=batch.map(item=>{
+      if(item.spec&&flags.evidence)return {...item.spec,evidence:structuredEvidence(item.spec.evidence)};
       if(item.spec)return item.spec;
       const spec=eventSpec(j,item.group,item);
       return {...spec,evidence:safeGraphContext(db,spec,t)};
     });
-    const ai=await router.analyze({kind:'event',task:'event',job:j.id,scheduled:!j.payload.manual,critical:head.critical,
+    const ai=await router.analyze({kind:'event',task:'event',job:j.id,scheduled:!j.payload.manual,critical:head.critical,structured:flags.evidence,
       question:'Oceń każdą grupę z osobna i uzasadnij znaczenie na podstawie jej dowodów.',
       groups:specs.map(s=>({id:s.scope,title:s.title,evidence:s.evidence}))});
     const pending=postponement(j,ai);
@@ -449,7 +456,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
           detail:new Intl.NumberFormat('pl-PL',{maximumFractionDigits:8}).format(x.value)+' USD · Ostatnia transakcja'}));
       const evidence=uniqEvidence(trade?extra:[...liveProofs,...extra.slice(0,4),...(marketQuestion?quoteRows(end,begin).slice(0,5):[]),...scopeEvidence(selected,15),
         ...(!mena?topical.slice(0,5):[]),...relatedDocs.flatMap(x=>x.body.evidence?.slice(0,1)||[])],AI_LIMITS.evidence);
-      const cacheKey=hash(encode([q,evidence.map(x=>x.key)]));
+      const cacheKey=hash(encode(flags.evidence?[q,evidence.map(x=>x.key),'facts-v1',Math.floor(t/HOUR)]:[q,evidence.map(x=>x.key)]));
       await completeDocument({job:{...j,payload:{...j.payload,question:message.question}},kind:'answer',scope:message.thread,exact:trade,
         title:message.question.slice(0,150),country:code,start:begin,end,evidence,
         summary:evidence.length?'Poniżej dowody znalezione w GlobalPulse dla wybranego okresu, wraz z datą i źródłem.':

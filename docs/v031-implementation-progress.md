@@ -8,7 +8,7 @@ Gałąź startuje od `0a0c2c7`, który dodaje wyłącznie dokumentację do tego 
 | A · Fundamenty | Zakończono WIP. Próbka Mikrusa, tożsamość szeregu, PIT, migracja i flagi przeszły kontrole. |
 | B · Statystyka | Kod i testy WIP. Metody, rejestr, integracja worker. Akceptacja wydajności pozostaje w H. |
 | C · Reasoning | Kod i testy WIP. Pakiety z ograniczonym wyszukiwaniem, metadanymi i rozbieżnościami. |
-| D · Reliability | Oczekuje. Fakty z trwałymi identyfikatorami, walidacja punktów i rekonstrukcje regresji. |
+| D · Reliability | Kod i 61 testów WIP. Kontrakt opt-in, deterministyczne renderowanie i regresje. |
 | E · Briefingi | Oczekuje. Trzy dotychczasowe terminy i nowe pakiety w obecnych pulach. |
 | F · Źródła | Oczekuje. Kwalifikacja pierwotnych dostawców i aktywacja po sprawdzeniu pełnej ścieżki. |
 | G · GUI i zasoby | Oczekuje. Paleta, widoki, telemetria oraz sprawdzenie limitu 3072 MiB i kwoty CPU 80%. |
@@ -31,3 +31,7 @@ Gotowy kod obliczeń `server/statistics/methods.mjs`, rejestr `engine.mjs`, wpi�
 ## Etap C · kontekst i powiązania
 
 Gotowy kod `server/reasoning/packet.mjs` i testy `server/reasoning.test.mjs`. Agent wykorzystuje ustrukturyzowane wyniki i ogranicza płatne wywołania bez materiału, gdy flaga jest aktywna. Pakiet odróżnia pomiar, materiał źródłowy, rozbieżność i wspólną encję. Nie gwarantuje kompletności rewizji starszych wzmianek. Dokumentacja w [Intelligence Reasoning](intelligence-reasoning.md). Testy Reasoning, Analyst i Router bez płatnych połączeń. Produkcja bez zmian. Następny krok etapu D to warunkowy kontrakt cytowania faktów i niezależna weryfikacja publikacji po stronie aplikacji.
+
+## Etap D · kontrakt i regresje
+
+`server/reasoning/claims.mjs`, kontrakty, walidator i router mają ścieżkę opt-in. Model cytuje fakty F i wybiera operacje. Treść faktów renderuje aplikacja, a zakres i zgodność sprawdza oddzielny walidator. Testy rekonstruują 11 klas odrzuceń i cztery przypadki mylące, korzystając z atrap i dokumentacji. 61 testów sekcji Reliability, Premium i Quality zakończonych wynikiem pozytywnym. [Kontrakt](structured-evidence.md). Flagi i produkcja bez zmian. Następny krok etapu E to Morning/Evening/Weekly, pakiety i test całego toru z atrapą dostawcy.
