@@ -7,9 +7,10 @@ import { base, resultHref, useRead } from './intelligence-data';
 import { ResultsIndex, type FeedConnection } from './intelligence-feed';
 import type { Selection } from './smart-schedule';
 import { KnowledgeExplorer, KnowledgeOperations, knowledgeHref } from './knowledge';
+import { StatisticsView, StatisticalQuality } from './statistics';
 import './intelligence.css';
 
-const routes={intelligence:'AI Intelligence',analyst:'AI Analyst',briefings:'Briefingi',alerts:'Alerty',knowledge:'Knowledge Graph',operations:'AI Operations'};
+const routes={intelligence:'AI Intelligence',analyst:'AI Analyst',briefings:'Briefingi',alerts:'Alerty',knowledge:'Knowledge Graph',statistics:'Statistical Intelligence',operations:'AI Operations'};
 export type IntelView=keyof typeof routes;
 const priorities=['Informacyjny','Niski','Średni','Wysoki','Krytyczny'];
 const models=(x:string)=>x==='rules'?'Tryb deterministyczny':x;
@@ -34,7 +35,15 @@ type Connection={id:string;a:string;b:string;titleA:string;titleB:string;country
   body:{summary:string;alternative:string;ordering:{id:string;ts:number}[];evidence:Evidence[]};analysis?:IntelDocument|null};
 type Settings={active:boolean;profile:'ECO'|'BALANCED'|'INTENSIVE';watches:string[];regions:string[];muted:string[];alertLevel:number;interval:number};
 type Daily={day:number;processed:number;merged:number;analyses:number;briefs:number;alerts:number;connections:number;failures:number;deferred:number;cache:number};
-type Ops={screening?:{at:number;rows:[string,string,number][]};qualityWindow?:{to:number;quality:{cat:string;kind:string;label:string;n:number}[];costs:{cat:string;n:number;nano:number|null;published:number;rejected:number;evidenceErrors:number;pending:number;publishedCost:number|null}[]};settings:Settings;current:{kind:string;started:number}|null;jobs:{id:string;kind:string;state:string;created:number;finished:number|null;error:string|null;attempts:number}[];
+type QualityWindow={
+  to:number;quality:{cat:string;kind:string;label:string;n:number}[];
+  costs:{cat:string;n:number;nano:number|null;published:number;rejected:number;evidenceErrors:number;pending:number;publishedCost:number|null}[];
+  functions?:{kind:string;n:number;nano:number|null;full:number;partial:number;rejected:number;rejectedCost:number;structured:number}[];
+  failures?:{status:string;issue:string;n:number;nano:number|null}[];
+  feedback?:{kind:string;value:string;n:number}[];
+  windows?:{label:string;from:number;to:number;attempts:number;full:number;partial:number;rejected:number;cost:number|null;rejectedCost:number}[];
+};
+type Ops={screening?:{at:number;rows:[string,string,number][]};qualityWindow?:QualityWindow;settings:Settings;current:{kind:string;started:number}|null;jobs:{id:string;kind:string;state:string;created:number;finished:number|null;error:string|null;attempts:number}[];
   daily:Daily[];categories:{cat:Category;n:number}[];premium:Premium;scheduling:Selection;
   lastActivity:number|null;lastProcessing:number|null;available:boolean;
   metrics:{processed:number;merged:number;deferred:number;cache:number;failures:number;groups:number;analyses:number;connections:number;briefs:number;alerts:number;received:number;meanElapsed:number};
@@ -357,7 +366,11 @@ function Operations() {
     <details className="panel kg-box"><summary>Selekcja i jakość · ostatnia doba</summary>
       {data.qualityWindow&&<><small>Odczyt {stamp.format(data.qualityWindow.to)} · koszt całego wywołania, wspólne pakiety osobno</small>
       {data.qualityWindow.costs.map(r=><p key={r.cat}>{r.cat} · {r.n} prób · {r.published} publikacji · {r.rejected??0} odrzuceń (dowody i treść {r.evidenceErrors??0}) · {(r.nano??0)/1e9} USD rozliczone · publikacje {(r.publishedCost??0)/1e9} USD · oczekuje {r.pending}</p>)}
-      <h4>Dokumenty · ocena regułowa</h4>{data.qualityWindow.quality.map((r,i)=><div key={i}>{r.kind} {r.cat} · {r.label} · {r.n}</div>)}</>}
+      <h4>Pakiety i koszty według funkcji</h4>{data.qualityWindow.functions?.map(r=><p key={r.kind}>{jobName[r.kind]||r.kind} · {r.n} prób · {r.full}/{r.partial}/{r.rejected} pełnych/częściowych/odrzuconych · {r.structured} pakietów F · {(r.nano??0)/1e9} USD, w tym odrzucone {r.rejectedCost/1e9} USD</p>)}
+      <h4>Przyczyny odrzuceń</h4>{data.qualityWindow.failures?.map(r=><p key={r.status+r.issue}>{r.issue} · {r.n} · {(r.nano??0)/1e9} USD</p>)}
+      <h4>Dokumenty · ocena regułowa</h4>{data.qualityWindow.quality.map((r,i)=><div key={i}>{r.kind} {r.cat} · {r.label} · {r.n}</div>)}
+      <h4>Oceny użytkowników</h4>{data.qualityWindow.feedback?.length?data.qualityWindow.feedback.map(r=><p key={r.kind+r.value}>{r.kind} · {r.value} · {r.n}</p>):<p>Brak ocen użytkowników w tym przedziale.</p>}
+      <h4>Porównywalne przedziały kosztów</h4>{data.qualityWindow.windows?.map(w=><p key={w.from}>{w.label} · {stamp.format(w.from)} – {stamp.format(w.to)} · {w.attempts} prób · {w.full??0}/{w.partial??0}/{w.rejected??0} pełnych/częściowych/odrzuconych · {(w.cost??0)/1e9} USD · odrzucone {w.rejectedCost/1e9} USD</p>)}</>}
       {data.screening&&<><h4>Ostatni wybór · {stamp.format(data.screening.at)}</h4>{data.screening.rows.map(([cat,reason,n],i)=><div key={i}>{cat} · {reason} · {n}</div>)}</>}
     </details>
     <KnowledgeOperations/>
@@ -389,7 +402,7 @@ function Operations() {
       <section className="panel"><div className="panel-title"><h2>Aktywność i grupowanie</h2></div>
         <div className="intel-pad"><div className="coverage-grid">{metricsRows.map(([label,val])=><div key={label}><span>{label}</span><b>{number.format(Number(val))}</b></div>)}</div>
           <div className="intel-chart-grid"><div><h4>Analizy / dzień</h4><Bars label="Analizy" color="#7abbbc" values={data.daily.map(x=>({label:stamp.format(x.day*86400000),value:x.analyses+x.briefs}))}/></div>
-            <div><h4>Grupy według kategorii</h4><Bars label="Kategorie" color="#aaa1e3" values={data.categories.map(x=>({label:palette(x.cat)[0],value:x.n}))}/></div></div>
+            <div><h4>Grupy według kategorii</h4><Bars label="Kategorie" color="var(--gp-chart)" values={data.categories.map(x=>({label:palette(x.cat)[0],value:x.n}))}/></div></div>
         </div></section>
       <section className="panel"><div className="panel-title"><h2>Kolejka i ostatnie zadania</h2></div>
         <div className="intel-scroll">{data.jobs.map(x=><div className={'intel-job '+x.state} key={x.id}>
@@ -411,7 +424,8 @@ export function IntelligenceScreen({view,selection,navigate,back,showMap}:{view:
     {view==='briefings'&&<Briefings open={open} showMap={showMap}/>}
     {view==='alerts'&&<Alerts open={open} showMap={showMap}/>}
     {view==='operations'&&<Operations/>}
-    {view==='knowledge'&&<KnowledgeExplorer selection={selection}/>}
+    {view==='knowledge'&&<><StatisticalQuality/><KnowledgeExplorer selection={selection}/></>}
+    {view==='statistics'&&<StatisticsView/>}
   </section>;
 }
 export function IntelEventButton({eventKey,onOpen}:{eventKey:string;onOpen:(group:string)=>void}) {

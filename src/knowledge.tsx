@@ -41,7 +41,7 @@ type Sample={disk:{sqlite:number;wal:number;shm:number;other:number;total:number
 type Summary={at:number;sample:Sample;counts:{type:string;n:number}[];usage:{area:string;bytes:number}[]|null;entities:number;observations:number;
   valuable:number;contested:number;unresolved:number;sources:number;indexBytes:number|null;freePages:number};
 type Operations={summary:Summary|null;ready:boolean;error?:string;task?:{started:number};settings:{profile:string;paused:boolean};context:boolean;version:string;revision:string;release:string;
-  thresholds:{limit:number;warning:number;optimization:number;sqlite:number;reserve:number;stop:number;minFree:number;shorten:number};
+  thresholds:{target?:number;limit:number;warning:number;optimization:number;sqlite:number;reserve:number;stop:number;minFree:number;shorten:number};
   profiles:Record<string,{batch:number}>;resourceLimits:{memoryRatio:number;minRam:number;slowCpu:number;mainCache:number;workerCache:number;worker:{maxOldGenerationSizeMb:number;maxYoungGenerationSizeMb:number}};
   retention:{events:number;observations:number;analyses:number;briefings:number;eventLimit:number};
   latest?:{sample:Sample;summary?:Summary;task:string;progress?:{anchor:number;phase:number;index:number;processed:number;cursor:[number,number]};count:number;olderQuotes?:{processed:number;done:boolean};batchMs?:number;
@@ -287,6 +287,7 @@ export function KnowledgeOperations() {
   const forecast=dayData.length>=8&&week!=null&&week>0&&sample?Math.max(0,Math.ceil((x.thresholds.limit-sample.disk.total)/week*7))+' dni':'Za mało pomiarów';
   const values=[
     ['Dane operacyjne',sample?mib(sample.disk.total)+' / '+mib(x.thresholds.limit):'—'],
+    ['Limit efektywny / cel',mib(x.thresholds.limit)+' / '+mib(x.thresholds.target??x.thresholds.limit)],
     ['SQLite / WAL / SHM',sample?[sample.disk.sqlite,sample.disk.wal,sample.disk.shm].map(mib).join(' / '):'—'],
     ['Pozostałe pliki / indeksy',sample?mib(sample.disk.other)+' / '+mib(summary?.indexBytes??undefined):'—'],
     ['Wolne miejsce VPS',mib(sample?.disk.free)],['Zmiana od wczoraj / tygodnia',day==null&&week==null?'Za mało pomiarów':mib(day??undefined)+' / '+mib(week??undefined)],

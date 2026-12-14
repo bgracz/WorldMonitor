@@ -20,6 +20,7 @@ import { knowledgeApi } from './knowledge/api.mjs';
 import { migrate,registerInputs,transaction } from './knowledge/storage.mjs';
 import { intelligenceFlags } from './statistics/policy.mjs';
 import { migrateStatistics } from './statistics/storage.mjs';
+import { statisticsApi } from './statistics/api.mjs';
 import { intelligenceApi,intelligenceLayer } from './intelligence/api.mjs';
 import { sources,value } from './sources.mjs';
 import { countries, countryInfrastructure, findPlaces, reference, world, layerFeatures, within } from './reference.mjs';
@@ -104,6 +105,7 @@ app.post('/api/login',async(req,res)=>{
 app.use('/api',(req,res,next)=>req.authorized?next():res.status(401).json({error:'Zaloguj się.'}));
 intelligenceApi(app,agent);
 knowledgeApi(app,store,knowledge);
+statisticsApi(app,knowledge,flags);
 if(expansion)dataApi(app,store,expansion,knowledge);
 app.post('/api/logout',(req,res)=>{
   sessions.delete(req.sessionKey);
@@ -241,7 +243,7 @@ app.get('/api/dashboard',(req,res)=>{
   res.json({...dash,markets:marketRows,liveMarkets:live.rows(),command:{alerts:relevant,
     ai:!as.active?'Pauza':agent.router.status().automatic?'Aktywne':'Tryb reguł',
     knowledge:!ks.enabled?'Pauza':ks.error?'Błąd':ks.latest?.guard?.pause?'Wstrzymany':ks.ready?'Gotowy':'Start'},status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
-    version:process.env.GP_RELEASE||'dev',revision:'Intelligence, Live Data & Visual Experience'});
+    version:process.env.GP_RELEASE||'dev',revision:'Statistical & Analytical Intelligence v0.3.1'});
 });
 let cachedCoverage;
 app.get('/api/coverage',(req,res)=>{

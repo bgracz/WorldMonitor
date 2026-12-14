@@ -1,4 +1,4 @@
-import {reliability} from './outcomes.mjs';
+import {auditWindows,reliability} from './outcomes.mjs';
 import {classifyResult} from './quality.mjs';
 import {assessment} from './alerts.mjs';
 import {pool,relevance} from './relevance.mjs';
@@ -551,7 +551,9 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const planned=db.prepare(`SELECT kind,scope,due,error,priority FROM intel_jobs WHERE state='waiting'
       AND kind IN ('rank','event','region','country','pair','brief','analyst') ORDER BY due,priority DESC LIMIT 1`).get()??null;
     const processed=daily.find(x=>x.day===Math.floor(t/DAY))?.processed??0;
-    if(!qualityWindow||t-qualityWindow.to>60000)qualityWindow=reliability(db,t-DAY,t+1);
+    if(!qualityWindow||t-qualityWindow.to>60000)qualityWindow={
+      ...reliability(db,t-DAY,t+1),windows:auditWindows(db,t,Date.parse(env.GP_V031_EVIDENCE_AT??''))
+    };
     return {qualityWindow,screening:memory.metadata('screening',null),settings,current,jobs,daily,categories,premium:router.overview(),
       scheduling:{...selection.overview(t),waiting,planned,processed},
       lastActivity:memory.metadata('lastActivity',null),lastProcessing:memory.metadata('lastProcessing',null),

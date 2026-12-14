@@ -1,0 +1,140 @@
+import {useState} from 'react';
+import {Activity, ChartNoAxesCombined, GitBranch} from 'lucide-react';
+import {useRead} from './intelligence-data';
+import {number,stamp} from './model';
+import {knowledgeHref} from './knowledge';
+
+type Qualification='READY'|'LIMITED'|'INSUFFICIENT_HISTORY'|'DATA_QUALITY_ISSUE'|'UNSUPPORTED';
+type Series={id:string;target:string;name:string;source:string;unit:string;stamp:number;calendar:string;
+  profile:{status:Qualification;count:number;missing:number|null;completeness:number|null;issues:string[];revisions:number;publicationCount:number};
+  result:{value:number;period:number;change:{absolute:number;percentagePoints:number|null;elapsedDays:number}|null;
+    baseline:{median:number;mean:number;count:number};trend:{direction:string;slopePerDay:number;rSquared:number|null}}|null};
+type Signal={id:string;series:string;period:number;expires:number;status:string;url:string|null;method:string;
+  detail:{direction:string;value:number;unit:string;baseline:number;scale:number;standardized:number}};
+type Overview={enabled:boolean;flags:{reasoning:boolean};series:Series[];signals:Signal[];active:number;total:number;version:string;at:number};
+type History={rows:{period:number;end:number;value:number;quality:string;url:string|null}[];baseline:{median:number;from:number;to:number;count:number}|null};
+type Fact={id:string;label:string;entity:string;url:string;source:string;detail:string;value?:number;unit?:string;published?:number;scope:string};
+type Context={enabled:boolean;cutoff:number;facts:Fact[];knownOrigins:string[];links:{entity:string;supports:string[]}[];
+  issues:{kind:string;facts:string[]}[];gaps:string[];alternatives:string[];limit:string};
+const states:Record<Qualification,string>={
+  READY:'Gotowa',LIMITED:'Z ograniczeniami',INSUFFICIENT_HISTORY:'Za mało danych',
+  DATA_QUALITY_ISSUE:'Problem jakości danych',UNSUPPORTED:'Poza kontraktem'
+};
+const methodNames:Record<string,string>={'z-and-mad':'Odchylenie punktowe','sustained-z-and-mad':'Odchylenie utrzymujące się'};
+const issues:Record<string,string>={'different-values':'Różne wartości','incompatible-units':'Niezgodne jednostki',
+  'different-event-times':'Różne czasy zdarzenia','different-statuses':'Różne statusy',
+  'different-locations':'Różne lokalizacje','different-reported-causes':'Różne podane przyczyny'};
+const root='/api/statistics';
+const day=new Intl.DateTimeFormat('pl-PL',{timeZone:'UTC',dateStyle:'short'});
+const n=(x:number)=>number.format(x);
+const safeLink=(url?:string|null)=>typeof url==='string'&&/^https:\/\//.test(url)?url:undefined;
+
+function Chart({series,history}:{series:Series;history:History}) {
+  const values=history.rows;
+  if(values.length<2)return <p>Za mało pomiarów do wykresu.</p>;
+  const baseline=history.baseline;
+  const levels=values.map(p=>p.value);
+  const low=Math.min(...levels,baseline?.median??Infinity),high=Math.max(...levels,baseline?.median??-Infinity);
+  const from=values[0].period,to=values.at(-1)!.period;
+  const x=(t:number)=>6+(t-from)/(to-from||1)*588;
+  const y=(v:number)=>101-(v-low)/(high-low||1)*95;
+  const path=values.map((p,i)=>(i?'L':'M')+x(p.period).toFixed(2)+' '+y(p.value).toFixed(2)).join(' ');
+  return <figure className="stat-chart">
+    <svg viewBox="0 0 600 108" role="img" aria-label={'Historia · '+series.name}>
+      <path d={path} fill="none" stroke="var(--gp-chart)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+      {baseline&&<line x1={x(baseline.from)} x2={x(to)} y1={y(baseline.median)} y2={y(baseline.median)}
+        stroke="var(--gp-accent)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke"/>}
+    </svg>
+    <figcaption>{day.format(from)} – {day.format(to)} · zakres {n(low)} – {n(high)} {series.unit}
+      {baseline&&<> · Mediana odniesienia {n(baseline.median)} {series.unit} ({baseline.count} odczytów)</>}</figcaption>
+  </figure>;
+}
+
+function Reasoning({series}:{series:Series}) {
+  const {data,error}=useRead<Context>('/context?id='+series.id,0,root);
+  if(!data)return <p role="status">{error||'Odczyt pakietu…'}</p>;
+  if(!data.enabled)return <p>Warstwa rozumowania jest wyłączona.</p>;
+  const reference=(id:string)=>data.facts.find(f=>f.id===id)?.label||id;
+  return <div className="stat-context">
+    <p>Odcięcie · {stamp.format(data.cutoff)} · rozpoznane pochodzenia {data.knownOrigins.length}</p>
+    {data.facts.map(f=><div key={f.id}>
+      <a href={safeLink(f.url)} target="_blank" rel="noreferrer">{f.label}</a>
+      <small>{f.source} · {f.value!=null?n(f.value)+' '+f.unit:f.scope}</small>
+    </div>)}
+    {data.links.map(link=><p key={link.supports.join(' ')}>Wspólna encja w materiałach {link.supports.map(reference).join(' oraz ')}.</p>)}
+    {data.issues.map(issue=><p key={issue.facts.join(' ')}>{issues[issue.kind]||issue.kind} · {issue.facts.map(reference).join(' / ')}</p>)}
+    {[...data.gaps,...data.alternatives,data.limit].map(text=><p key={text}>{text}</p>)}
+  </div>;
+}
+
+function SeriesDetails({series,context}:{series:Series;context:boolean}){
+  const [analytical,setAnalytical]=useState(false);
+  const {data,error}=useRead<History>('/history?id='+series.id,0,root);
+  return <section className="panel stat-details">
+    <div className="panel-title"><h2><Activity size={16}/> {series.name}</h2><span>{states[series.profile.status]}</span></div>
+    <div className="intel-pad">
+      <p>{series.source} · {series.unit} · {series.profile.count} obserwacji · {series.profile.revisions} dodatkowych wersji</p>
+      <p>Zapełnienie kalendarza {series.profile.completeness===null?'—':n(series.profile.completeness*100)+'%'} · luki {series.profile.missing??'—'}</p>
+      {series.profile.issues.map(issue=><p key={issue} className="muted">{issue}</p>)}
+      <a className="outline" href={knowledgeHref(series.target)}>Dowody i zdarzenia w grafie</a>
+      {data?<><Chart series={series} history={data}/>
+        {series.result&&<p>Nachylenie {n(series.result.trend.slopePerDay)} {series.unit}/dzień · R² {series.result.trend.rSquared!==null?n(series.result.trend.rSquared):'—'}</p>}
+        <ol className="stat-records">{data.rows.slice(-6).reverse().map(p=>
+          <li key={p.period}><time>{day.format(p.period)}</time> <b>{n(p.value)} {series.unit}</b>
+            <a href={safeLink(p.url)} target="_blank" rel="noreferrer">Odczyt u dostawcy</a></li>)}</ol>
+      </>:<p role="status">{error||'Odczyt historii…'}</p>}
+      {context&&<button className="outline" aria-expanded={analytical} onClick={()=>setAnalytical(x=>!x)}><GitBranch size={16}/> Materiał dowodowy i powiązania</button>}
+      {analytical&&<Reasoning series={series}/>}
+    </div>
+  </section>;
+}
+
+export function StatisticsView(){
+  const {data,error}=useRead<Overview>('?view=overview',30_000,root);
+  const [selection,setSelection]=useState('');
+  if(!data)return <p role="status">{error||'Odczyt statystyk…'}</p>;
+  if(!data.enabled)return <p>Obliczenia statystyczne są wyłączone w tej instancji.</p>;
+  const qualified=data.series.filter(row=>row.profile.status==='READY');
+  const chosen=data.series.find(row=>row.id===selection);
+  return <div className="stat-view">
+    <section className="panel">
+      <div className="panel-title"><h2><ChartNoAxesCombined size={16}/>Kwalifikacja szeregów</h2><small>{stamp.format(data.at)}</small></div>
+      <div className="intel-pad">
+        <p>{data.series.length}/{data.total} sprawdzonych · {qualified.length} gotowych · {data.series.filter(x=>x.profile.status==='LIMITED').length} z ograniczeniami · {data.active} aktywnych sygnałów</p>
+        <div className="stat-entries">{data.series.map(series=><button key={series.id} className="outline" aria-pressed={series.id===selection} onClick={()=>setSelection(series.id)}>
+          <span>{series.name}<small>{series.source} · {states[series.profile.status]}</small></span>
+          <b>{series.result?n(series.result.value)+' '+series.unit:'—'}</b>
+        </button>)}</div>
+      </div>
+    </section>
+    {chosen&&<SeriesDetails key={chosen.id} series={chosen} context={data.flags.reasoning}/>}
+    <section className="panel">
+      <div className="panel-title"><h2>Historia sygnałów</h2><small>{data.version}</small></div>
+      <div className="intel-pad stat-signals">
+        {data.signals.length===0&&<p>Brak sygnałów spełniających kryteria.</p>}
+        {data.signals.map(signal=>{
+          const series=data.series.find(x=>x.id===signal.series);
+          return <div key={signal.id}><button className="outline" onClick={()=>setSelection(signal.series)}>{series?.name||signal.series}</button>
+            <p>{methodNames[signal.method]||signal.method} · {signal.status==='active'?'Aktywny':signal.status==='expired'?'Wygasły':'Zastąpiony'}
+              · {day.format(signal.period)} · {n(signal.detail.value)} {signal.detail.unit} wobec {n(signal.detail.baseline)} {signal.detail.unit}</p>
+            <a href={safeLink(signal.url)} target="_blank" rel="noreferrer">Dowód źródłowy</a></div>;
+        })}
+      </div>
+    </section>
+  </div>;
+}
+
+export function StatisticalQuality(){
+  const {data}=useRead<Overview>('?view=quality',30_000,root);
+  if(!data?.enabled)return null;
+  const usable=data.series.filter(x=>x.result);
+  const knownPeriods=data.series.reduce((sum,x)=>sum+x.profile.count,0);
+  const publication=data.series.reduce((sum,x)=>sum+x.profile.publicationCount,0);
+  return <section className="panel stat-quality" aria-label="Jakość wiedzy statystycznej">
+    <div className="panel-title"><h2>Jakość danych statystycznych</h2></div>
+    <div className="intel-pad">
+      <p>{usable.length} szeregów z obliczeniami · {data.active} aktywnych sygnałów · {publication}/{knownPeriods} pomiarów z zapisaną datą publikacji</p>
+      <small>Jakość powiązań i rozpoznane pochodzenia są dostępne w materiale dowodowym szeregu.</small>
+    </div>
+  </section>;
+}

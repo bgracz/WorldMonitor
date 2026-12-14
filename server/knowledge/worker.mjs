@@ -6,6 +6,7 @@ import { enforcePageBudget,resourceLimits } from './resources.mjs';
 import { reviseTradeMentions } from './corrections.mjs';
 import { knowledgeScheduler } from './scheduler.mjs';
 import { statisticsEngine } from '../statistics/engine.mjs';
+import { statisticalRead } from '../statistics/api.mjs';
 
 const db=new DatabaseSync(workerData.path);
 db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=350; PRAGMA cache_size=-${resourceLimits.workerCache*1024}; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=1048576; PRAGMA temp_store=MEMORY`);
@@ -16,7 +17,11 @@ parentPort.postMessage({ready:true});
 parentPort.on('message',options=>{
   if(options.request){
     let data;
-    try{data=options.path==='data'?summary(db):explore(db,options.path,options.query);}catch{}
+    try{
+      if(options.path==='data')data=summary(db);
+      else if(options.path.startsWith('stat-'))data=statisticalRead(db,options.path,options.query);
+      else data=explore(db,options.path,options.query);
+    }catch{}
     parentPort.postMessage({request:options.request,data});return;
   }
   try{parentPort.postMessage({result:scheduler.cycle(options)});}

@@ -1,7 +1,7 @@
 ## Aktywne prace v0.3.1
 
 Gałąź `feature/statistical-analytical-intelligence-v031` zaczyna od zweryfikowanego produkcyjnego `94878f4` i dokumentacyjnego `0a0c2c7`. Stan i kolejny krok znajdują się w [checkpointach v0.3.1](docs/v031-implementation-progress.md). Produkcja pozostaje na v0.3.0.
-Checkpoint F obejmuje US Treasury Fiscal Data. Następny krok to GUI, monitoring, limity i akceptacja przed przełączeniem.
+Checkpoint G obejmuje UI, monitoring i cele zasobów. Następny krok to akceptacja z kopią, migracja w izolacji i etapowy rollout.
 
 # Intelligence, Live Data & Visual Experience · feature/intelligence-live-data-visual-v030
 

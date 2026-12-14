@@ -3,7 +3,8 @@ import { dirname,join } from 'node:path';
 import { availableParallelism, freemem, loadavg, totalmem } from 'node:os';
 
 export const MiB=1024**2;
-export const thresholds={warning:1600*MiB,optimization:1800*MiB,limit:2048*MiB,sqlite:1792*MiB,
+const targetMiB=process.env.GP_DATA_TARGET_MIB==='2048'?2048:3072;
+export const thresholds={target:targetMiB*MiB,warning:1600*MiB,optimization:1800*MiB,limit:2048*MiB,sqlite:1792*MiB,
   reserve:96*MiB,stop:1952*MiB,minFree:750*MiB,shorten:1500*MiB};
 export const resourceLimits={memoryRatio:.80,memoryRecoveryMs:45000,minRam:160*MiB,slowCpu:55,mainCache:32,workerCache:16,
   worker:{maxOldGenerationSizeMb:96,maxYoungGenerationSizeMb:16,stackSizeMb:2},writeMs:90};

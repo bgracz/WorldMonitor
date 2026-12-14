@@ -63,7 +63,7 @@ def rotate_backups(root, approved):
     for name in sorted(set(approved)):
         shutil.rmtree(candidates[name])
 
-def plan(root, previous, db, keep=()):
+def plan(root, previous, db, keep=(), target_mib=3072):
     releases = (root/'releases').resolve()
     reasons = {(root/'current').resolve(strict=True): ['aktywny'], previous: ['poprzedni']}
     if (root/'current').resolve(strict=True) == previous:
@@ -89,8 +89,13 @@ def plan(root, previous, db, keep=()):
     amount = size+(wal.stat().st_size if wal.exists() else 0)
     free = shutil.disk_usage(root).free
     required = 2*amount+1536*MIB
+    operational = sum(p.stat().st_size for p in db.parent.rglob('*') if p.is_file())
+    target = target_mib*MIB
+    target_required = max(0,target-operational)+2*target+1536*MIB
     return dict(freeMiB=free//MIB,requiredMiB=(required+MIB-1)//MIB,admitted=free>required,
-        operationalBytes=sum(p.stat().st_size for p in db.parent.rglob('*') if p.is_file()),
+        operationalBytes=operational,targetOperationalMiB=target_mib,
+        targetRequiredFreeMiB=(target_required+MIB-1)//MIB,
+        targetAdditionalMiB=max(0,(target_required-free+MIB-1)//MIB),targetAdmitted=free>target_required,
         keepBackups=[p.name for p in backups[:2]],backupCandidates=[p.name for p in backups[2:]],
         backupReclaimBytes=reclaim(backups[2:]),rollbackBindings=bindings,
         protected={p.name:v for p,v in sorted(reasons.items())},releaseCandidates=[p.name for p in candidates],
@@ -100,11 +105,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('previous',type=Path)
     parser.add_argument('--keep',type=Path,action='append',default=[])
+    parser.add_argument('--target-mib',type=int,choices=(2048,3072),default=3072)
     parser.add_argument('--remove-backup',action='append',default=[],metavar='NAME',
                         help='Apply an administrator-approved removal of a named older deployment backup')
     args=parser.parse_args()
     result=plan(Path('/opt/globalpulse'),args.previous.resolve(strict=True),
-                Path('/var/lib/globalpulse/globalpulse.sqlite'),[p.resolve(strict=True) for p in args.keep])
+                Path('/var/lib/globalpulse/globalpulse.sqlite'),[p.resolve(strict=True) for p in args.keep],args.target_mib)
     print(json.dumps(result,ensure_ascii=False,indent=2))
     if args.remove_backup:
         rotate_backups(Path('/opt/globalpulse'),args.remove_backup)

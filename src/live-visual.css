@@ -2,11 +2,11 @@
   --panel:#111a20; --surface:#0b1318; --line:#2a3a43; --muted:#a0b1bc;
   --teal:#60dac9; --cyan:#83d6f1; --positive:#77d9a7; --warn:#f3be73; --danger:#ff8c91;
   --radius:5px;
-  background:#080f13; color:#e4edf1;
+  background:var(--gp-bg); color:#e4edf1;
   font-variant-numeric:tabular-nums;
 }
-body { background:#080f13; }
-.terminal { background:#080f13; }
+body { background:var(--gp-bg); }
+.terminal { background:var(--gp-bg); }
 .terminal :is(button,input,select,.panel,.outline,.segments,.stat) { border-radius:var(--radius); }
 .terminal :is(.panel,.kg-box,.intel-document,.premium-call) { background:var(--panel);border-color:var(--line);box-shadow:none; }
 .terminal .panel-title { min-height:40px;padding:7px 10px;background:#141f26; }
@@ -100,3 +100,27 @@ body { background:#080f13; }
 @media(prefers-reduced-motion:reduce) {
   .reading-value,.terminal .rotate { animation:none; }
 }
+
+/* GlobalPulse v0.3.1 palette. Category and status colours keep their own scale. */
+:root{--gp-bg:#080d14;--gp-panel:#101d29;--gp-line:#34495b;--gp-accent:#ffaa45;--gp-chart:#63d5f5;--gp-text:#f1f5f9;--gp-green:#79dda6;--gp-red:#ff9da7;background:var(--gp-bg);color:var(--gp-text)}
+:root,.terminal{--panel:var(--gp-panel);--surface:var(--gp-bg);--line:var(--gp-line);--teal:var(--gp-accent)}
+.terminal{background:var(--gp-bg);color:var(--gp-text)}
+.terminal .top,.terminal .panel-title,.terminal .filter,.terminal .tabs,.terminal .feed-country,.terminal .map-tools{background:var(--panel);border-color:var(--line)}
+.terminal .brand-icon{background:var(--panel);border-color:var(--line);box-shadow:none}
+.terminal .worldmap{background:var(--gp-bg)}
+.terminal .map-tools>button,.terminal .search,.terminal input,.terminal select,.terminal .segments{background:var(--gp-bg);border-color:var(--gp-line)}
+.terminal .tabs button.active,.work-panel-target{border-color:var(--gp-accent)}
+.terminal .positive{color:var(--gp-green)}.terminal .negative,.terminal .error{color:var(--gp-red)}
+.stat-view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat-view section,.stat-view p,.stat-quality{min-width:0;overflow-wrap:anywhere}
+.stat-view p,.stat-view small,.stat-quality p{line-height:1.55}
+.stat-view .stat-details a,.stat-context a,.stat-signals a{color:var(--gp-chart)}
+.stat-view .stat-entries{display:grid;gap:4px;margin-top:8px;max-height:430px;overflow:auto}
+.stat-entries button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;min-height:44px}
+.stat-entries button[aria-pressed=true]{border-color:var(--gp-accent)}
+.stat-view small,.stat-records a{display:block;color:var(--muted)}
+.stat-view .stat-details p,.stat-view .stat-signals p,.stat-context p{margin-block:5px}
+.stat-chart{margin:12px 0}.stat-chart svg{width:100%;height:auto}.stat-chart figcaption{color:var(--muted)}
+.stat-records{list-style:none;padding:0;display:grid;gap:6px}.stat-records li,.stat-signals>div,.stat-context>div{border-top:1px solid var(--line);padding-block:7px}
+.stat-quality{margin-bottom:10px}
+@media(max-width:850px){.stat-view{grid-template-columns:minmax(0,1fr)}}
