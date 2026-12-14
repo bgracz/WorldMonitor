@@ -1,5 +1,7 @@
 # Intelligence, Live Data & Visual Experience · feature/intelligence-live-data-visual-v030
 
+Hotfix PortWatch produkcyjnie od 14.12.2026 07:33 CET, commit 552b9ef263b6213ef834dd2caa2e8b91d0e412e6. Powtórzenie niezmienionych pomiarów odświeża termin ważności i zachowuje rowid oraz kolejkę. Test izolowany na 2099 rekordach z produkcji wykazał 2099 → 0 nowych wpisów przy powtórzeniu. 185/185, HTTPS 200 i API 401. Rollback do b6940f9 przez /opt/globalpulse/pre-portwatch-dedupe-v030/previous i settings.
+
 Produkcja 13.12.2026 od 21:15 CET, commit b6940f9260b3fde62e31defe8d03c1a2127aabc1. Pierwsze przełączenie 21:10:51 CET. 184 testy, build z TypeScript i Chromium 1440, 1920 i emulacja iPhone 390 px. HTTPS i ochrona API sprawdzone z Mikrusa. Nowy katalog wydania i kopia w /opt/globalpulse/pre-live-visual-v030. Procedura powrotu w docs/quality-reliability.md.
 
 Weekly z 13.12 zakończony obcięciem #126. Jedyna kontrolowana próba #130 rozliczona na 0,00081639 USD, odrzucona z powodu pustego summary. Wdrożono weekly-v3 z wymaganym obiektem i testami. Oryginał oraz odrzucona próba zachowane. Kolejna generacja zgodnie z harmonogramem. Coinbase 5 par USD potwierdzonych na VPS. PortWatch 2071 portów (1004 zero) i 28 cieśnin (2 zero), dobowe odczyty 4 i 6 grudnia. Daty z dostawcy. Pozostałe klasy aktywów używają oficjalnych danych okresowych. Osobny punkt odniesienia do obserwacji od 21:15:26 CET. Szczegóły w docs/quality-reliability.md.
