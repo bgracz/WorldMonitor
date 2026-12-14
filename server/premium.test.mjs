@@ -391,7 +391,7 @@ test('Near the protected budget floor a large Analyst request falls back to a co
   assert.ok(router.overview().balance.spent<=1e9);
 });
 
-test('Scheduled briefing uses at most one extra slot after restart, preserves first diagnostic and links retry',async t=>{
+test('Scheduled briefing waits through cooldown and uses at most one extra slot after restart',async t=>{
   let time=Date.UTC(2026,11,11,20),tries=0;
   const fixture=setup(t,{time,predict:body=>{
     if(JSON.parse(body.messages[1].content).task==='test')return validResponse();
@@ -409,10 +409,16 @@ test('Scheduled briefing uses at most one extra slot after restart, preserves fi
   const id='brief:evening:2026-12-11';
   agent.job({id:'c',kind:'cluster'});
   agent.job({id,kind:'brief',scope:'evening',payload:{mode:'evening',at:time}});
+  store.db.prepare("INSERT INTO intel_premium_meta VALUES ('backoff',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+    .run(JSON.stringify({until:time+45_000,at:time,hits:1}));
   await agent.tick({scheduler:false});
+  assert.equal(tries,0);
+  assert.equal(agent.memory.documents({kind:'brief',before:time+1}).length,0);
+  time+=60000;
+  await make().tick({scheduler:false});
   assert.equal(tries,1);
   assert.equal(agent.operations().premium.history[0].diagnostic.issue,'schema.missing_field');
-  time+=60000;
+  time+=110000;
   const resumed=make();
   await resumed.tick({scheduler:false});
   assert.equal(tries,2);

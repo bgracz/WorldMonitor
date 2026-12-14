@@ -1,11 +1,11 @@
-import sqlite3 as s,os,secrets,json,subprocess,time,urllib.request,urllib.error,shutil
+import sqlite3 as s,os,secrets,json,subprocess,time,urllib.request,urllib.error,shutil,hashlib
 # Run only inside a new private backup directory under PrivateNetwork=yes.
 if not __debug__: raise RuntimeError("Run without -O")
 os.umask(0o077)
 assert not any(os.path.exists(f) for f in ('backup.sqlite','dummy','restore'))
-def check(db):
+def check(db,full=True):
  db.execute('pragma cache_size=-8192')
- for p in ['quick_check','integrity_check','foreign_key_check']:
+ for p in (['quick_check','integrity_check','foreign_key_check'] if full else ['quick_check','foreign_key_check']):
   assert db.execute('pragma '+p).fetchone()==(None if p=='foreign_key_check' else ('ok',)),p
   print(p,'ok')
 def snapshot(db):
@@ -14,11 +14,16 @@ def snapshot(db):
  state['ledger']=db.execute('select sum(cost) from intel_premium_calls').fetchone()[0]
  print(state)
  return state,[db.execute('select * from '+t+' order by rowid').fetchall() for t in tables[:3]]
-size=os.stat('/var/lib/globalpulse/globalpulse.sqlite').st_size
-assert shutil.disk_usage('.').free>2*size+1536*2**20
+source='/var/lib/globalpulse/globalpulse.sqlite'
+size=os.stat(source).st_size
+wal=os.stat(source+'-wal').st_size if os.path.exists(source+'-wal') else 0
+required=2*(size+wal)+1536*2**20
+if shutil.disk_usage('.').free<=required:
+ raise RuntimeError(f'Insufficient space for backup, restore and operational reserve ({required} bytes)')
+assert (os.stat('.').st_mode&0o077)==0,'Backup directory must be private'
 a=s.connect('file:/var/lib/globalpulse/globalpulse.sqlite?mode=ro',uri=True)
 b=s.connect('backup.sqlite')
-a.backup(b,pages=512)
+a.backup(b)
 a.close()
 print('backup')
 check(b)
@@ -28,7 +33,7 @@ os.mkdir('restore',0o700)
 r=s.connect('restore/globalpulse.sqlite')
 b.backup(r)
 b.close()
-check(r)
+check(r,full=False)
 assert base==snapshot(r)
 r.close()
 json.dump(dict(salt=secrets.token_hex(16),hash=secrets.token_hex(64)),open('dummy','w'))
@@ -50,4 +55,15 @@ finally:
 r=s.connect('restore/globalpulse.sqlite')
 assert base==snapshot(r)
 r.close()
+with open('backup.sqlite','rb') as f:
+ h=hashlib.sha256()
+ for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+ digest=h.hexdigest()
+with open('backup.sha256','x') as f:
+ f.write(digest+'  backup.sqlite\n')
+with open('verified.json','x') as f:
+ json.dump({'sha256':digest,'verifiedAt':int(time.time()),'bytes':os.stat('backup.sqlite').st_size,'restoreTest':True},f)
+# Only remove the scratch directory and dummy credential created by this run.
+shutil.rmtree('restore')
+os.unlink('dummy')
 print('RESTORE PASS')

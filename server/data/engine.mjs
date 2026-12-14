@@ -4,7 +4,7 @@ import {privateJobs,files,ComtradeError} from './licensed.mjs';
 import {lists,readList} from './lists.mjs';
 import {stage,install} from './store.mjs';
 import {transaction} from '../knowledge/storage.mjs';
-import {guardDecision,systemSample,thresholds} from '../knowledge/resources.mjs';
+import {makeResourceGuard,systemSample,thresholds} from '../knowledge/resources.mjs';
 
 export const jobs=[...publicJobs(),...lists,...files,...privateJobs()];
 function credential(j){
@@ -35,9 +35,10 @@ export function dataEngine(store,path){
  const shared=db.prepare("SELECT sum(n) n FROM dx_usage WHERE source IN ('GIE ALSI','GIE AGSI') AND day>=?");
  const family=s=>s.startsWith('GIE ')?'GIE':s;
  const lock=new Set();
+ const protectResources=makeResourceGuard();
  function offer(now){
   if(!store.canWrite()||db.prepare('SELECT count(*) n FROM dx_pending').get().n>600)return [];
-  const sample=systemSample(path),guard=guardDecision(sample);
+  const sample=systemSample(path),guard=protectResources(sample,now);
   if(guard.pause)return [];
   const selected=new Set(),out=[];
   for(const history of [false,true]){
@@ -57,7 +58,7 @@ export function dataEngine(store,path){
      lock.add(family(source));
      try{await pull(j,s,history);}finally{lock.delete(family(source));}
     }});
-    if(out.length>=(history?1:2))break;
+    if(out.length>=(history||guard.memory.stage>=3?1:2))break;
    }
   }
   return out;

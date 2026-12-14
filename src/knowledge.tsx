@@ -35,7 +35,9 @@ type TimelineRow={kind:string;at:number;entity:string;title:string;subject?:stri
 type Subgraph={start:string;target?:string;nodes:Node[];edges:Edge[];path:string[];truncated:boolean};
 type Insight=Pick<Edge,'id'|'a'|'b'|'type'|'reason'|'status'|'quality'|'updated'>&{aName:string;bName:string};
 type Sample={disk:{sqlite:number;wal:number;shm:number;other:number;total:number;free:number};available:number;ramTotal:number;rss:number;
-  memoryMax?:number;memoryCurrent?:number;memoryPeak?:number;cpu?:number;cpuPercent?:number;cores:number;load:number;threadHeap:number;loopDelay:number;queue:number;lag:number};
+  memoryMax?:number;memoryHigh?:number;memoryCurrent?:number;memoryPeak?:number;
+  memoryStat?:Record<string,number|null>;memoryEvents?:Record<string,number|null>;memoryPsi?:{some:number;full:number};
+  hostMemoryPsi?:{some:number;full:number};cpu?:number;cpuPercent?:number;cores:number;load:number;threadHeap:number;loopDelay:number;queue:number;lag:number};
 type Summary={at:number;sample:Sample;counts:{type:string;n:number}[];usage:{area:string;bytes:number}[]|null;entities:number;observations:number;
   valuable:number;contested:number;unresolved:number;sources:number;indexBytes:number|null;freePages:number};
 type Operations={summary:Summary|null;ready:boolean;error?:string;task?:{started:number};settings:{profile:string;paused:boolean};context:boolean;version:string;revision:string;release:string;
@@ -43,7 +45,7 @@ type Operations={summary:Summary|null;ready:boolean;error?:string;task?:{started
   profiles:Record<string,{batch:number}>;resourceLimits:{memoryRatio:number;minRam:number;slowCpu:number;mainCache:number;workerCache:number;worker:{maxOldGenerationSizeMb:number;maxYoungGenerationSizeMb:number}};
   retention:{events:number;observations:number;analyses:number;briefings:number;eventLimit:number};
   latest?:{sample:Sample;summary?:Summary;task:string;progress?:{anchor:number;phase:number;index:number;processed:number;cursor:[number,number]};count:number;olderQuotes?:{processed:number;done:boolean};batchMs?:number;
-    guard:{storage:string;resource:string;pause:boolean};maintenance?:{at:number;recovered:number}};
+    guard:{storage:string;resource:string;pause:boolean;memory?:{stage:number;reason:string;working?:number;pausedAt?:number;pauseMs?:number;lastResume?:number;recovering?:boolean;deltas?:Record<string,number>}};maintenance?:{at:number;recovered:number}};
   disk:{day:number;disk:number;cpu?:number;rss:number;valuable:number}[];
   daily:{day:number;processed:number;added:number;updated:number;rejected:number;contested:number;elapsed_ms:number;batches:number}[]};
 
@@ -272,6 +274,10 @@ export function KnowledgeOperations() {
     <p className={stats.error?'error':''}>{stats.error||'Odczyt stanu workera…'}</p></section>;
   const latest=x.latest,sample=latest?.sample||x.summary?.sample,summary=latest?.summary||x.summary,progress=latest?.progress;
   const dayData=x.disk;
+  const mem=latest?.guard.memory;
+  const stat=sample?.memoryStat;
+  const psi=sample?.memoryPsi;
+  const events=sample?.memoryEvents;
   const delta=(distance:number)=>{
     const end=dayData.at(-1),start=end&&dayData.find(r=>r.day===end.day-distance);
     return end&&start?end.disk-start.disk:null;
@@ -285,9 +291,17 @@ export function KnowledgeOperations() {
     ['Pozostałe pliki / indeksy',sample?mib(sample.disk.other)+' / '+mib(summary?.indexBytes??undefined):'—'],
     ['Wolne miejsce VPS',mib(sample?.disk.free)],['Zmiana od wczoraj / tygodnia',day==null&&week==null?'Za mało pomiarów':mib(day??undefined)+' / '+mib(week??undefined)],
     ['Prognoza według trendu tygodnia',forecast],
-    ['Pamięć cgroup / limit',mib(sample?.memoryCurrent)+' / '+mib(sample?.memoryMax)],
-    ['RSS procesu',mib(sample?.rss)],
-    ['Spowolnienie CPU / pauza RAM',x.resourceLimits.slowCpu+'% / '+Math.round(x.resourceLimits.memoryRatio*100)+'% cgroup'],
+    ['Pamięć całej usługi · pomiar',mib(sample?.memoryCurrent)],
+    ['MemoryHigh / MemoryMax · limity',mib(sample?.memoryHigh)+' / '+mib(sample?.memoryMax)],
+    ['Szczyt cgroup',mib(sample?.memoryPeak)],
+    ['RSS procesu / pamięć anonimowa cgroup',mib(sample?.rss)+' / '+mib(stat?.anon??undefined)],
+    ['Szacowana pamięć robocza cgroup',mib(mem?.working)],
+    ['Cache plików · aktywny / nieaktywny',mib(stat?.active_file??undefined)+' / '+mib(stat?.inactive_file??undefined)],
+    ['Pamięć plikowa / pamięć jądra',mib(stat?.file??undefined)+' / '+mib(stat?.kernel??undefined)],
+    ['PSI cgroup · some / full · 10 s',psi?number.format(psi.some)+'% / '+number.format(psi.full)+'%':'—'],
+    ['PSI VPS · some / full · 10 s',sample?.hostMemoryPsi?number.format(sample.hostMemoryPsi.some)+'% / '+number.format(sample.hostMemoryPsi.full)+'%':'—'],
+    ['Zdarzenia cgroup · high / max / OOM / kill',events?['high','max','oom','oom_kill'].map(k=>events[k]??'—').join(' / '):'—'],
+    ['Próg spowolnienia CPU',x.resourceLimits.slowCpu+'%'],
     ['Worker V8 · old / young',x.resourceLimits.worker.maxOldGenerationSizeMb+' / '+x.resourceLimits.worker.maxYoungGenerationSizeMb+' MiB'],
     ['Cache SQLite · aplikacja / worker',x.resourceLimits.mainCache+' / '+x.resourceLimits.workerCache+' MiB'],
     ['SQLite max / rezerwa',mib(x.thresholds.sqlite)+' / '+mib(x.thresholds.reserve)],
@@ -301,6 +315,9 @@ export function KnowledgeOperations() {
     ['Pamięć workera / RAM dostępny',mib(sample?.threadHeap)+' / '+mib(sample?.available)],['CPU / limit cgroup',sample?.cpuPercent==null?'—':sample.cpuPercent.toFixed(1)+'% / '+(sample.cpu==null?'—':(sample.cpu*100)+'%')],
     ['Load / opóźnienie event loop',sample?sample.load.toFixed(2)+' / '+sample.loopDelay.toFixed(0)+' ms':'—'],
     ['Storage Guard',latest?.guard.storage||'Pomiar w toku'],['Resource Guard',latest?.guard.resource||'Pomiar w toku'],
+    ['Przyczyna · pamięć',mem?mem.reason+(mem.recovering?' · stabilizacja':''):'—'],
+    ['Bieżąca pauza pamięci',mem?.pauseMs!=null?Math.floor(mem.pauseMs/1000)+' s':'—'],
+    ['Ostatnie automatyczne wznowienie po pauzie RAM',formatDate(mem?.lastResume)],
     ['Kolejka / opóźnienie',sample?number.format(sample.queue)+' / '+Math.round(sample.lag/1000)+' s':'—'],
     ['Worker',x.error|| (x.settings.paused?'Wstrzymany':x.task?'Przetwarza partię':latest?.task||'Uruchamianie')],
     ['Rekonstrukcja',progress?(progress.phase>=3?'Zakończono':([7,30,90][progress.phase]+' dni w toku'))+' · '+number.format(progress.processed):'Oczekuje'],

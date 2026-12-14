@@ -470,3 +470,7 @@ Stan źródeł, koszt i zachowana kopia są opisane powyżej.
 Uzupełnienie z zachowanych notowań zakończyło się po 4 921 rekordach.
 Końcowy odczyt wykazał pustą kolejkę, 30 005 encji, 50 694 relacje,
 13 866 obserwacji i nadal 50 prób PREMIUM. SQLite quick_check poprawny.
+
+## Post-Audit Production Validation & Resource Optimization
+
+Gałąź `feature/post-audit-validation-v030`, produkcyjna podstawa `552b9ef263b6213ef834dd2caa2e8b91d0e412e6`. Raport [Post-Audit Validation](docs/post-audit-validation.md) zawiera przedziały pomiaru, 13 ustaleń, jakość dokumentów, wnioski dla v0.3.1 i plan zasobów. Limit VPS 1 GiB, systemd 448/512 MiB i CPU 70%, jeden worker BALANCED. Zmieniono ocenę presji RAM, wyświetlanie danych cgroup, odroczenie briefingu przy chwilowym cooldown i zabezpieczenia kopii. Brak migracji SQLite. Zachowano budżet AI i poświadczenia. W razie cofnięcia użyć `/opt/globalpulse/pre-post-audit-v030/previous` oraz kopii `settings`, pozostawiając nowszą bazę, kolejki i rejestr kosztów. Przy samym rollout zmienia się wyłącznie GP_RELEASE, atomowy symlink current i stan procesu systemd.

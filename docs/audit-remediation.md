@@ -26,3 +26,7 @@ Punkt odniesienia to [AUDIT.md](../AUDIT.md) z załącznikami. Zmiany w server/ 
 * NOT VERIFIED obejmuje długookresową wydajność, równoległe zimne odczyty i pełne koszty zapisu każdej kategorii. Zmierzyć co najmniej 7–14 dni bez pierwszego importu, porównać dbstat, WAL, plany SQL, czas p95 i event loop na kopii. Oddzielić przyrost bieżący od uzgodnienia. Nie symulować zapełnienia ani przerywać transakcji na VPS.
 
 **NO-GO dla rozpoczęcia v0.3.1 w tej chwili.** Najpierw dopuścić konkretne serie po kontroli PIT i kompletności, potwierdzić pojemność i próbę jakości. Nie używać interpretacji jako etykiet prawdy. Bez zmian kolejności roadmapy.
+
+## Weryfikacja po audycie · 14.12.2026
+
+Zobacz [pomiary i status wszystkich 13 ustaleń](post-audit-validation.md). Dwa równe okna mają po 20 h 43 min. Sejsmologia spadła z 31/34 do 0/15 dokumentów zdarzeniowych modelu i z 61,81% do 5,25% kosztu. Użyteczność analiz, koszt odrzuceń i wyniki tygodniowych briefingów pozostają otwarte. Weryfikacja wykryła przedwczesne przejście wieczornego briefingu na raport lokalny w trakcie chwilowej przerwy dostawcy. Poprawka odracza wykonanie w granicach tego samego okna. Resource Guard korzysta z pamięci roboczej, PSI, cgroup i rezerwy VPS.

@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { buildGraph } from './graph.mjs';
 import { DAY,state,transaction,VERSION } from './storage.mjs';
 import { snapshotLayers } from './normalization.mjs';
-import { thresholds,MiB,systemSample,guardDecision,profiles,resourceLimits,retention } from './resources.mjs';
+import { thresholds,MiB,systemSample,makeResourceGuard,profiles,resourceLimits,retention } from './resources.mjs';
 
 const HOUR=3_600_000;
 const inputs={event:['events','ts'],group:['intel_groups','last'],quote:['quotes','ts'],
@@ -31,6 +31,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
   let previousCpu=null;
   let batchMs=0;
   let guardReason=null;
+  const protectResources=makeResourceGuard();
   let nextPressureCheck=0,pagePressure=false;
   const statsOfWork={cycles:0,milliseconds:0,records:0};
 
@@ -201,7 +202,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
   function cycle({loopDelay=0,maintenance=false,forceSummary=false}={}) {
     const t=now();
     const sample=makeSample(t,loopDelay);
-    const guard=guardDecision({...sample,cpu:sample.cpuPercent,loopDelay});
+    const guard=protectResources({...sample,cpu:sample.cpuPercent,loopDelay},t);
     if(guard.resource!==guardReason) {
       if(guard.resource!=='normal')console.info('Knowledge Guard:',guard.resource);
       guardReason=guard.resource;
@@ -227,7 +228,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
       if(date.hour==='03')saved.set('daily',civil);
     } else if(!settings.paused&&!guard.pause) {
       if(sample.queue) {
-        task='nowe dane';count=live(guard.resource==='normal'?profile.batch:profiles.ECO.batch,t);
+        task='nowe dane';count=live(Math.max(1,Math.floor(profile.batch*guard.batchScale)),t);
       } else if(guard.backfill&&!pressure) {
         count=history(profile.batch,t);
         if(count)task='historia';
@@ -238,7 +239,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
     if(!guard.pause&&(forceSummary||t-lastSample>(lastSample?3600_000:300_000)))summary=stats(sample,t);
     try{if(sample.disk.total<thresholds.stop&&sample.disk.free>thresholds.minFree)observe(t,sample,task,count,guard,settings.paused,batchMs);}catch(e){if(e.errcode!==5)throw e;}
     return {t,sample,guard,settings,task,count,summary,maintenance:saved.get('maintenance'),
-      progress:saved.get('backfill'),olderQuotes:saved.get('backfill-quotes-730-v1'),batchMs,work:{...statsOfWork},delay:guard.pause?15_000:task==='oczekiwanie'?8_000:profile.delay};
+      progress:saved.get('backfill'),olderQuotes:saved.get('backfill-quotes-730-v1'),batchMs,work:{...statsOfWork},delay:guard.pause?15_000:task==='oczekiwanie'?8_000:Math.max(profile.delay,guard.memory.stage>=4?6000:guard.memory.stage>=3?3000:0)};
   }
   return {cycle,reconcile,history,olderQuotes,live,graph,stats};
 }
