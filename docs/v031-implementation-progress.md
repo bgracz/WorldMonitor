@@ -7,7 +7,7 @@ Gałąź startuje od `0a0c2c7`, który dodaje wyłącznie dokumentację do tego 
 | --- | --- |
 | A · Fundamenty | Zakończono WIP. Próbka Mikrusa, tożsamość szeregu, PIT, migracja i flagi przeszły kontrole. |
 | B · Statystyka | Kod i testy WIP. Metody, rejestr, integracja worker. Akceptacja wydajności pozostaje w H. |
-| C · Reasoning | Oczekuje. Ograniczony odczyt dowodów i kontekstu prawidłowego czasowo. |
+| C · Reasoning | Kod i testy WIP. Pakiety z ograniczonym wyszukiwaniem, metadanymi i rozbieżnościami. |
 | D · Reliability | Oczekuje. Fakty z trwałymi identyfikatorami, walidacja punktów i rekonstrukcje regresji. |
 | E · Briefingi | Oczekuje. Trzy dotychczasowe terminy i nowe pakiety w obecnych pulach. |
 | F · Źródła | Oczekuje. Kwalifikacja pierwotnych dostawców i aktywacja po sprawdzeniu pełnej ścieżki. |
@@ -27,3 +27,7 @@ Następny krok etapu B: dodać obliczenia bez użycia ostatniego punktu w baseli
 ## Etap B · statystyka w workerze
 
 Gotowy kod obliczeń `server/statistics/methods.mjs`, rejestr `engine.mjs`, wpięcie workera przez `server/{index,knowledge/controller,knowledge/worker,knowledge/scheduler}.mjs`. Flaga jest domyślnie wyłączona. Regresje obejmują arytmetykę, zero, PIT, zmiany po rewizji, brak fałszywych alertów przy stałej bazie, wznowienie i deduplikację. Szczegóły okien w dokumentacji. Produkcja, migracja i flagi bez zmian. Następny krok etapu C to ograniczony pakiet rozumowania z dowodami, nadrzędnym odcięciem, statystyką i wykrywaniem sprzeczności. Obciążenie końcowe i akceptacja z reprezentatywną kopią pozostają w H.
+
+## Etap C · kontekst i powiązania
+
+Gotowy kod `server/reasoning/packet.mjs` i testy `server/reasoning.test.mjs`. Agent wykorzystuje ustrukturyzowane wyniki i ogranicza płatne wywołania bez materiału, gdy flaga jest aktywna. Pakiet odróżnia pomiar, materiał źródłowy, rozbieżność i wspólną encję. Nie gwarantuje kompletności rewizji starszych wzmianek. Dokumentacja w [Intelligence Reasoning](intelligence-reasoning.md). Testy Reasoning, Analyst i Router bez płatnych połączeń. Produkcja bez zmian. Następny krok etapu D to warunkowy kontrakt cytowania faktów i niezależna weryfikacja publikacji po stronie aplikacji.

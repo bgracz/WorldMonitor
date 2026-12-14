@@ -1,0 +1,9 @@
+# Intelligence Reasoning v0.3.1
+
+`GP_REASONING=1` wymaga `GP_STATISTICS=1`. Pakiet reasoningu działa w istniejących ścieżkach analizy i Analyst. Nie tworzy kolejki zapytań i może zatrzymać automatyczne wywołanie bez odpowiedniego odniesienia, nowej relacji lub rozbieżności. Selekcja sprawdza pakiety dla najwyżej ośmiu kandydatów przed rezerwacją wywołania. Pilne alerty działają oddzielnie. Etap E włącza pakiet w briefingach.
+
+Pakiet pobiera typowane wzmianki grafu według podmiotu, źródło i enkapsulowany fragment dowodu po ograniczeniu dostępności, publikacji i indeksacji. Przeszukuje starsze wzmianki dla najwyżej sześciu encji przez indeks kg_mentions_recent. Kontekst liczbowy używa ostatnich obliczeń z tego samego SQLite, z odcięciem czasowym zapisu i aktualności. Wybiera zgodny cel, pytanie lub znaczący wskaźnik w przekroju briefingowym. Dowód statystyczny wnosi bieżący pomiar, okno odniesienia, trend, zmianę i ograniczenia. Dla tej samej encji, definicji, częstotliwości i okresu odczytuje ograniczoną liczbę odczytów innych dostawców. Rozbieżność jest kandydatem do weryfikacji. Nie potwierdza ona zgodności metodologii.
+
+Fingerprint i origin odróżniają kopię oraz brak pewności o pochodzeniu. Pakiet ma do 14 faktów, trwałe identyfikatory F, osobne połączenia, rozbieżności, dane historyczne i brakujące podstawy. Wspólna encja opisuje powiązanie materiałów. Niezależność nigdy nie wynika wyłącznie z innego wydawcy. Zwykłe współwystąpienie nie staje się przyczynowością. Obsługiwane rozbieżności wymagają rozpoznanego wspólnego predykatu i okresu. Kontekst sprzed wyznaczonego punktu może być niepełny, gdy wersja wzmianek lub gotowych obliczeń została nadpisana. Algorytm odrzuca wiedzę powstałą po punkcie odcięcia.
+
+Regresje używają rzeczywistego schematu SQLite i atrap źródeł. Sprawdzają dopasowanie podmiotu, brak przecieku przyszłej publikacji, duplikaty oraz brak wartości analitycznej bez odpowiedniego materiału.

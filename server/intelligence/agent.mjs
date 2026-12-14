@@ -13,6 +13,8 @@ import { makeProcessing,tokens } from './events.mjs';
 import { makeRouter,redact,MODEL } from './router.mjs';
 import { makeSelection,related } from './selection.mjs';
 import { safeGraphContext,graphConnections } from '../knowledge/context.mjs';
+import { intelligenceFlags } from '../statistics/policy.mjs';
+import { evidenceFromPacket,reasoningPacket } from '../reasoning/packet.mjs';
 
 const windows={ECO:{processing:15,analysis:60,regions:360,n:1},BALANCED:{processing:10,analysis:30,regions:180,n:3},INTENSIVE:{processing:5,analysis:15,regions:120,n:5}};
 const tz=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',
@@ -75,6 +77,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   const router=makeRouter(db,{env,fetcher,now,canWrite});
   router.backfill();
   const selection=makeSelection(memory);
+  const flags=intelligenceFlags(env);
   const retention=Math.max(14,Math.min(dataRetention.analyses,Number(env.GP_AI_RETENTION_DAYS)||dataRetention.analyses));
   let running=false,stopped=false,lastPrune=0,lastBriefPlan=0;
   if(auto) db.exec("UPDATE intel_jobs SET state='waiting',started=NULL WHERE state='running';");
@@ -82,6 +85,19 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   const job=(job)=>memory.enqueue({...job,priority:job.priority??rank[job.kind]??20,now:now(),due:job.due??now()});
   const done=(kind,scope)=>memory.documents({kind,scope,limit:1})[0];
   const scopeEvidence=(groups,max=18)=>uniqEvidence(groups.flatMap(g=>g.evidence.slice(0,groups.length>10?1:3)),max);
+  function enrich(spec,at) {
+    if(!flags.reasoning||spec.packet||spec.kind==='brief')return spec;
+    let packet;
+    try {
+      packet=reasoningPacket(db,{scope:spec.scope,groups:spec.sections?.group,
+        question:spec.job.payload.question??spec.title,cutoff:at});
+    }catch{
+      packet={version:'reasoning-v1',cutoff:at,facts:[],useful:false,gaps:['Brak gotowego materiału analitycznego.']};
+    }
+    const derived=evidenceFromPacket(packet).slice(0,6);
+    const evidence=uniqEvidence([...derived,...spec.evidence]);
+    return {...spec,packet,evidence,sections:{...spec.sections,reasoning:{...packet,facts:packet.facts.map(({detail,...fact})=>fact)}}};
+  }
   function quoteRows(end,start=end-2*DAY) {
     return Object.entries(markets).flatMap(([symbol,url])=>{
       const last=db.prepare('SELECT ts,value,source FROM quotes WHERE symbol=? AND ts<=? AND fetched<=? ORDER BY ts DESC LIMIT 1').get(symbol,end,end);
@@ -132,6 +148,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     memory.stats(kind==='brief'?'briefs':'analyses',1,now());
   }
   async function completeDocument(spec) {
+    spec=enrich(spec,now());
     const {job:j,kind,scope,title,cat,country,start,end,context=[],cacheKey,review}=spec;
     if(db.prepare('SELECT 1 FROM intel_document WHERE id=?').get(j.id))return;
     if(cacheKey&&kind==='answer') {
@@ -144,12 +161,12 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
       }
     }
     const briefing=kind==='brief';
-    const evidence=briefing||spec.exact?spec.evidence:safeGraphContext(db,spec,now());
+    const evidence=briefing||spec.exact||spec.packet?spec.evidence:safeGraphContext(db,spec,now());
     const retryOf=j.payload.retryOf;
     const callKind=kind==='analysis'?'event':kind==='country'?'country':j.kind;
     const report=j.kind==='brief'&&!j.payload.manual&&!retryOf?j.payload.mode:undefined;
     const expired=report&&j.payload.at&&Math.floor(j.payload.at/DAY)!==Math.floor(now()/DAY);
-    const ai=expired?{reason:'okno-briefingu-minęło'}:await router.analyze({kind:callKind,
+    const ai=expired?{reason:'okno-briefingu-minęło'}:spec.packet&&!spec.packet.useful?{reason:'brak-nowej-wartości'}:await router.analyze({kind:callKind,
       task:j.kind==='brief'?j.payload.mode:callKind,job:retryOf?(j.payload.original||j.id)+':retry':j.id,retryOf,reportAt:end,scheduled:!j.payload.manual,critical:review?.critical,report,
       groupId:review?.scope,target:{scope,title},question:j.payload.question??title,evidence,recent:context});
     if(report&&ai.id&&ai.cost!=null&&['błędny-schemat','odpowiedź-ucięta','pusta-odpowiedź','błędny-json'].includes(ai.reason)&&
@@ -197,16 +214,30 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     memory.setMeta('screening',{at:t,rows:[...stats].map(([key,n])=>[...JSON.parse(key),n])});
     const constrained=router.gate('event')?.reason==='okno-harmonogramu';
     if(constrained)ready.sort((a,b)=>Number(b.critical)-Number(a.critical)||b.score-a.score);
-    const head=ready[0];
+    let qualified=ready;
+    if(flags.reasoning){
+      qualified=ready.slice(0,8).flatMap(item=>{
+        const spec=enrich(eventSpec(j,item.group,item),t);
+        if(!spec.packet?.useful){selection.record(item,t,'brak-nowej-wartości');return [];}
+        const bonus=spec.packet.links.length+spec.packet.issues.length*3;
+        item.factors.kontekst+=bonus;
+        return [{...item,score:item.score+bonus,spec}];
+      }).sort((a,b)=>(constrained?Number(b.critical)-Number(a.critical):0)||b.score-a.score);
+    }
+    const head=qualified[0];
     if(!head)return {skip:'brak-istotnych-zmian'};
     const gate=router.gate('event',{critical:head.critical});
     if(gate) {
       selection.record(head,t,gate.reason);
       return postponement(j,gate)??{skip:gate.reason};
     }
-    const batch=[head,...ready.slice(1).filter(x=>related(head.group,x.group)).slice(0,2)];
-    if(batch.length===1)return completeDocument(eventSpec(j,head.group,head));
-    const specs=batch.map(item=>{const spec=eventSpec(j,item.group,item);return {...spec,evidence:safeGraphContext(db,spec,t)};});
+    const batch=[head,...qualified.slice(1).filter(x=>related(head.group,x.group)).slice(0,2)];
+    if(batch.length===1)return completeDocument(head.spec??eventSpec(j,head.group,head));
+    const specs=batch.map(item=>{
+      if(item.spec)return item.spec;
+      const spec=eventSpec(j,item.group,item);
+      return {...spec,evidence:safeGraphContext(db,spec,t)};
+    });
     const ai=await router.analyze({kind:'event',task:'event',job:j.id,scheduled:!j.payload.manual,critical:head.critical,
       question:'Oceń każdą grupę z osobna i uzasadnij znaczenie na podstawie jej dowodów.',
       groups:specs.map(s=>({id:s.scope,title:s.title,evidence:s.evidence}))});
