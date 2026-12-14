@@ -1,3 +1,7 @@
+## Aktywne prace v0.3.1
+
+Gałąź `feature/statistical-analytical-intelligence-v031` zaczyna od zweryfikowanego produkcyjnego `94878f4` i dokumentacyjnego `0a0c2c7`. Stan i kolejny krok znajdują się w [checkpointach v0.3.1](docs/v031-implementation-progress.md). Produkcja pozostaje na v0.3.0.
+
 # Intelligence, Live Data & Visual Experience · feature/intelligence-live-data-visual-v030
 
 Hotfix PortWatch produkcyjnie od 14.12.2026 07:33 CET, commit 552b9ef263b6213ef834dd2caa2e8b91d0e412e6. Powtórzenie niezmienionych pomiarów odświeża termin ważności i zachowuje rowid oraz kolejkę. Test izolowany na 2099 rekordach z produkcji wykazał 2099 → 0 nowych wpisów przy powtórzeniu. 185/185, HTTPS 200 i API 401. Rollback do b6940f9 przez /opt/globalpulse/pre-portwatch-dedupe-v030/previous i settings.
