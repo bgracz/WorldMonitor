@@ -172,6 +172,22 @@ test('weekly retry uses one automation credit and keeps the evening and Analyst 
 });
 import {contract} from './intelligence/contracts.mjs';
 import {validatePoints} from './intelligence/validation.mjs';
+test('Regional analysis cannot borrow an FAA weather cause from another airport',()=>{
+ const spec=contract('country');
+ const evidence=[
+  {id:'E2',source:'faastatus',title:'DFW · Ground Stop Programs',detail:'Dallas Fort Worth International Airport · STAFFING'},
+  {id:'E8',source:'faastatus',title:'MIA · Ground Stop Programs',detail:'Miami International Airport · thunderstorms'},
+  {id:'E9',source:'faastatus',title:'FLL · Ground Stop Programs',detail:'Fort Lauderdale Hollywood International Airport · thunderstorms'}
+ ];
+ const valid={text:'Zgłoszono zatrzymanie lotów w MIA z powodu burz.',refs:['E8']};
+ const demand={text:'W DFW wprowadzono ground stop z powodu problemów z personelem.',refs:['E2']};
+ const unsupported={text:'Wprowadzono programy ground stop w lotniskach DFW, MIA i FLL z powodu burz.',refs:['E2','E8','E9']};
+ const data={interpretation:[unsupported,valid,demand],hypotheses:[],uncertainties:[{text:'Brak danych o liczbie opóźnionych rejsów.',refs:['E2']}]};
+ const result=validatePoints(data,evidence,spec,Date.now(),[]);
+ assert.equal(result.issues[0]?.cause,'sprzeczna-przyczyna-FAA');
+ assert.deepEqual(result.result.interpretation,[valid,demand]);
+ assert.throws(()=>validatePoints({...data,interpretation:[unsupported]},evidence,spec,Date.now(),[]),{code:'brak-podstawy'});
+});
 test('weekly v3 requires a substantive summary object and preserves the report format',()=>{
  const spec=contract('weekly'),evidence=[{id:'E1',title:'Kontekst do sprawdzenia'}];
  assert.equal(spec.schema(['E1']).properties.summary.type,'object');

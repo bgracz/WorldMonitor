@@ -77,7 +77,7 @@ function validateEvidence(value,evidence,reportAt) {
       return measurement&&localDay.format(Date.parse(timestamp(measurement)||measurement))!==localDay.format(reportAt);
     }))throw fail('błędne-daty',diagnostic);
     const support=inputs.map(x=>x.data).join(' ');
-    const violation=unsupported(original,support);
+    const violation=unsupported(original,support,row.refs.map(id=>lookup.get(id)));
     if(violation)throw fail(violation==='strefa'?'błędne-daty':'brak-podstawy',{...diagnostic,cause:violation});
     const dateSet=inputs.flatMap(x=>x.dates);
     const dateCount=[calendar,calendarPl,calendarEn].reduce((count,pattern)=>count+(text.match(pattern)||[]).length,0);

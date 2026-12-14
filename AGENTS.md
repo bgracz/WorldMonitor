@@ -62,3 +62,5 @@ Ostatnie transakcje Coinbase przechowuj w ograniczonej pamięci procesu, z czase
 
 ## Post-Audit Production Validation v0.3.0
 Projektuj dla 1 GiB RAM VPS. W pierwszej kolejności utrzymuj bieżące pobrania i nowe dane grafu. Uwzględniaj memory.stat, PSI, zdarzenia cgroup i rezerwę VPS, zachowując istniejący limit 448/512 MiB i kwotę CPU 70%. Traktuj szacowaną pamięć roboczą jako wskaźnik strategii Guard. Dysk i limity SQLite pozostają niezależne. Przed przełączeniem używaj planu pojemności, manifestu sumy oraz zweryfikowanego odtworzenia. Zachowuj poprzednie wydanie i dwie zweryfikowane kopie. Usuwaj starszą kopię po zatwierdzeniu konkretnej nazwy i weryfikacji dwóch sum. Porównuj wydatki AI raz na próbę, podawaj dokładne czasy i mianowniki. Zobacz docs/post-audit-validation.md.
+
+GlobalPulse jest priorytetową aplikacją VPS. Zatwierdzenie priorytetu nie zmienia kwot systemd i nie upoważnia do ograniczania innych usług. Inwentaryzacja World Monitor służy wyłącznie weryfikacji pokrycia. Zachowuj niezależność kodu i infrastruktury, integruj dane pierwotne ze źródłem, historią i właściwymi widokami. Nie usuwaj po cichu wartościowej historii.
