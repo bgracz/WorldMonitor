@@ -44,7 +44,20 @@ Stan Treasury o 12:53:22 CET to 118 pomiarów USD od 16.09.2026 do 10.12.2026, 5
 
 Przed i po przełączeniu rejestr AI zawierał 149 prób, 0 nierozliczonych i 0,074155320 USD kosztu. W czasie weryfikacji nie przybyło wywołań modelu. Bez zmian limitu 1 USD, dostawcy i pul. Na produkcji systemd, nginx, PM2 i DeskBuddy były aktywne. O 12:53:22 dziennik ostrzeżeń usługi od finału był pusty. Test GUI z autoryzowaną sesją na Chromium wykonano w izolacji. Produkcja potwierdziła HTTPS, status sesji i odmowy bez sesji. Naturalny briefing pozostaje do sprawdzenia.
 
-Poza awaryjnym rollbackiem dokładnym celem są ponowne odczyty udokumentowanych wskaźników po właściwym oknie. Krótkich pomiarów po restartach nie traktuje się jako benchmarku pamięci przed i po.
+O 12:58:08 CET backfill Treasury osiągnął 242 obserwacje, wszystkie z dowodami i powiązaniami grafu. Zakres 18.06–10.12.2026. Worker miał już produkcyjny wynik READY dla 102 tygodniowych pomiarów zapasów ropy EIA. Pierwsze 8 szeregów z rynku i walut było LIMITED. Pozostałe obliczenia są wykonywane przyrostowo. Bez aktywnego sygnału w tym oknie.
+
+| Pomiar | Przed, 12:41:31 CET podczas izolowanej kopii | Po, 12:58:08 CET |
+| --- | ---: | ---: |
+| Pamięć cgroup | 372,1 MiB | 388,8 MiB |
+| Pamięć anonimowa i cache plikowe | 231,7 + 136,0 MiB | 193,6 + 191,9 MiB |
+| Dostępny RAM VPS | 420,0 MiB | 481,2 MiB |
+| SQLite | 719695872 B | 721694720 B |
+| Wolny dysk | 2859 MiB | 2857 MiB |
+| Kolejki graf / DX | 273 / 0 | 3 / 0 |
+| Obserwacje grafu | 113111 | 113456 |
+| OOM / automatyczne restarty | 0 / 0 | 0 / 0 |
+
+CPU po wdrożeniu wynosiło średnio 5,25% rdzenia w 15 s o 12:53:22–12:53:37 CET. Od ostatniego restartu do próbki 12:58:08 licznik wykazał około 12 s CPU. PSI full avg60 w próbce po wdrożeniu wyniosło 0,72%. Różne fazy zbierania danych, rozgrzewania cache i kopii uniemożliwiają przypisanie zmiany między tymi próbkami samej aktualizacji. Kolejna próbka o 13:00:43 wykazała 443,8 MiB cgroup i 442 zdarzenia high od restartu przy zerze max i OOM. Kolejka grafu miała 74 pozycje, DX 0. Resource Guard okresowo pauzował z powodu PSI pamięci, więc pierwsze przejście przez cały katalog trwa dłużej. Podobne pauzy odnotowano także przed przełączeniem. Kolejka wzrosła do 117 o 13:01:49 i zmalała do 15 do 13:03:05, zgodnie z pierwszeństwem bieżącego grafu. Ostatnia próbka miała 447,8 MiB pamięci cgroup, w tym 219,2 MiB anon i 224,2 MiB cache plikowego, 602 zdarzenia high, zero max/OOM i zero automatycznych restartów. Wolny dysk 2848 MiB, SQLite 722137088 B, WAL 10485432 B. Obliczone 9 z 19 szeregów, bez aktywnego sygnału. Pierwsze przejście katalogu i naturalny briefing pozostają do obserwacji. Porównać liczbę i długość pauz w równych oknach po wdrożeniu.
 
 ## Obserwacja po aktywacji
 
