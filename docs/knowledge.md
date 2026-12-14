@@ -308,3 +308,25 @@ Po dotychczasowym backfillu, przy pustej kolejce i zgodzie Guard, kursor kg_stat
 ## Resource Guard po weryfikacji z 14.12.2026
 
 Każdy scheduler obserwuje osobno wykorzystanie cgroup, RSS, rezerwę VPS, anon, pliki aktywne/nieaktywne, zdarzenia pamięci i PSI. Szacunek pamięci roboczej odlicza do połowy czystego nieaktywnego cache, maksymalnie 64 MiB. Przy wzroście zużycia najpierw ogranicza historię, potem wielkość partii i tempo. Przy faktycznej presji ochroni zapis pauzą. Awaryjne odcięcie działa blisko MemoryMax, przy nowym zdarzeniu max/OOM lub zbyt małym zapasie systemu. Stabilne próbki przez 45 s umożliwiają wznowienie. Limity systemd i dysku pozostają bez zmian. Metryki służą ocenie presji, nie sumuje się RSS i cgroup. Szczegóły, pomiary oraz rozróżnienie bieżących i historycznych odczytów opisano w [weryfikacji produkcyjnej](post-audit-validation.md).
+
+## Statistical & Analytical Intelligence v0.3.1
+
+Obliczenia dzielą jeden worker Knowledge z bieżącym grafem. Mają pierwszeństwo
+przed zadaniami historycznymi przy pustej kolejce nowych danych, bez pauzy
+i przy włączonej zgodzie Guard na backfill. Jedno przebudowanie szeregu czeka
+co najmniej 15 s na kolejne. Sprawdzenie niezmienionego szeregu przesuwa się
+na następny po 8 s. Po ograniczeniu zasobów panel może nadal pokazywać
+ostatni wyliczony wynik ze znacznikiem czasu.
+
+`GP_STATISTICS`, `GP_REASONING`, `GP_STRUCTURED_EVIDENCE` i
+`GP_BRIEFING_V031` tworzą łańcuch zależności. Wyłączenie wcześniejszej
+flagi wyłącza funkcje zależne przy kolejnym starcie usługi.
+`GP_TREASURY_DEBT` steruje źródłem niezależnie od tych flag.
+`GP_V031_EVIDENCE_AT` wyznacza granicę dla porównywalnych okien Reliability.
+`GP_DATA_TARGET_MIB` służy wyłącznie do prezentacji celu. Efektywny limit
+zmienia się odrębną decyzją po pomiarach zapasu dysku, WAL i kopii. Szczegóły
+aktywacji, kopii, bezpiecznego wycofania i pomiarów w [raporcie wydania](v031-release-report.md).
+
+Kolejny etap roadmapy to ocena jakości działających statystyk i briefingów.
+Causal & Hypothesis Engine v0.3.2 pozostaje następny po tej ocenie.
+Adaptive Learning & Risk Index pozostaje zakresem v0.3.3.

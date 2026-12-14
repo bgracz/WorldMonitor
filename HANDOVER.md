@@ -1,7 +1,7 @@
 ## Aktywne prace v0.3.1
 
 Gałąź `feature/statistical-analytical-intelligence-v031` zaczyna od zweryfikowanego produkcyjnego `94878f4` i dokumentacyjnego `0a0c2c7`. Stan i kolejny krok znajdują się w [checkpointach v0.3.1](docs/v031-implementation-progress.md). Produkcja pozostaje na v0.3.0.
-Checkpoint H ma komplet regresji lokalnie. Oczekuje zweryfikowana kopia produkcyjna i akceptacja migracji na odtworzeniu.
+Checkpoint H ma komplet regresji i zweryfikowaną kopię produkcyjną. O 12:50:31 CET migracja na odtworzeniu i kontrola SQLite zakończyły się pozytywnie. Następny krok to etapowe przełączenie na `9414fd2` zgodnie z [raportem wydania](docs/v031-release-report.md).
 
 # Intelligence, Live Data & Visual Experience · feature/intelligence-live-data-visual-v030
 
