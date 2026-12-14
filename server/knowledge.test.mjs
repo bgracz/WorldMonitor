@@ -290,3 +290,34 @@ test('pending revisions survive worker restart, replay, PIT and delayed older in
   assert.deepEqual(pit(t+20),[70]);
   close();
 });
+
+test('unchanged PortWatch fetches renew expiry without queuing snapshot work',()=>{
+  const {db,record,knowledge,close}=fixture();
+  const t=sampleTime;
+  const port={layer:'port-activity',title:'Rotterdam',country:'NL',ts:t-DAY,lat:51.9,lon:4.5,
+    value:0,detail:'Zawinięcia w ciągu doby · Kontenerowce 0',url:'https://portwatch.imf.org/pages/test',expires:3*DAY};
+  const choke={...port,layer:'chokepoints',title:'Kanał',lat:null,lon:null};
+  const row=layer=>db.prepare('SELECT rowid,ts,value,expires FROM snapshots WHERE layer=?').get(layer);
+  const queue=()=>db.prepare("SELECT source_row,queued FROM kg_inbox WHERE kind='snapshot' ORDER BY source_row").all();
+  try{
+    assert.equal(record('port-activity',{snapshots:[port]},t),1);
+    assert.equal(record('portwatch',{snapshots:[choke]},t),1);
+    const first=row(port.layer),pending=queue();
+    assert.equal(pending.length,2);
+    assert.equal(record('port-activity',{snapshots:[port]},t+1000),1);
+    assert.equal(record('portwatch',{snapshots:[choke]},t+1000),1);
+    assert.deepEqual(queue(),pending);
+    assert.deepEqual({...row(port.layer)},{...first,expires:t+3*DAY+1000});
+    assert.equal(knowledge.live(10,t+1001),2);
+    assert.equal(record('portwatch',{snapshots:[choke]},t+2000),1);
+    assert.equal(record('port-activity',{snapshots:[port]},t+2000),1);
+    assert.equal(queue().length,0);
+    record('port-activity',{snapshots:[{...port,detail:'Zawinięcia w ciągu doby · Tankowce 0'}]},t+3000);
+    assert.equal(queue().length,1);
+    knowledge.live(10,t+3001);
+    record('portwatch',{snapshots:[{...choke,ts:t,value:1}]},t+4000);
+    assert.equal(row(choke.layer).ts,t);
+    assert.equal(row(choke.layer).value,1);
+    assert.equal(queue().length,1);
+  }finally{close();}
+});

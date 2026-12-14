@@ -112,6 +112,11 @@ export function openStore(path) {
   const putOrigin=db.prepare('INSERT OR IGNORE INTO event_sources VALUES(?,?,?,?,?,?)');
   const putSignature=db.prepare('INSERT OR IGNORE INTO news_keys VALUES(?,?)');
   const putSnapshot=db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+  // Touch only expiry for identical PortWatch snapshots. The INSERT trigger
+  // queues new and corrected measurements, while a touch keeps the rowid.
+  const refreshSnapshotExpiry=db.prepare(`UPDATE snapshots SET expires=max(expires,?)
+    WHERE (layer,source,key)=(?,?,?)
+      AND (title,country,ts,lat,lon,value,detail,url) IS (?,?,?,?,?,?,?,?)`);
   const putMetric=db.prepare(`INSERT INTO source_hour VALUES(?,?,?,?,?) ON CONFLICT(hour,source) DO UPDATE SET
     received=received+excluded.received,added=added+excluded.added,duplicates=duplicates+excluded.duplicates`);
   const keywords=s=>new Set(normalize(s).split(' ').filter(x=>x.length>3));
@@ -188,8 +193,11 @@ export function openStore(path) {
         const timestamp=x.ts??now;
         const latitude=bounded(x.lat,-90,90)?x.lat:null,longitude=bounded(x.lon,-180,180)?x.lon:null;
         const key=digest(x.title+':'+(x.merge?[latitude,longitude].join(','):x.country||''));
-        putSnapshot.run(x.layer,id,key,trim(x.title,160),trim(x.country,2),timestamp,latitude,longitude,x.value,
-          trim(x.detail,200),safeUrl(x.url)||'',now+(x.expires??(x.layer==='population'?7*DAY:6*60*60_000)));
+        const row=[x.layer,id,key,trim(x.title,160),trim(x.country,2),timestamp,latitude,longitude,x.value,
+          trim(x.detail,200),safeUrl(x.url)||''];
+        const expires=now+(x.expires??(x.layer==='population'?7*DAY:6*60*60_000));
+        if(!portLayers.includes(x.layer)||!refreshSnapshotExpiry.run(expires,...row).changes)
+          putSnapshot.run(...row,expires);
         count++;
       }
       if(nvd)db.prepare("INSERT OR REPLACE INTO source_cursor VALUES('nvd',?)").run(JSON.stringify(nvd));
