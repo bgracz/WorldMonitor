@@ -1,7 +1,8 @@
 ## Aktywne prace v0.3.1
 
-Gałąź `feature/statistical-analytical-intelligence-v031` zaczyna od zweryfikowanego produkcyjnego `94878f4` i dokumentacyjnego `0a0c2c7`. Stan i kolejny krok znajdują się w [checkpointach v0.3.1](docs/v031-implementation-progress.md). Produkcja pozostaje na v0.3.0.
-Checkpoint H ma komplet regresji i zweryfikowaną kopię produkcyjną. O 12:50:31 CET migracja na odtworzeniu i kontrola SQLite zakończyły się pozytywnie. Następny krok to etapowe przełączenie na `9414fd2` zgodnie z [raportem wydania](docs/v031-release-report.md).
+Produkcja v0.3.1 od 14.12.2026 12:51:59 CET, commit `9414fd2c1c0174fdd1c64bb77637c884f50408d5`. Gałąź `feature/statistical-analytical-intelligence-v031`. Rollout zakończony o 12:52:37 CET. Wszystkie pięć flag v0.3.1 włączono. Kopia i odtworzenie sprawdzone w `/opt/globalpulse/pre-v031-acceptance`. Poprzedni commit `94878f4`. 215 testów aplikacji, 2 Python, TS, build i dwa rozmiary Chromium. Granica Reliability `2026-12-14T12:52:25+01:00`.
+
+Efektywnie 2048 MiB danych, 1792 MiB SQLite, CPU 70%, MemoryHigh/Max 448/512 MiB. Cel 3072 MiB odroczony z braku rezerwy miejsca. Pierwsze 118 obserwacji Treasury ma dowody i powiązania. Budżet 1 USD i rejestr kosztów zachowane. Następny krok to planowe kontrole 24 h, 72 h i 7 dni oraz ocena pierwszych naturalnie wygenerowanych briefingów. [Checkpointy](docs/v031-implementation-progress.md) i [raport wydania z rollbackiem](docs/v031-release-report.md).
 
 # Intelligence, Live Data & Visual Experience · feature/intelligence-live-data-visual-v030
 
