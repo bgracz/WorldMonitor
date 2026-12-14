@@ -6,7 +6,7 @@ import {migrate,transaction} from './knowledge/storage.mjs';
 import {knowledgeScheduler} from './knowledge/scheduler.mjs';
 import {iso,day,point} from './data/public.mjs';
 import {stage} from './data/store.mjs';
-import {ready,jobs,span,dataEngine} from './data/engine.mjs';
+import {ready,jobs,span,dataEngine,archiveFeatureJobs} from './data/engine.mjs';
 import {summary} from './data/api.mjs';
 import {compare,readList} from './data/lists.mjs';
 import {picks} from './data/context.mjs';
@@ -231,6 +231,13 @@ test('Treasury nominal debt: official source, exact periods and full graph, stat
   const tick=statisticsEngine(db,{series});
   assert.equal(tick.tick(at),1);
   assert.equal(reasoningPacket(db,{entity:ids[0],cutoff:at}).facts[0].source,j.source);
+  db.prepare('UPDATE dx_jobs SET cursor=1734568600000,paused=1 WHERE id=?').run(j.id);
+  archiveFeatureJobs(db);
+  archiveFeatureJobs(db);
+  assert.ok(!db.prepare('SELECT * FROM dx_jobs WHERE id=?').get(j.id));
+  assert.equal(db.prepare('SELECT count(*) n FROM kg_observations WHERE source=?').get(j.source).n,rows.length);
+  ready(store);
+  assert.deepEqual({...db.prepare('SELECT cursor,paused FROM dx_jobs WHERE id=?').get(j.id)},{cursor:1734568600000,paused:1});
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
  }finally{store.close();}
 });

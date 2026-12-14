@@ -8,6 +8,23 @@ import {makeResourceGuard,systemSample,thresholds} from '../knowledge/resources.
 
 export const jobs=[...publicJobs(),...lists,...files,...privateJobs()];
 export const requestCap=j=>j.cap??({'UN Comtrade':80,'Open-Meteo':50,'ENTSO-E':650}[j.source]||150);
+const featureJobs=jobs.filter(j=>j.flag);
+export function archiveFeatureJobs(db){
+ // Older releases assume that every registered source has a matching adapter.
+ // Save only the dispatcher rows. Evidence, pending input and observations stay live.
+ transaction(db,()=>{
+  db.exec('CREATE TABLE IF NOT EXISTS dx_rollout_archive(id TEXT PRIMARY KEY, payload TEXT NOT NULL)');
+  const load=db.prepare('SELECT * FROM dx_jobs WHERE id=?');
+  const archive=db.prepare('INSERT OR REPLACE INTO dx_rollout_archive VALUES(?,?)');
+  const remove=db.prepare('DELETE FROM dx_jobs WHERE id=?');
+  for(const job of featureJobs){
+   const row=load.get(job.id);
+   if(!row)continue;
+   archive.run(job.id,JSON.stringify(row));
+   remove.run(job.id);
+  }
+ });
+}
 function credential(j){
  if(j.flag&&process.env[j.flag]!=='1')return null;
  if(!j.key)return true;
@@ -25,6 +42,17 @@ export function ready(store){
  install(store.db);
  const add=store.db.prepare('INSERT OR IGNORE INTO dx_jobs(id,source) VALUES(?,?)');
  transaction(store.db,()=>{
+  if(store.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='dx_rollout_archive'").get()){
+   const columns=store.db.prepare('PRAGMA table_info(dx_jobs)').all().map(row=>row.name).filter(name=>/^[a-z_]+$/.test(name));
+   const load=store.db.prepare('SELECT payload FROM dx_rollout_archive WHERE id=?');
+   const restore=store.db.prepare('INSERT OR IGNORE INTO dx_jobs('+columns.join(',')+') VALUES('+columns.map(()=>'?').join(',')+')');
+   for(const job of featureJobs){
+    const archived=load.get(job.id);
+    if(!archived)continue;
+    const row=JSON.parse(archived.payload);
+    if(row.id===job.id&&row.source===job.source)restore.run(...columns.map(name=>row[name]??null));
+   }
+  }
   jobs.forEach(j=>add.run(j.id,j.source));
   store.db.exec("INSERT OR IGNORE INTO kg_inbox SELECT 'dx',id,CAST(unixepoch('subsec')*1000 AS INTEGER) FROM dx_pending");
  });
