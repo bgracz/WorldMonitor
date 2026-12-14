@@ -3,7 +3,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { profiles,resourceLimits } from './resources.mjs';
 import { state } from './storage.mjs';
 
-export function startKnowledge(store,path,{enabled=true}={}) {
+export function startKnowledge(store,path,{enabled=true,statistics=false}={}) {
   const pending=new Map();
   let serial=0;
   function read(path,query){
@@ -50,7 +50,7 @@ export function startKnowledge(store,path,{enabled=true}={}) {
   }
   function start() {
     const instance=new Worker(new URL('./worker.mjs',import.meta.url),{
-      workerData:{path},resourceLimits:resourceLimits.worker
+      workerData:{path,statistics},resourceLimits:resourceLimits.worker
     });
     worker=instance;
     instance.on('message',message=>{

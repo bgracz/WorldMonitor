@@ -6,7 +6,7 @@ Gałąź startuje od `0a0c2c7`, który dodaje wyłącznie dokumentację do tego 
 | Etap | Stan i następny krok |
 | --- | --- |
 | A · Fundamenty | Zakończono WIP. Próbka Mikrusa, tożsamość szeregu, PIT, migracja i flagi przeszły kontrole. |
-| B · Statystyka | Oczekuje. Metody na obserwacjach bez interpolacji, oznaczenie wersji oraz rejestr sygnałów. |
+| B · Statystyka | Kod i testy WIP. Metody, rejestr, integracja worker. Akceptacja wydajności pozostaje w H. |
 | C · Reasoning | Oczekuje. Ograniczony odczyt dowodów i kontekstu prawidłowego czasowo. |
 | D · Reliability | Oczekuje. Fakty z trwałymi identyfikatorami, walidacja punktów i rekonstrukcje regresji. |
 | E · Briefingi | Oczekuje. Trzy dotychczasowe terminy i nowe pakiety w obecnych pulach. |
@@ -23,3 +23,7 @@ Mikrus przy starcie zadania potwierdził 1024 MiB RAM, 498 MiB dostępne, cgroup
 Zakończono lokalne fundamenty etapu A. Zmiany w `server/statistics/{policy,history,storage}.mjs` oraz `server/statistics.test.mjs`. 4 testy sprawdzają flagi, addytywną idempotentną migrację, cztery zegary i rewizje, jednostki, zera i brakujące dni. Próbka 17 szeregów z Mikrusa dała 5 READY, 11 LIMITED, 1 INSUFFICIENT_HISTORY. Wyniki i kontrakt są w [dokumentacji statystycznej](statistical-intelligence.md). Migracji na Mikrusie nie uruchamiano. Wszystkie flagi v0.3.1 nadal wyłączone.
 
 Następny krok etapu B: dodać obliczenia bez użycia ostatniego punktu w baseline, a rejestr sygnałów podpiąć do istniejącego workera. Sprawdzić deduplikację po rewizji, odroczenie pod obciążeniem i zachowanie dotychczasowych kursorów. Bez zmian limitu CPU i dysku. Wdrożenie NO-GO do ukończenia A–E i akceptacji H.
+
+## Etap B · statystyka w workerze
+
+Gotowy kod obliczeń `server/statistics/methods.mjs`, rejestr `engine.mjs`, wpięcie workera przez `server/{index,knowledge/controller,knowledge/worker,knowledge/scheduler}.mjs`. Flaga jest domyślnie wyłączona. Regresje obejmują arytmetykę, zero, PIT, zmiany po rewizji, brak fałszywych alertów przy stałej bazie, wznowienie i deduplikację. Szczegóły okien w dokumentacji. Produkcja, migracja i flagi bez zmian. Następny krok etapu C to ograniczony pakiet rozumowania z dowodami, nadrzędnym odcięciem, statystyką i wykrywaniem sprzeczności. Obciążenie końcowe i akceptacja z reprezentatywną kopią pozostają w H.

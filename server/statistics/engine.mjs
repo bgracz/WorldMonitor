@@ -1,0 +1,63 @@
+import {createHash} from 'node:crypto';
+import {catalog,DAY,dimensions,STAT_VERSION} from './policy.mjs';
+import {historyReader,HISTORY_DAYS,qualify} from './history.mjs';
+import {analyzeSeries} from './methods.mjs';
+import {transaction} from '../knowledge/storage.mjs';
+
+export function statisticsEngine(db,{series=catalog}={}){
+  const read=historyReader(db);
+  const state=db.prepare('SELECT revision,stamp,profile FROM si_state WHERE series=?');
+  const sourceName=db.prepare('SELECT name FROM kg_entities WHERE id=?');
+  const revisions=db.prepare(`SELECT count(*) n,max(o.rowid) ordinal,max(o.indexed_at) time
+    FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
+    WHERE ${dimensions.map(k=>'o.'+k+' IS ?').join(' AND ')}
+    AND o.period_start>=? AND o.period_end<=? AND o.indexed_at<=?
+    AND coalesce(o.available_at,o.indexed_at)<=? AND coalesce(o.fetched_at,o.indexed_at)<=?
+    AND (e.published_at IS NULL OR e.published_at<=?)`);
+  const save=db.prepare(`INSERT INTO si_state(series,target,stamp,revision,configuration,profile,result) VALUES(?,?,?,?,?,?,?)
+    ON CONFLICT(series) DO UPDATE SET stamp=excluded.stamp,revision=excluded.revision,
+    configuration=excluded.configuration,profile=excluded.profile,result=excluded.result`);
+  const expire=db.prepare("UPDATE si_signals SET status='expired' WHERE status='active' AND expires<=?");
+  const replace=db.prepare("UPDATE si_signals SET status='superseded' WHERE series=? AND id<>? AND status='active'");
+  const signal=db.prepare(`INSERT INTO si_signals(id,series,evidence,period,observed,expires,status,method,detail)
+    VALUES(?,?,?,?,?,?,'active',?,?)
+    ON CONFLICT(id) DO UPDATE SET status='active',expires=excluded.expires,detail=excluded.detail`);
+  const trim=db.prepare(`DELETE FROM si_signals WHERE id IN (SELECT id FROM si_signals WHERE observed<? ORDER BY observed LIMIT 64)`);
+  let cursor=0,next=0;
+  function tick(now){
+    if(!series.length||now<next)return 0;
+    const def=series[cursor];
+    const existing=state.get(def.id);
+    const input=revisions.get(...dimensions.map(k=>def[k]??null),now-HISTORY_DAYS*DAY,now,now,now,now,now);
+    const revision=[STAT_VERSION,input.n,input.ordinal,input.time].join(':');
+    const profileBefore=existing?JSON.parse(existing.profile):null;
+    const freshUntil=profileBefore?.lastEnd==null?Infinity:profileBefore.lastEnd+def.freshDays*DAY;
+    const freshnessChanged=existing&&existing.stamp<=freshUntil&&now>freshUntil;
+    if(existing?.revision===revision&&!freshnessChanged){
+      cursor=(cursor+1)%series.length;
+      next=now+8000;
+      return 0;
+    }
+    const rows=read(def,now),profile=qualify(def,rows,now);
+    const result=analyzeSeries(def,rows,profile,now);
+    const name=sourceName.get(def.target)?.name??def.metric;
+    transaction(db,()=>{
+      save.run(def.id,def.target,now,revision,JSON.stringify({...def,name}),JSON.stringify(profile),result?JSON.stringify(result):null);
+      expire.run(now);
+      trim.run(now-180*DAY);
+      const item=result?.signal;
+      const id=item?'signal:'+createHash('sha256').update(JSON.stringify([def.id,result.period,result.evidence,item.method,
+        item.direction,STAT_VERSION])).digest('hex').slice(0,32):'';
+      replace.run(def.id,id);
+      if(item){
+        const expires=result.periodEnd+def.freshDays*DAY;
+        signal.run(id,def.id,result.evidence,result.period,now,expires,item.method,
+          JSON.stringify({...item,version:STAT_VERSION,value:result.value,quality:profile.status,unit:def.unit}));
+      }
+    });
+    cursor=(cursor+1)%series.length;
+    next=now+15_000;
+    return 1;
+  }
+  return {tick};
+}

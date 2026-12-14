@@ -24,3 +24,11 @@ Odczyt wyłącznie do odczytu, 14.12.2026 o 11:10:54 CET. Przegląd objął 17 k
 | HICP r/r Niemcy, GSCPI, Comtrade Japonia HS27 | 23, 23, 22 | LIMITED, analiza opisowa bez detekcji anomalii |
 
 Kwalifikacja dotyczy próbki z określonej godziny. Nie jest aktywacją produkcyjną. Zasady dostawców i weryfikacja jakości pozostają odrębnymi warunkami.
+
+## Metody i uruchamianie
+
+Stopniowanie używa 30 wcześniejszych obserwacji dziennych, 26 tygodniowych, 18 miesięcznych i 12 kwartalnych. Bieżący pomiar nie wpływa na własny baseline. Próbna wariancja ma mianownik n–1. Robust Z opiera się na MAD × 1,4826. Zerowa skala daje brak wskaźnika. EWMA stosuje alfa 2/(n+1). Trend to nachylenie najmniejszych kwadratów na rzeczywistych odstępach czasu z R². Momentum odwołuje się do 5, 4, 3 lub 4 poprzednich obserwacji odpowiednio wg częstotliwości. Interfejs podaje rzeczywisty odstęp pomiarów. Procentowa zmiana nie jest publikowana przy zerowej lub ujemnej podstawie, zaś różnica poziomów procentowych ma jednostkę p.p. Historia pozostaje bez interpolacji.
+
+Sygnał punktowy wymaga zgodności klasycznego i odpornego Z-score o progu 3. Sygnał utrzymujący się wymaga zgodności kierunku i progu 2 dla trzech odczytów, osobno wobec poprzedzających je próbek. Przy wystarczającej dobowej historii (365 wcześniejszych odczytów oraz 26 odczytów tego dnia tygodnia z 30 tygodni) kontrola dnia tygodnia musi wspierać sygnał. Stare pomiary i braki między ostatnimi okresami dopuszczają podstawową statystykę opisową bez aktywnego sygnału. Miesięczne i kwartalne próbki mają tylko statystykę opisową.
+
+`GP_STATISTICS=1` wykonuje migrację addytywną i rejestruje pracę w istniejącym workerze zamiast uruchamiać nowy proces. Worker robi maksymalnie jeden szereg przed zadaniem historii, wyłącznie za zgodą Resource Guard, nigdy kosztem nowych pozycji grafu. Brak zmian klucza obserwacji oznacza pominięcie obliczenia poza przekroczeniem progu świeżości. Rejestr chroni dowód przez klucz obcy, używa atomowego zapisu, zachowuje rewizje i wygasza lub zastępuje starsze sygnały. Przechowuje do 180 dni wyników sygnałów i ostatnie podsumowanie każdego szeregu.

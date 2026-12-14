@@ -13,7 +13,7 @@ const snapshotFilter="layer IN ("+snapshotLayers.map(x=>"'"+x+"'").join(',')+")"
 const warsaw=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',hour:'2-digit',year:'numeric',month:'2-digit',day:'2-digit',hourCycle:'h23'});
 const phases=[7,30,90];
 
-export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
+export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics}={}) {
   const saved=state(db),graph=buildGraph(db,{windows});
   const observe=monitor(db);
   const select=db.prepare('SELECT * FROM kg_inbox ORDER BY queued,kind,source_row LIMIT ?');
@@ -230,8 +230,9 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows}={}) {
       if(sample.queue) {
         task='nowe dane';count=live(Math.max(1,Math.floor(profile.batch*guard.batchScale)),t);
       } else if(guard.backfill&&!pressure) {
-        count=history(profile.batch,t);
-        if(count)task='historia';
+        count=statistics?.tick(t)??0;
+        if(count)task='statystyka';
+        else if((count=history(profile.batch,t)))task='historia';
         else if((count=olderQuotes(profile.batch,t)))task='historia notowań';
         else if((count=reconcile(profile.batch,t)))task='uzgodnienie';
       }

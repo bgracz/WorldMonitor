@@ -5,6 +5,8 @@ import {migrate} from './knowledge/storage.mjs';
 import {migrateStatistics} from './statistics/storage.mjs';
 import {DAY,catalog,dimensions,intelligenceFlags,seriesId} from './statistics/policy.mjs';
 import {historyReader,qualify} from './statistics/history.mjs';
+import {analyzeSeries,baseline} from './statistics/methods.mjs';
+import {statisticsEngine} from './statistics/engine.mjs';
 
 const base=Date.UTC(2026,1,1);
 const series=catalog.find(s=>s.source==='GIE ALSI');
@@ -37,8 +39,7 @@ test('Migration is additive and idempotent on a populated knowledge schema',t=>{
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
 
-test('Historical read fences all clocks and uses the latest eligible revision per exact series',t=>{
-  const db=setup(t);
+function observations(db) {
   // Seed the existing graph using its real constraints, including evidence.
   const source=db.prepare('INSERT INTO kg_sources(id,label,kind,last_seen) VALUES(?,?,?,?)');
   source.run(series.source,'GIE ALSI','official',base);
@@ -50,13 +51,16 @@ test('Historical read fences all clocks and uses the latest eligible revision pe
   const insert=db.prepare(`INSERT INTO kg_observations(id,target,source,metric,unit,currency,frequency,value,period_start,
     period_end,fetched_at,available_at,indexed_at,evidence,quality,version,current,supersedes)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'official','test',?,?)`);
-  function observation(id,{value,indexed,fetched=0,available=0,published=null,unit=series.unit,period=0,current=1,previous=null}){
+  return function observation(id,{value,indexed,fetched=0,available=0,published=null,unit=series.unit,period=0,current=1,previous=null}){
     entity.run(id,id,id,base,base);
     proof.run('proof:'+id,series.source,id,published===null?null:base+published*DAY,base+indexed*DAY);
     insert.run(id,...dimensions.map(k=>k==='unit'?unit:series[k]),value,
       base+period*DAY,base+(period+1)*DAY,base+fetched*DAY,available===null?null:base+available*DAY,
       base+indexed*DAY,'proof:'+id,current,previous);
-  }
+  };
+}
+test('Historical read fences all clocks and uses the latest eligible revision per exact series',t=>{
+  const db=setup(t),observation=observations(db);
   observation('old',{value:0,indexed:1,current:0});
   observation('late',{value:4,indexed:1,fetched:3,available:1,previous:'old'});
   observation('correction',{value:5,indexed:4,fetched:4,available:4,published:5,previous:'late'});
@@ -88,4 +92,39 @@ test('Readiness preserves missing periods, zeroes, holidays and short or irregul
   assert.equal(fixing.status,'LIMITED');
   assert.equal(fixing.missing,1);
   assert.equal(qualify({...series,frequency:'irregular'},[],base).status,'UNSUPPORTED');
+});
+
+test('Baseline formulas, previous-window EWMA, trend, changes and sparse samples',()=>{
+  assert.deepEqual(baseline([1,2,3].map(value=>({value})),4),
+    {mean:2,median:2,stddev:1,mad:1,z:2,robustZ:2/1.4826});
+  const ordered=points(consecutive);
+  const result=analyzeSeries(series,ordered,qualify(series,ordered,base+36*DAY),base+36*DAY);
+  assert.equal(result.value,35);
+  assert.ok(Math.abs(result.baseline.mean-19.5)<1e-12);
+  assert.ok(Math.abs(result.trend.slopePerDay-1)<1e-12);
+  assert.ok(result.trend.rSquared>.999);
+  assert.equal(result.change.absolute,1);
+  assert.equal(result.momentum.absolute,5);
+  assert.ok(result.ewma.value<result.value);
+  const previousZero=ordered.map((p,i)=>i===34?{...p,value:0}:p);
+  assert.equal(analyzeSeries(series,previousZero,qualify(series,previousZero,base+36*DAY),base+36*DAY).change.percent,null);
+  const fixed=ordered.map(p=>({...p,value:0}));
+  assert.equal(analyzeSeries(series,fixed,qualify(series,fixed,base+36*DAY),base+36*DAY).signal,null);
+  assert.equal(analyzeSeries(series,ordered.slice(0,12),qualify(series,ordered.slice(0,12),base+36*DAY),base+36*DAY),null);
+});
+
+test('Signal registry is stable across restart, detects a new revision and suppresses superseded signals',t=>{
+  const db=setup(t),put=observations(db);
+  for(let i=0;i<35;i++)put('past:'+i,{period:i,indexed:i+1,value:i%5,available:i+1});
+  put('spike',{period:35,indexed:36,value:40,available:36,current:0});
+  assert.equal(statisticsEngine(db,{series:[series]}).tick(base+36*DAY),1);
+  const history=()=>db.prepare('SELECT id,status FROM si_signals').all();
+  assert.equal(history()[0].status,'active');
+  const id=history()[0].id;
+  assert.equal(statisticsEngine(db,{series:[series]}).tick(base+36*DAY+30000),0);
+  assert.equal(history().length,1);
+  put('corrected',{period:35,indexed:37,fetched:37,value:2,available:37,previous:'spike'});
+  assert.equal(statisticsEngine(db,{series:[series]}).tick(base+37*DAY),1);
+  assert.deepEqual({...history()[0]},{id,status:'superseded'});
+  assert.equal(JSON.parse(db.prepare('SELECT result FROM si_state').get().result).value,2);
 });
