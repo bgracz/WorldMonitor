@@ -38,3 +38,20 @@ AGSI i ALSI mają wspólną lokalną pulę do 150 prób UTC/dobę i 20 tys./mies
 Coinbase Exchange public ticker, BTC, ETH, XRP, SOL i ADA w USD. Odczyt co pięć minut w pamięci, czas transakcji pochodzi z odpowiedzi, starszy wynik go nie przesuwa. Procent i wykres dzienny pochodzą z poprzednich zamknięć, oznaczonych osobno. FRED indeksy kasowe i spot, NBP i ECB fixing oraz FRED benchmarki miesięczne pozostają w szeregu okresowym. Brak uprawnionego bezpłatnego źródła odpowiednio częstych rzeczywistych indeksów i fixingów. Zwykła sesja NYSE uwzględnia kalendarz 2026–27. Status Nikkei i fixingów opisuje publikację. Harmonogram dostawcy może zmieniać się doraźnie.
 
 PortWatch pobiera według ostatniej daty widocznej w osobnym zbiorze portów i cieśnin, bez podstawiania dnia dzisiejszego. Zero jest odczytem. Brak rekordu pozostaje brakiem. Ranking i mapa nie mieszają dni. Ostatni dostępny ranking może być opóźniony, a wygasłe snapshoty znikają z mapy. Historia służy wykresom i porównaniom dokładnych dób, jeśli graf posiada pomiary. AIS ma osobną zakładkę i korzysta z istniejącej konfiguracji cywilnej. Priorytet schedulera to bieżące DX, ceny i ruch morski, pozostałe bieżące źródła i backfill. Błąd źródła ma pierwszeństwo przed etykietą aktualności. Data odczytu pozostaje niezmienna przy ponowieniu.
+
+## Kwalifikacja v0.3.1
+
+Punkty odniesienia to publiczny [katalog World Monitor](https://www.worldmonitor.app/sources/) i [pokrycie](https://www.worldmonitor.app/reference/coverage/). Obydwie strony zwróciły 200. Potwierdzono obecność m.in. EIA, FRED, USGS, handlu i energii oraz szersze wskazania Treasury, IMF, World Bank i OFAC. GlobalPulse korzysta bezpośrednio ze źródeł. Nie używa kodu ani backendu World Monitor.
+
+| Priorytet | Dostawca | Decyzja, koszt i ograniczenia |
+| --- | --- | --- |
+| 1 | [US Treasury Fiscal Data](https://fiscaldata.treasury.gov/datasets/debt-to-the-penny/debt-to-the-penny) | Bezpłatne dane federalne, bez klucza. Dwa nominalne szeregi USD, jawna atrybucja do tabeli Treasury. Własny limit 2 żądań/dobę i strony po maks. 90 dni. Pierwszy odczyt 59 dni roboczych, 118 oczekiwanych punktów dwóch metryk. |
+| 2 | [BLS](https://www.bls.gov/developers/) | Publiczny endpoint JOLTS zwrócił JSON. Strona warunków zwróciła 403 z Mikrusa. Przed włączeniem zweryfikować warunki i unikać traktowania pośredniej publikacji FRED jako niezależnego pomiaru BLS. |
+| 3 | ENTSO-E | Adapter już jest. Ponowna kwalifikacja po zatwierdzonym dostępie, potwierdzeniu opóźnień i kosztu godzinowej historii. |
+| 4 | World Bank, EIA, USGS i OFAC | Pokrycie istnieje w v0.3.0. Priorytetem jest uzupełnienie historii i jakość dowodów w konkretnym zbiorze. Brak uzasadnienia kolejnego kanału powielającego dane. |
+
+Treasury publikuje dane liczbowe własnego długu w oficjalnym serwisie, bez uwierzytelnienia i opłat za wywołanie sprawdzonego endpointu. Wykorzystanie ograniczono do atrybuowanych obserwacji liczbowych i zgodnego linku do zestawu, bez kopiowania projektu serwisu. Opis API w [Treasury](https://fiscaldata.treasury.gov/api-documentation/).
+
+Weryfikacja 14.12.2026. Pełny zakres 16.09–14.12 ma 59 rekordów, jeden arkusz JSON. Pomiary 10.12: 33 040 958 290 939,96 USD długu w rękach inwestorów i 40 806 765 587 446,26 USD długu ogółem. Nie mieszamy stanu długu z rentownością, inflacją, deficytem ani wartością realną. Kontrakt rozpoznaje walutę USD, odrzuca złą stronę, datę, powtórzenie i odwróconą relację składnik–ogółem. Brak odczytu w weekend nie jest zerem. Historia uzupełniana partiami pod istniejącym Guard.
+
+`GP_TREASURY_DEBT=1` dopuszcza pobieranie po osobnej aktywacji na końcu rollout. Bez flagi Source Operations pokazuje źródło wyłączone. Import ma istniejącą ścieżkę dx_jobs → dx_pending → kg_inbox → obserwacja i dowód → kwalifikacja → Analyst/briefing/statystyka. Dług nominalny nie dostaje punktu na mapie ani sztucznego alertu. Aktywację produkcyjną należy odnotować oddzielnie. Szacunkowy koszt pierwszego importu to 0,45–0,57 MiB bez WAL. Pełne 730 dni daje około 1000 odczytów, szacunek 4–5 MiB. Rzeczywisty przyrost należy później odczytać z SQLite.

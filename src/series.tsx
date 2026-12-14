@@ -6,7 +6,7 @@ import {ChartNoAxesCombined,Scale} from 'lucide-react';
 import './series.css';
 
 type Series={id:string;domain:string;source:string;label:string;geo:string;frequency:string;periods:number;n:number;unit:string;value:number;delta:number|null;first:number;last:number;quality:string;stale:boolean;freshness?:Freshness;gaps:number|null};
-type State={oldest:number;cap:number;chunk:number;source:string;configured:boolean;series:number;n:number;attempt:number;success:number;error:string;note:string|null;errors:number;duplicates:number;first:number;last:number;done:number;jobs:number;paused:number;hold:number;baseline:number;hours:number;requests:number;url:string};
+type State={oldest:number;cap:number;chunk:number;source:string;configured:boolean;featureFlag?:string|null;series:number;n:number;attempt:number;success:number;error:string;note:string|null;errors:number;duplicates:number;first:number;last:number;done:number;jobs:number;paused:number;hold:number;baseline:number;hours:number;requests:number;url:string};
 type Report={status:State[];data:Series[];changes:{id:number;job:string;at:number;kind:string;data:string[];prior:string}[]};
 const Context=createContext<{report?:Report;error:string;toggle:(s:State,k:'paused'|'hold')=>void}>({error:'',toggle:()=>{}});
 const date=(t:number)=>t?new Date(t).toISOString().slice(0,10):'—';
@@ -63,7 +63,7 @@ export function DataSources(){
  const {report,error,toggle}=useContext(Context);
  return <details className="dx"><summary>Szeregi i sankcje · Source Operations</summary>{error}
  <div className="dx-list">{report?.status.map(s=><article key={s.source}>
- <a href={s.url} target="_blank" rel="noreferrer">{s.source}</a> · {s.paused?'pauza':!s.configured?'oczekuje na klucz':s.error||(!s.success?'oczekiwanie':s.baseline?'stan listy':s.n?'pobrano':'brak odczytów')}
+ <a href={s.url} target="_blank" rel="noreferrer">{s.source}</a> · {s.paused?'pauza':!s.configured?s.featureFlag?'wyłączone flagą':'oczekuje na klucz':s.error||(!s.success?'oczekiwanie':s.baseline?'stan listy':s.n?'pobrano':'brak odczytów')}
  {s.note&&<small>{s.note}</small>}
  <small>Próba {hour(s.attempt)} · sukces {hour(s.success)} · co {s.hours} h</small>
  <small>{s.baseline?s.baseline+' organizacji':s.series+' serii · '+s.n+' zapisów · '+date(s.first)+' – '+date(s.last)+' · okna historii zamknięte '+(s.done||0)+'/'+s.jobs}</small>

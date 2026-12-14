@@ -10,7 +10,7 @@ Gałąź startuje od `0a0c2c7`, który dodaje wyłącznie dokumentację do tego 
 | C · Reasoning | Kod i testy WIP. Pakiety z ograniczonym wyszukiwaniem, metadanymi i rozbieżnościami. |
 | D · Reliability | Kod i 61 testów WIP. Kontrakt opt-in, deterministyczne renderowanie i regresje. |
 | E · Briefingi | Kod i testy WIP. Trzy terminy, dane statystyczne i zachowanie trybu lokalnego. |
-| F · Źródła | Oczekuje. Kwalifikacja pierwotnych dostawców i aktywacja po sprawdzeniu pełnej ścieżki. |
+| F · Źródła | Kod i weryfikacja bez aktywacji. US Treasury Fiscal Data, dwa nominalne szeregi. |
 | G · GUI i zasoby | Oczekuje. Paleta, widoki, telemetria oraz sprawdzenie limitu 3072 MiB i kwoty CPU 80%. |
 | H · Akceptacja | Oczekuje. Testy kopii, zagregowane pomiary, rollback i osobna aktywacja flag. |
 
@@ -39,3 +39,7 @@ Gotowy kod `server/reasoning/packet.mjs` i testy `server/reasoning.test.mjs`. Ag
 ## Etap E · pipeline briefingów
 
 `server/reasoning/briefings.mjs`, integracja w istniejącym agencie, porównanie tygodnia i sekcja kontekstu w `src/briefing.tsx`. Morning, Evening i Weekly przeszły symulację z osobnymi chronionymi miejscami, stałym odcięciem, referencjami F i zachowanym raportem lokalnym. 86 testów z sekcji Briefing, Premium, Statistical i Reliability oraz build z TypeScript. Produkcja, migracja i flagi bez zmian. Następny krok etapu F: zweryfikować najwyżej ocenionego dostawcę w publicznym katalogu i przeprowadzić jego pełny kontrakt przez istniejący Data Expansion. Potem GUI i testy końcowe.
+
+## Etap F · publiczne źródło fiskalne
+
+Zweryfikowano wskazany katalog i rzeczywistą odpowiedź US Treasury Fiscal Data. Nowy dostawca przechodzi istniejący Data Expansion, SQLite, wykrycie rewizji, dowód, graf, odczyt raportów, Analyst i kwalifikację w statystyce. Test przechodzi pełną ścieżkę na kontrolowanych obserwacjach. Seria BLS pozostaje kandydatem z niezweryfikowanymi warunkami. Szczegóły [katalogu](data-sources.md). Treasury oczekuje na oddzielną aktywację, produkcja i migracje bez zmian. Następny krok etapu G: widoki statystyki i reasoningu, paleta, monitoring i rozdzielenie progów zasobów.

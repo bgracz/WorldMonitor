@@ -71,6 +71,34 @@ export function maritime(j,d){
   return point(j,r.date,k,r[k],['import','export'].includes(k)?'t':j.route?'tranzyty':'zawinięcia',j.places[r.portid],{portid:r.portid},'IMF estimate');
  }));
 }
+export const fiscalFields={
+ debt_held_public_amt:'Dług federalny USA w rękach inwestorów',
+ tot_pub_debt_out_amt:'Dług federalny USA ogółem'
+};
+export const fiscalJob={
+ source:'US Treasury Fiscal Data',id:'treasury-debt-to-penny',domain:'economy',flag:'GP_TREASURY_DEBT',
+ chunk:90,hours:24,cap:2,url:'https://fiscaldata.treasury.gov/datasets/debt-to-the-penny/debt-to-the-penny',
+ request:(from,to)=>['https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?'+
+  new URLSearchParams({filter:'record_date:gte:'+from+',record_date:lte:'+to,sort:'record_date',
+   fields:'record_date,'+Object.keys(fiscalFields).join(','),'page[size]':'100'})],
+ parse:treasuryRows
+};
+export function treasuryRows(job,body,from,to){
+ const {data,meta}=body??{};
+ check(Array.isArray(data)&&data.length>0&&data.length<=90&&meta?.['total-pages']===1&&meta['total-count']===data.length&&
+  meta['dataTypes']?.record_date==='DATE'&&Object.keys(fiscalFields).every(f=>meta['dataTypes']?.[f]==='CURRENCY'));
+ const dates=new Set();
+ return data.flatMap(row=>{
+  check(typeof row.record_date==='string'&&row.record_date>=from&&row.record_date<=to&&!dates.has(row.record_date));
+  dates.add(row.record_date);
+  const amounts=Object.entries(fiscalFields).map(([field,label])=>{
+   check(typeof row[field]==='string'&&/^\d{1,15}\.\d{2}$/.test(row[field]));
+   return point(job,row.record_date,label,row[field],'USD','US',{field,valuation:'nominal'},'official');
+  });
+  check(amounts[1].value>=amounts[0].value);
+  return amounts;
+ });
+}
 export function publicJobs(){
  const jobs=euro.map(([code,label,unit,params])=>{
   const filters={freq:code.startsWith('namq')?'Q':'M',...params};
@@ -92,5 +120,5 @@ export function publicJobs(){
    request:(a,b)=>['https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/'+service+'/FeatureServer/0/query?'+new URLSearchParams({
     where:"date >= '"+a+"' AND date <= '"+b+"' AND portid IN ('"+Object.keys(places).join("','")+"')",returnGeometry:false,f:'json',outFields:'portid,date,'+keys.join(',')})],parse:maritime});
  }
- return jobs;
+ return [...jobs,fiscalJob];
 }

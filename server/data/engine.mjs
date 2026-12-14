@@ -7,7 +7,9 @@ import {transaction} from '../knowledge/storage.mjs';
 import {makeResourceGuard,systemSample,thresholds} from '../knowledge/resources.mjs';
 
 export const jobs=[...publicJobs(),...lists,...files,...privateJobs()];
+export const requestCap=j=>j.cap??({'UN Comtrade':80,'Open-Meteo':50,'ENTSO-E':650}[j.source]||150);
 function credential(j){
+ if(j.flag&&process.env[j.flag]!=='1')return null;
  if(!j.key)return true;
  try{return readFileSync(process.env.CREDENTIALS_DIRECTORY+'/'+j.key,'utf8').trim();}
  catch{return process.env[j.key]||null;}
@@ -50,7 +52,7 @@ export function dataEngine(store,path){
     if(history?(s.hold||!(s.cursor>0)||s.next<=now):s.next>now)continue;
     if(history&&db.prepare("SELECT count(*) n FROM kg_observations WHERE target GLOB 'dx:*'").get().n>=115000)break;
     const source=j.source;
-    if(usage.get(source,iso(now)).n>=({ 'UN Comtrade':80,'Open-Meteo':50,'ENTSO-E':650}[source]||150)||
+    if(usage.get(source,iso(now)).n>=requestCap(j)||
       usage.get(source,iso(now).slice(0,7)).n>=20000)continue;
     if(family(source)==='GIE'&&(shared.get(iso(now)).n>=(history?100:150)||shared.get(iso(now).slice(0,7)).n>=20000))continue;
     selected.add(family(source));

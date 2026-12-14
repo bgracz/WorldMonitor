@@ -3,6 +3,7 @@ export function picks(db,end,question='',country=''){
  if(!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='dx_series'").get())return [];
  if(/eksport|import|\bhs\s*\d/i.test(question))return [tradeSeries(db,question,country,end)].flat();
  const rules=[
+  ['US Treasury Fiscal Data',/dług|zadłuż|treasury|debt/i,'Dług federalny USA w rękach inwestorów'],
   ['NY Fed',/gscpi|łańcuch|logist|dostaw/i,'GSCPI'],
   ['Eurostat',/pkb|gospod|bezrob|hicp|inflac|eurostat/i,/pkb/i.test(question)?'PKB realny kw/kw SCA':/bezrob/i.test(question)?'Bezrobocie SA':'HICP r/r'],
   ['IMF PortWatch',/morsk|port|statk|tranzyt/i,'portcalls'],

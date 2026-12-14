@@ -194,3 +194,43 @@ test('failed request, Retry-After, timeout, paused source, no key disclosure',as
  await engine.offer(Date.now()+910000)[0].runData();assert.equal(state().error,'Timeout');
  store.db.exec('UPDATE dx_jobs SET paused=1');assert.equal(engine.offer(Date.now()+9000000).length,0);
 });
+
+test('Treasury nominal debt: official source, exact periods and full graph, statistics and Analyst path',async()=>{
+ const j=get('treasury-debt-to-penny'),at=Date.UTC(2026,11,14,10),store=openStore(':memory:');
+ try{
+  const {db}=store;
+  initIntelligence(db);migrate(db);ready(store);
+  const fields={record_date:'DATE',debt_held_public_amt:'CURRENCY',tot_pub_debt_out_amt:'CURRENCY'};
+  const data=Array.from({length:64},(_,i)=>new Date(at-(65-i)*day)).filter(d=>d.getUTCDay()>0&&d.getUTCDay()<6)
+   .map((d,i)=>({record_date:iso(d.getTime()),debt_held_public_amt:(30000+i*2)+'.00',tot_pub_debt_out_amt:(40000+i*2)+'.00'}));
+  const body={data,meta:{'total-pages':1,'total-count':data.length,dataTypes:fields}};
+  const rows=j.parse(j,body,'2026-09-16','2026-12-14');
+  assert.equal(rows.length,data.length*2);
+  assert.throws(()=>j.parse(j,{...body,meta:{...body.meta,'total-pages':2}},'2026-09-16','2026-12-14'));
+  assert.throws(()=>j.parse(j,{...body,data:[{...data[0],record_date:'2027-01-15'},...data.slice(1)]},'2026-09-16','2026-12-14'));
+  assert.throws(()=>j.parse(j,{...body,meta:{...body.meta,dataTypes:{...fields,tot_pub_debt_out_amt:'NUMBER'}}},'2026-09-16','2026-12-14'));
+  assert.equal(rows[0].currency,'USD');
+  assert.equal(rows[0].dimensions.valuation,'nominal');
+  assert.equal(dataEngine(store,':memory:').configured(j.id),false);
+  transaction(db,()=>stage(db,j,rows,at));
+  const worker=knowledgeScheduler(db,':memory:');
+  let processed=0;
+  for(let batch=0;processed<rows.length&&batch<10;batch++)processed+=worker.live(30,at);
+  assert.equal(processed,rows.length);
+  assert.equal(transaction(db,()=>stage(db,j,rows,at)),0);
+  assert.equal(summary(db).data.filter(s=>s.source===j.source).length,2);
+  const ids=picks(db,at,'Jaki jest dług federalny USA?', 'US');
+  assert.deepEqual(ids,[rows[0].entity.id]);
+  assert.equal(indicators(db,at,false,ids)[0].source,j.source);
+  const {migrateStatistics}=await import('./statistics/storage.mjs');
+  const {statisticsEngine}=await import('./statistics/engine.mjs');
+  const {catalog}=await import('./statistics/policy.mjs');
+  const {reasoningPacket}=await import('./reasoning/packet.mjs');
+  migrateStatistics(db);
+  const series=catalog.filter(s=>s.source===j.source);
+  const tick=statisticsEngine(db,{series});
+  assert.equal(tick.tick(at),1);
+  assert.equal(reasoningPacket(db,{entity:ids[0],cutoff:at}).facts[0].source,j.source);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+ }finally{store.close();}
+});

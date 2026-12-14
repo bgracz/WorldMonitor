@@ -1,5 +1,5 @@
 import {freshness} from '../freshness.mjs';
-import {jobs} from './engine.mjs';
+import {jobs,requestCap} from './engine.mjs';
 import {iso,day} from './public.mjs';
 export function completeness(freq,start,end,n){
  const months=d=>new Date(d).getUTCFullYear()*12+new Date(d).getUTCMonth();
@@ -15,14 +15,15 @@ export function summary(db){
  const jobStatus=db.prepare('SELECT success,error FROM dx_jobs WHERE id=?');
  for(const s of data){
   const [a,b]=last.all(s.id,s.label,s.source);
-  s.gaps=completeness(s.frequency,s.first,s.last,s.periods);
+  s.gaps=s.source==='US Treasury Fiscal Data'?null:completeness(s.frequency,s.first,s.last,s.periods);
   s.stale=at-s.last>day*({daily:15,weekly:23,monthly:100,quarterly:185,annual:730}[s.frequency]);
   s.value=a?.value;s.quality=a?.quality;
   const job=jobStatus.get(s.job);
   s.freshness=freshness({at:a?.ts,fetched:job?.success??a?.fetched_at,now:at,error:job?.error,
     cadence:day*({daily:1,weekly:7,monthly:31,quarterly:92,annual:365}[s.frequency]||1),
     policy:s.source==='IMF PortWatch'?'port':'publication'});
-  s.delta=a&&b&&completeness(s.frequency,b.ts,a.ts,2)===0?Number((a.value-b.value).toFixed(8)):null;
+  s.delta=a&&b&&(s.source==='US Treasury Fiscal Data'?a.ts>b.ts&&a.ts-b.ts<=4*day:completeness(s.frequency,b.ts,a.ts,2)===0)?
+   Number((a.value-b.value).toFixed(8)):null;
  }
  const status=db.prepare(`SELECT source,max(attempt) attempt,max(success) success,sum(errors) errors,sum(duplicates) duplicates,
  group_concat(distinct error) error,group_concat(distinct note) note,count(*) jobs,sum(cursor=-1) done,min(CASE WHEN cursor>0 THEN cursor END) oldest,min(paused) paused,min(hold) hold,
@@ -34,7 +35,8 @@ export function summary(db){
   s.first=rows.length?Math.min(...rows.map(x=>x.first)):null;
   const job=jobs.find(j=>j.source===s.source);
   s.hours=job.hours||24;s.url=job.url;s.chunk=job.chunk||null;
-  s.cap=({'UN Comtrade':80,'Open-Meteo':50,'ENTSO-E':650}[s.source]||150);
+  s.cap=requestCap(job);
+  s.featureFlag=job.flag??null;
  }
  return {at,status,data,changes:db.prepare('SELECT id,job,at,kind,data,prior FROM dx_changes ORDER BY id DESC LIMIT 80').all().map(r=>({...r,data:JSON.parse(r.data)}))};
 }

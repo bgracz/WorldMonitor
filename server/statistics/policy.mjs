@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {fiscalFields,fiscalJob,point} from '../data/public.mjs';
 
 export const DAY=86_400_000;
 export const STAT_VERSION='statistics-v1';
@@ -21,6 +22,10 @@ const index=(target,source)=>entry('fred:'+target,source,'index','index-point',n
 const oil=(target,source)=>entry('fred:'+target,source,'spot-price','USD/bbl','USD','daily','weekday',12);
 const dx=(id,source,metric,unit,frequency,freshDays,currency=null)=>entry(
   'dx:'+id,source,metric,unit,currency,frequency,frequency,freshDays);
+const fiscalSeries=Object.entries(fiscalFields).map(([field,metric])=>{
+  const observation=point(fiscalJob,'2000-01-03',metric,0,'USD','US',{field,valuation:'nominal'},'official');
+  return entry(observation.entity.id,fiscalJob.source,metric,observation.unit,observation.currency,'daily','weekday',8);
+});
 
 export const catalog=[
   fx('EUR','nbp-eur'),fx('USD','nbp-usd'),fx('CHF','nbp-chf'),
@@ -34,7 +39,8 @@ export const catalog=[
   dx('16a799380b2d0f929cb74aad2fd18ef3','IMF PortWatch','n_tanker','tranzyty','daily',16),
   dx('24be1e1c788cde1539b5ff102848b7a1','Eurostat','HICP r/r','%','monthly',65),
   dx('debf051561f253c6dda4b4e159271e98','NY Fed','GSCPI','σ','monthly',65),
-  dx('03126012a5fecaac80c997c9a3ec37e2','UN Comtrade','M H6 27 → partner 0','USD','monthly',120,'USD')
+  dx('03126012a5fecaac80c997c9a3ec37e2','UN Comtrade','M H6 27 → partner 0','USD','monthly',120,'USD'),
+  ...fiscalSeries
 ].map(s=>Object.freeze({...s,id:seriesId(s)}));
 
 export const frequency={
