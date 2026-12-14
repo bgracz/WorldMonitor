@@ -9,7 +9,7 @@ Gałąź startuje od `0a0c2c7`, który dodaje wyłącznie dokumentację do tego 
 | B · Statystyka | Kod i testy WIP. Metody, rejestr, integracja worker. Akceptacja wydajności pozostaje w H. |
 | C · Reasoning | Kod i testy WIP. Pakiety z ograniczonym wyszukiwaniem, metadanymi i rozbieżnościami. |
 | D · Reliability | Kod i 61 testów WIP. Kontrakt opt-in, deterministyczne renderowanie i regresje. |
-| E · Briefingi | Oczekuje. Trzy dotychczasowe terminy i nowe pakiety w obecnych pulach. |
+| E · Briefingi | Kod i testy WIP. Trzy terminy, dane statystyczne i zachowanie trybu lokalnego. |
 | F · Źródła | Oczekuje. Kwalifikacja pierwotnych dostawców i aktywacja po sprawdzeniu pełnej ścieżki. |
 | G · GUI i zasoby | Oczekuje. Paleta, widoki, telemetria oraz sprawdzenie limitu 3072 MiB i kwoty CPU 80%. |
 | H · Akceptacja | Oczekuje. Testy kopii, zagregowane pomiary, rollback i osobna aktywacja flag. |
@@ -35,3 +35,7 @@ Gotowy kod `server/reasoning/packet.mjs` i testy `server/reasoning.test.mjs`. Ag
 ## Etap D · kontrakt i regresje
 
 `server/reasoning/claims.mjs`, kontrakty, walidator i router mają ścieżkę opt-in. Model cytuje fakty F i wybiera operacje. Treść faktów renderuje aplikacja, a zakres i zgodność sprawdza oddzielny walidator. Testy rekonstruują 11 klas odrzuceń i cztery przypadki mylące, korzystając z atrap i dokumentacji. 61 testów sekcji Reliability, Premium i Quality zakończonych wynikiem pozytywnym. [Kontrakt](structured-evidence.md). Flagi i produkcja bez zmian. Następny krok etapu E to Morning/Evening/Weekly, pakiety i test całego toru z atrapą dostawcy.
+
+## Etap E · pipeline briefingów
+
+`server/reasoning/briefings.mjs`, integracja w istniejącym agencie, porównanie tygodnia i sekcja kontekstu w `src/briefing.tsx`. Morning, Evening i Weekly przeszły symulację z osobnymi chronionymi miejscami, stałym odcięciem, referencjami F i zachowanym raportem lokalnym. 86 testów z sekcji Briefing, Premium, Statistical i Reliability oraz build z TypeScript. Produkcja, migracja i flagi bez zmian. Następny krok etapu F: zweryfikować najwyżej ocenionego dostawcę w publicznym katalogu i przeprowadzić jego pełny kontrakt przez istniejący Data Expansion. Potem GUI i testy końcowe.

@@ -45,16 +45,17 @@ function eventFact(row,entity,predicate='source-report'){
     quality:row.quality,revision:row.version,scope:'twierdzenie źródła'};
 }
 
-function observationFact(row,config,result,profile){
+function observationFact(row,config,result,profile,weekly){
   if(!url(row.url)||!Number.isFinite(result.value))return null;
   const fact=eventFact(row,config.target,config.metric);
+  const change=weekly?result.weeklyChange:result.change;
   return {...fact,kind:'measurement',label:config.name,scope:config.calendar,value:result.value,
     currency:config.currency,unit:config.unit,observed:result.period,
     period:result.period,periodEnd:result.periodEnd,qualification:profile.status,revision:row.supersedes,
     comparison:{baseline:result.baseline.median,window:result.baseline.count,
       periodStart:result.baseline.from,periodEnd:result.baseline.to,reference:result.baseline.latestEvidence,
-      change:result.change?.absolute??null,previous:result.change?.previous??null,
-      pp:result.change?.percentagePoints??null,slopePerDay:result.trend.slopePerDay,rSquared:result.trend.rSquared,anomaly:result.signal?.method??null},
+      change:change?.absolute??null,previous:change?.previous??null,
+      pp:change?.percentagePoints??null,slopePerDay:result.trend.slopePerDay,rSquared:result.trend.rSquared,anomaly:result.signal?.method??null},
     limits:profile.issues};
 }
 
@@ -69,7 +70,7 @@ const mentionsName=(question,config)=>{
     config.target==='fred:DCOILWTICO'&&/\bwti\b/i.test(question);
 };
 
-export function reasoningPacket(db,{scope,entity,groups=[],question='',cutoff=Date.now(),overview=false}={}){
+export function reasoningPacket(db,{scope,entity,groups=[],question='',cutoff=Date.now(),overview=false,weekly=false}={}){
   const subjects=[...new Set([scope,...groups.map(g=>g.id)].filter(safeId))].slice(0,5).map(x=>'group:'+x);
   const related=db.prepare(`SELECT e.*,e.id AS proof,n.id,n.name FROM kg_mentions m
     JOIN kg_entities n ON n.id=m.entity JOIN kg_evidence e ON e.id=m.evidence
@@ -106,7 +107,7 @@ export function reasoningPacket(db,{scope,entity,groups=[],question='',cutoff=Da
     }
   }
   const readStats=db.prepare(`SELECT configuration,profile,result FROM si_state
-    WHERE result IS NOT NULL AND stamp<=? ORDER BY stamp DESC LIMIT 64`);
+    WHERE result IS NOT NULL AND stamp<=? ORDER BY (json_extract(result,'$.signal.method') IS NOT NULL) DESC,stamp DESC LIMIT 64`);
   const proof=db.prepare(`SELECT e.*,o.supersedes FROM kg_evidence e JOIN kg_observations o ON o.evidence=e.id
     WHERE e.id=? AND ${eligible} AND o.indexed_at<=? AND o.period_end<=?
     AND coalesce(o.fetched_at,o.indexed_at)<=? AND coalesce(o.available_at,o.indexed_at)<=? LIMIT 1`);
@@ -124,7 +125,7 @@ export function reasoningPacket(db,{scope,entity,groups=[],question='',cutoff=Da
     if(cutoff-result.periodEnd>cfg.freshDays*DAY)continue;
     const record=proof.get(result.evidence,...timeArgs(cutoff),cutoff,cutoff,cutoff,cutoff);
     if(record){
-      const fact=observationFact(record,cfg,result,profile);
+      const fact=observationFact(record,cfg,result,profile,weekly);
       if(!fact)continue;
       statistics.push(fact);
       const seen=new Set([fact.origin]);

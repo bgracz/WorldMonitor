@@ -15,6 +15,7 @@ import { makeSelection,related } from './selection.mjs';
 import { safeGraphContext,graphConnections } from '../knowledge/context.mjs';
 import { intelligenceFlags } from '../statistics/policy.mjs';
 import { evidenceFromPacket,reasoningPacket } from '../reasoning/packet.mjs';
+import { briefingPacket } from '../reasoning/briefings.mjs';
 
 const windows={ECO:{processing:15,analysis:60,regions:360,n:1},BALANCED:{processing:10,analysis:30,regions:180,n:3},INTENSIVE:{processing:5,analysis:15,regions:120,n:5}};
 const tz=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',
@@ -87,7 +88,12 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
   const scopeEvidence=(groups,max=18)=>uniqEvidence(groups.flatMap(g=>g.evidence.slice(0,groups.length>10?1:3)),max);
   const structuredEvidence=items=>items.filter(e=>e.fact).map(e=>({...e,id:e.fact.id}));
   function enrich(spec,at) {
-    if(!flags.reasoning||spec.packet||spec.kind==='brief')return spec;
+    if(!flags.reasoning||spec.packet)return spec;
+    if(spec.kind==='brief'){
+      if(!flags.briefing)return spec;
+      try{return briefingPacket(db,spec);}
+      catch{return {...spec,packet:{useful:false,gaps:['Brak gotowego materiału analitycznego.']}};}
+    }
     let packet;
     try {
       packet=reasoningPacket(db,{scope:spec.scope,groups:spec.sections?.group,
@@ -418,7 +424,7 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
           context:[]});
       }
       const spec=await buildBriefing(memory,j,j.payload.at||t,settings);
-      if(j.payload.localOnly)return memory.transaction(()=>saveDocument(spec,{}));
+      if(j.payload.localOnly)return memory.transaction(()=>saveDocument(enrich(spec,t),{}));
       return completeDocument(spec);
     }
     if(j.kind==='country') {

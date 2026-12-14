@@ -10,7 +10,10 @@ type Report={
   group:Topic[]; domains:{name:string;refs:string[]}[];watch:{ref:string;reason:string}[];
   quotes:{title:string;source:string;ts:number;available:number|null;indexed:number;unit:string;value:number;prior?:number;priorAt?:number;calc?:{value:number;unit:string};stale:boolean;ref:string}[];
   connections:{name:string;type:string;status:string;x:string;y:string}[];
-  comparison?:{end:number;id:string;title:string};updates:string[];changes:string[];retrospective:boolean
+  comparison?:{end:number;id:string;title:string};updates:string[];changes:string[];retrospective:boolean;
+  reasoning?:{statistical:{ref:string;label:string;unit:string;value:number;period:number;change:number|null;
+    previous?:{period:number};baseline:number;anomaly:string|null;qualification:string}[];
+    links:{supports:string[]}[];issues:{kind:string;facts:string[]}[];gaps:string[]}
 };
 export const labels={rules:'Raport deterministyczny',partial:'Częściowa analiza AI',full:'Pełna analiza AI',normalized:'Analiza AI po normalizacji'};
 const date=(t:number)=>new Date(t).toISOString().slice(0,10);
@@ -26,7 +29,7 @@ export function Briefing({doc,sources}:{doc:IntelDocument;sources:ReactNode}){
   };
   const cite=(ref:string)=>{
     const url=evidence(ref)?.url;
-    return url&&/^https?:\/\//i.test(url)?<a key={ref} target="_blank" rel="noreferrer" href={url}>[{ref}]</a>:null;
+    return url&&/^https?:\/\//i.test(url)?<a key={ref} target="_blank" rel="noreferrer" href={url} title={ref}>[{ref.length>12?ref.slice(0,7)+'…':ref}]</a>:null;
   };
   const ai=(points?:Point[])=>points?.map((p,i)=><p key={i} className="br-ai"><small>GPT-OSS</small> {p.text} {p.refs.map(cite)}</p>);
   const restricted=b.evidence.filter(e=>e.source==='faastatus'&&/\b(?:PPR|TRANSIENT|NON SKED|GENERAL AVIATION|DLY|DAILY)\b|\b(?:CLSD|CLOSED) TO (?!ALL\b)/i.test(e.detail));
@@ -54,6 +57,14 @@ export function Briefing({doc,sources}:{doc:IntelDocument;sources:ReactNode}){
         <td>{q.prior!=null?fmt.format(q.prior):'—'}<small>{q.priorAt&&date(q.priorAt)}</small></td>
         <td>{q.calc?(q.calc.value>0?'+':'')+fmt.format(q.calc.value)+' '+q.calc.unit:'—'}</td>
         <td>{q.available?stamp.format(q.available):'brak daty'}<small>Indeks {stamp.format(q.indexed)}</small></td></tr>)}</tbody></table></div></>:<p>Brak dostępnych pomiarów.</p>],
+    ...(s.reasoning?[['Kontekst statystyczny',<>{s.reasoning.statistical.map(x=><p key={x.ref}>
+      <strong>{x.label}</strong> {cite(x.ref)} · {fmt.format(x.value)} {x.unit} · pomiar {date(x.period)}<br/>
+      <small>Mediana {fmt.format(x.baseline)} {x.unit} · {x.qualification}
+        {x.change!=null&&x.previous&&<> · Zmiana {fmt.format(x.change)} {/^(%|percent)$/.test(x.unit)?'p.p.':x.unit} względem {date(x.previous.period)}</>}
+        {x.anomaly&&' · Odchylenie statystyczne'}</small>
+    </p>)}{s.reasoning.links.map(x=><p key={x.supports.join(' ')}>Wspólna encja w materiałach {x.supports.map(cite)}. Wpływ nieustalony.</p>)}
+      {s.reasoning.issues.map(x=><p key={x.facts.join(' ')}>Rozbieżność do sprawdzenia {x.facts.map(cite)}</p>)}
+      {s.reasoning.gaps.map(gap=><p key={gap}>{gap}</p>)}</>] as [string,ReactNode]]:[]),
     ['Powiązania między domenami',s.connections.length?s.connections.map(c=><p key={c.name}><strong>{c.name}</strong> · {c.type} · jakość dowodów {c.status}<br/>
       {[c.x,c.y].map(id=>s.group.find(g=>g.id===id)).map(g=>g&&<span key={g.id}>{g.title} {cite(g.ref)}<br/></span>)}
       <small>Wspólny podmiot materiałów. Brak potwierdzenia wpływu.</small></p>):<p>Brak wystarczających dowodów na powiązanie poprzez konkretny podmiot.</p>],

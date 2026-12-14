@@ -546,3 +546,55 @@ test('Structured router preserves F references and reconstructs two length rejec
   }
   assert.equal(store.db.prepare("select count(*) n from intel_premium_calls where status='odpowiedź-ucięta' and published=0 and cost>0").get().n,2);
 });
+
+for(const [mode,when] of [
+  ['morning',Date.UTC(2026,11,14,6)],['evening',Date.UTC(2026,11,14,20)],['weekly',Date.UTC(2026,11,13,19)]
+])test('Briefing v0.3.1 · '+mode+' keeps the protected router and publishes its fact citation',async t=>{
+  const {migrate,registerInputs}=await import('./knowledge/storage.mjs');
+  const {knowledgeScheduler}=await import('./knowledge/scheduler.mjs');
+  const {migrateStatistics}=await import('./statistics/storage.mjs');
+  const {statisticsEngine}=await import('./statistics/engine.mjs');
+  const {catalog}=await import('./statistics/policy.mjs');
+  const fixture=setup(t,{time:when,env:{GP_STATISTICS:'1',GP_REASONING:'1',GP_STRUCTURED_EVIDENCE:'1',GP_BRIEFING_V031:'1'},predict:body=>{
+    const payload=JSON.parse(body.messages[1].content);
+    if(payload.task==='test')return validResponse();
+    assert.equal(payload.task,mode);
+    assert.ok(payload.evidence.length<=10);
+    assert.equal(payload.evidence[0].fact.predicate,'spot-price');
+    assert.ok(payload.evidence[0].fact.comparison.previous.evidence);
+    const ref=payload.evidence[0].id;
+    const p={text:'zmiana',refs:[ref]};
+    return validResponse({...priorTests.at(-1),content:JSON.stringify({summary:mode==='weekly'?p:[p],developments:[],
+      watchlist:[],uncertainties:[{text:'ograniczenie',refs:[ref]}]})});
+  }});
+  const {router,store,config,fetcher}=fixture;
+  assert.ok((await router.test()).result);
+  const agent=createAgent(store,{auto:false,now:()=>when,fetcher,env:config});
+  const db=store.db;
+  migrate(db);
+  registerInputs(db);
+  migrateStatistics(db);
+  const fetched=when-120000,day=86400000,t0=when-60*day;
+  const quotes=Array.from({length:59},(_,i)=>({symbol:'Brent USD',ts:Math.floor((t0+i*day)/day)*day,value:70+i/10}))
+    .filter(x=>{const d=new Date(x.ts).getUTCDay();return d>=1&&d<=5;});
+  store.record('fred-brent',{quotes},fetched);
+  knowledgeScheduler(db,':memory:').live(60,fetched);
+  const brent=catalog.find(s=>s.target==='fred:DCOILBRENTEU');
+  assert.equal(statisticsEngine(db,{series:[brent]}).tick(fetched),1);
+  const id='brief:'+mode+':'+new Date(when).toISOString().slice(0,10);
+  agent.job({id,kind:'brief',scope:mode,payload:{mode,at:when}});
+  await agent.tick({scheduler:false});
+  const report=agent.memory.documents({kind:'brief',before:when+1}).find(x=>x.id===id);
+  assert.equal(report.body.sections.version,'brief-2');
+  assert.equal(report.body.mode,'llm');
+  assert.match(report.body.interpretation[0].text,/Brent USD.*zmiana/u);
+  assert.ok(report.body.evidence.find(e=>e.id===report.body.interpretation[0].refs[0])?.fact);
+  assert.equal(store.db.prepare("select brief_slot from intel_premium_calls where job=?").get(id).brief_slot,mode);
+  assert.equal(store.db.prepare("select count(*) n from intel_premium_calls where job=?").get(id).n,1);
+  agent.job({id:id+':local',kind:'brief',scope:mode,payload:{mode,at:when,localOnly:true}});
+  await agent.tick({scheduler:false});
+  const local=agent.memory.documents({kind:'brief',before:when+1}).find(x=>x.id===id+':local');
+  assert.equal(local.body.mode,'rules');
+  assert.equal(local.body.sections.version,'brief-2');
+  assert.equal(store.db.prepare('select count(*) n from intel_premium_calls').get().n,2);
+});

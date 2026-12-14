@@ -74,6 +74,7 @@ export function analyzeSeries(series,rows,profile,cutoff){
   const ewma=sample.slice(1).reduce((avg,p)=>avg*(1-smoothing)+p.value*smoothing,sample[0].value);
   const seasonal=weeklySeasonality(history,current,series);
   const observations=rows.slice(-3);
+  const previousWeek=history.findLast(p=>p.period_start<=current.period_start-7*DAY);
   const result={version:STAT_VERSION,asOf:cutoff,unit:series.unit,frequency:series.frequency,
     value:current.value,period:current.period_start,periodEnd:current.period_end,evidence:current.evidence,
     baseline:{...reference,count:sample.length,from:sample[0].period_start,to:sample.at(-1).period_start,
@@ -81,6 +82,8 @@ export function analyzeSeries(series,rows,profile,cutoff){
     ewma:{value:ewma,alpha:smoothing},seasonal,trend:trend([...sample,current]),
     change:change(current,history.at(-1),series.unit),
     momentum:change(current,rows.at(-1-policy.compare),series.unit),momentumPeriods:policy.compare,
+    weeklyChange:previousWeek&&current.period_start-previousWeek.period_start<=14*DAY?
+      change(current,previousWeek,series.unit):null,
     ratePerDay:(current.value-sample.at(-1).value)*DAY/(current.period_start-sample.at(-1).period_start),
     signal:null};
   // Isolated outliers must agree under both dispersion estimators. Missing recent
