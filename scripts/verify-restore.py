@@ -55,6 +55,11 @@ finally:
 r=s.connect('restore/globalpulse.sqlite')
 assert base==snapshot(r)
 r.close()
+if os.environ.get('VERIFY_CANDIDATE'):
+ candidate=os.path.realpath(os.environ['VERIFY_CANDIDATE'])
+ subprocess.run(['node',os.path.join(candidate,'scripts/v031-acceptance.mjs'),os.path.abspath('restore/globalpulse.sqlite')],
+  cwd=candidate,env={'PATH':os.environ['PATH']},timeout=600,check=True)
+ print('CANDIDATE PASS')
 with open('backup.sqlite','rb') as f:
  h=hashlib.sha256()
  for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)

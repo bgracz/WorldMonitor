@@ -12,7 +12,7 @@ Gałąź startuje od `0a0c2c7`, który dodaje wyłącznie dokumentację do tego 
 | E · Briefingi | Kod i testy WIP. Trzy terminy, dane statystyczne i zachowanie trybu lokalnego. |
 | F · Źródła | Kod i weryfikacja bez aktywacji. US Treasury Fiscal Data, dwa nominalne szeregi. |
 | G · GUI i zasoby | Kod i test UI zakończone. Zmiana twardych limitów pozostaje warunkowa. |
-| H · Akceptacja | Oczekuje. Testy kopii, zagregowane pomiary, rollback i osobna aktywacja flag. |
+| H · Akceptacja | Regresje zaliczone. Wymagana kopia, migracja na odtworzeniu i etapowa aktywacja. |
 
 Przyrostowe obliczenia powinny wykonywać się w istniejącym workerze i pod jego Resource Guard. Odczyty GUI oraz pakiety dowodowe używają gotowych wyników. Rewizja znana dopiero po dacie analizy nie może zmieniać jej wejścia. Zachować obecną retencję i ograniczenia AI. Nie zamawiano płatnych testów.
 
@@ -49,3 +49,7 @@ Zweryfikowano wskazany katalog i rzeczywistą odpowiedź US Treasury Fiscal Data
 Gotowe widoki Statistical Intelligence, historia i podgląd materiału dowodowego, agregaty Knowledge Quality i AI Operations oraz paleta v0.3.1. Odczyty wykonuje istniejący worker, przegląd liczy gotowe wyniki co 30 s, a historia i pakiet są pobierane na żądanie. TypeScript, build i rzeczywisty Chromium 1440 × 900 oraz emulowane 390 × 844 przeszły. Sprawdzono uwierzytelnienie, odmowę anonimowych odczytów, walidację identyfikatora, wykres, dowody i brak poziomego przepełnienia. Próba nie wykonywała zapytań dostawcy AI.
 
 O 12:28:27 CET Mikrus nadal `94878f4`, 3554 MiB wolnych, SQLite 718868480 B, WAL 1 MiB, cgroup 347,6 MiB, 7693 zdarzeń high i zero max/OOM/kill/restartów. 2048 MiB efektywne, 3072 MiB cel raportowany w aplikacji i w skrypcie pojemności. Kwota 70% do potwierdzenia w testach H. Zmodyfikowano `src/{statistics,intelligence,knowledge}.tsx`, `src/live-visual.css`, `server/statistics/api.mjs`, API, worker, monitoring i `scripts/capacity.py`. Następny krok etapu H to zweryfikowana kopia, test migracji i obciążenia na odtworzeniu, komplet regresji oraz kontrolowane przełączenie. Produkcja, migracja i flagi bez zmian.
+
+## Etap H · akceptacja przed przełączeniem
+
+Pełny zestaw aplikacji 215/215 i Python 2/2. Testy wykryły zastrzeżony alias SQL `full` w monitoringu. Poprawiono alias, uruchomiono cały zestaw ponownie i dodano próbę odczytu AI Operations w Chromium. Skrypt `scripts/v031-acceptance.mjs` bada idempotencję migracji, wyniki na rzeczywistej kopii, normalny i zwiększony odczyt, rozmiar tabel, restarty, zachowanie ledgera i kursorów, integrity/FK oraz bramki zasobów. Jest uruchamiany tylko na odtworzeniu przez opcję `VERIFY_CANDIDATE` narzędzia kopii. Nadal NO-GO przed CANDIDATE PASS, RESTORE PASS, SHA-256 i pomiarem produkcji. Następny krok: staging i uruchomienie izolowanej kopii.

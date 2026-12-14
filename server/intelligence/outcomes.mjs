@@ -13,7 +13,7 @@ export function reliability(db,from,to){
  sum(quality='rejected') rejected,sum(quality='rejected' AND step IN ('quality','numbers','dates','refs')) evidenceErrors,
  sum(CASE WHEN published>0 THEN cost END) publishedCost FROM calls GROUP BY cat`);
  const functions=read(`SELECT kind,count(*) n,sum(cost) nano,
-   sum(quality IN ('full','normalized')) full,sum(quality='partial') partial,sum(quality='rejected') rejected,
+   sum(quality IN ('full','normalized')) AS "full",sum(quality='partial') partial,sum(quality='rejected') rejected,
    sum(CASE WHEN quality='rejected' THEN cost ELSE 0 END) rejectedCost,
    sum(coalesce(json_extract(diagnostic,'$.structuredFacts'),0)>0) structured
    FROM intel_premium_calls WHERE ts>=? AND ts<? GROUP BY kind ORDER BY n DESC`);
@@ -29,7 +29,7 @@ export function auditWindows(db,now,activated){
  const duration=end-split;
  const windows=[['Przed Quality & Reliability',split-duration,split],['Po Quality & Reliability',split,end]];
  if(Number.isFinite(activated)&&activated>=end&&activated<now)windows.push(['Po aktywacji Reliability v0.3.1',activated,Math.min(now,activated+duration)]);
- const read=db.prepare(`SELECT count(*) attempts,sum(quality IN ('full','normalized')) full,
+ const read=db.prepare(`SELECT count(*) attempts,sum(quality IN ('full','normalized')) AS "full",
    sum(quality='partial') partial,sum(quality='rejected') rejected,sum(cost) cost,
    sum(CASE WHEN quality='rejected' THEN cost ELSE 0 END) rejectedCost
    FROM intel_premium_calls WHERE ts>=? AND ts<?`);
