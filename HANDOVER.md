@@ -1,6 +1,7 @@
 ## Aktywne prace v0.3.1
 
 Gałąź `feature/statistical-analytical-intelligence-v031` zaczyna od zweryfikowanego produkcyjnego `94878f4` i dokumentacyjnego `0a0c2c7`. Stan i kolejny krok znajdują się w [checkpointach v0.3.1](docs/v031-implementation-progress.md). Produkcja pozostaje na v0.3.0.
+Kwalifikacja i odczyt punktowy gotowe w etapie A. Następny checkpoint to metody i rejestr sygnałów pod Resource Guard.
 
 # Intelligence, Live Data & Visual Experience · feature/intelligence-live-data-visual-v030
 

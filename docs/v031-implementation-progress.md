@@ -5,7 +5,7 @@ Gałąź startuje od `0a0c2c7`, który dodaje wyłącznie dokumentację do tego 
 
 | Etap | Stan i następny krok |
 | --- | --- |
-| A · Fundamenty | Zweryfikowano GitHub, Mikrusa i zakres uprawnień. Następnie odczytać ograniczone próbki, określić tożsamość szeregu i kwalifikację punktową oraz test migracji. |
+| A · Fundamenty | Zakończono WIP. Próbka Mikrusa, tożsamość szeregu, PIT, migracja i flagi przeszły kontrole. |
 | B · Statystyka | Oczekuje. Metody na obserwacjach bez interpolacji, oznaczenie wersji oraz rejestr sygnałów. |
 | C · Reasoning | Oczekuje. Ograniczony odczyt dowodów i kontekstu prawidłowego czasowo. |
 | D · Reliability | Oczekuje. Fakty z trwałymi identyfikatorami, walidacja punktów i rekonstrukcje regresji. |
@@ -17,3 +17,9 @@ Gałąź startuje od `0a0c2c7`, który dodaje wyłącznie dokumentację do tego 
 Przyrostowe obliczenia powinny wykonywać się w istniejącym workerze i pod jego Resource Guard. Odczyty GUI oraz pakiety dowodowe używają gotowych wyników. Rewizja znana dopiero po dacie analizy nie może zmieniać jej wejścia. Zachować obecną retencję i ograniczenia AI. Nie zamawiano płatnych testów.
 
 Mikrus przy starcie zadania potwierdził 1024 MiB RAM, 498 MiB dostępne, cgroup 387,5 MiB, 397 zdarzeń high i zero max/OOM/kill/restartów. 3558 MiB dostępnych na dysku. SQLite 713506816 B, WAL 1 MiB. Kwota 70% pozostaje aktywna.
+
+## Etap A · kwalifikacja i odczyt punktowy
+
+Zakończono lokalne fundamenty etapu A. Zmiany w `server/statistics/{policy,history,storage}.mjs` oraz `server/statistics.test.mjs`. 4 testy sprawdzają flagi, addytywną idempotentną migrację, cztery zegary i rewizje, jednostki, zera i brakujące dni. Próbka 17 szeregów z Mikrusa dała 5 READY, 11 LIMITED, 1 INSUFFICIENT_HISTORY. Wyniki i kontrakt są w [dokumentacji statystycznej](statistical-intelligence.md). Migracji na Mikrusie nie uruchamiano. Wszystkie flagi v0.3.1 nadal wyłączone.
+
+Następny krok etapu B: dodać obliczenia bez użycia ostatniego punktu w baseline, a rejestr sygnałów podpiąć do istniejącego workera. Sprawdzić deduplikację po rewizji, odroczenie pod obciążeniem i zachowanie dotychczasowych kursorów. Bez zmian limitu CPU i dysku. Wdrożenie NO-GO do ukończenia A–E i akceptacji H.
