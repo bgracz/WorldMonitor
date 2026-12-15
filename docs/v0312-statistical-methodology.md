@@ -1,0 +1,30 @@
+# Statistical Discovery v0.3.1.2 · protokół przed odbiorem
+
+## Cel i wcześniejsze błędy
+
+Estymujemy kierunkową w czasie współzmienność po uwzględnieniu określonej bazy trendu, cykli, filtra autoregresyjnego i dostępnych czynników. Nieobserwowany czynnik może wyjaśnić także stabilny wynik poza próbą. Hipoteza dotyczy współczynnika predyktora w modelu warunkowym, bez wnioskowania przyczynowego.
+
+Poprzednie kodowanie p jako wielokrotności 0,001 i malejąca alokacja alfa dawały pusty obszar akceptacji. Zastąpienie tego e-LOND usunęło tę barierę, lecz dowód FDR nadal wymaga poprawnych wartości e. Symetria znaków bloków nie zachodzi przy niewymodelowanej wspólnej sezonowości. Losowa permutacja sąsiadujących bloków również nie jest dokładnym testem dla ogólnego procesu stacjonarnego. Silna autokorelacja, zmienne fazy, integracja i wspólne szoki mogą naruszyć oba modele. Niedostateczna moc i historia są odrębnymi przyczynami.
+
+## Porównanie i wybór do próby
+
+- BY ogranicza FDR dla zależnych testów w zaplanowanej rodzinie z poprawnymi p. Niezależne resetowanie rodzin nie daje kontroli globalnej. Przy małej próbie i dyskretnych p wielu hipotezom brakuje rozdzielczości.
+- e-LOND pozwala na ciągłą kontrolę FDR przy zależnych e-values, lecz poprawność bazowego testu znakowego nie została wykazana w realistycznych danych. FDR nie jest FWER.
+- HAC wymaga kalibracji dla małych, zależnych prób. Blokowy bootstrap wymaga m.in. odpowiedniej stacjonarności i osiągalnej rozdzielczości. Na tym etapie oba pozostają alternatywami do testu ciągłego.
+- Identyfikowalna hipoteza regresyjna w chronologicznej próbie daje ciągły rozkład t przy poprawnym, warunkowo gaussowskim i sferycznym błędzie. To podejście porównamy z wcześniejszymi testami. Sygnały łamania założeń prowadzą do odmowy. Diagnostyka nie dowodzi spełnienia założeń.
+
+## Protokół
+
+W treningu rozpoznajemy trend i częstotliwości spoza ustalonej listy przy pomocy przeszukiwania harmonicznego, następnie estymujemy filtr AR(1) reszt lub różnicujemy sygnał bliski procesowi z pierwiastkiem jednostkowym. Model zamrażamy przed walidacją. Stały zestaw możliwych opóźnień to −1, 0 i +1 okresu. Trening wybiera dokładnie jedno. Przerwa chronologiczna i brakujące okresy nie są interpolowane. Czynniki zewnętrzne muszą być jawnie wskazane przed walidacją i dostępne do chwili pomiaru dla danego okna. Procedura wykrywa nieliniowe wzorce jedynie jako możliwy problem modelu, bez formalnego testu nieliniowych zależności.
+
+Uwaga metodologiczna: współczynniki z treningu są zamrożone. W regresji testowej projekcja na wcześniej zdefiniowaną bazę jest elementem statystyki t, z odjęciem odpowiedniej liczby stopni swobody. Nie wybiera częstotliwości ani opóźnienia ponownie. Dokładność rozkładu t dotyczy przypadku, gdy po ustalonym filtrowaniu błąd jest warunkowo iid normalny z zerową średnią, stałą wariancją i egzogenicznym predyktorem. Przy estymowanym AR jest to model roboczy. Korelacja reszt oraz kontrola rozkładu i wariancji nie wystarczą do potwierdzenia tych założeń dla rzeczywistych danych.
+
+Proponujemy kontrolę lifetime FWER przez sumę wag. W bloku indeksów od 2^j do 2^(j+1)−1 każda hipoteza dostaje 0,05/[2^j(j+1)(j+2)]. Suma alfa wynosi 0,05. Przy warunkowo poprawnych p i zarezerwowanym indeksie przed potwierdzeniem stosujemy nierówność sumy, bez niezależności między hipotezami. Nie ma podłogi 1/(B+1). Próg nadal maleje, a potrzebna minimalna siła efektu rośnie. Wynik przybliżony nieskalibrowany w wymaganym zakresie pozostaje eksperymentalny. Nie wolno odnawiać budżetu przy restarcie i ponownie testować zamkniętego okna.
+
+## Bramki kalibracji zapisane przed końcowym odbiorem
+
+- Niezależne repliki pełnego pipeline’u, z odrębnymi i jawnymi ziarnami dla projektowania i końcowego odbioru. Odbiór obejmuje co najmniej 256 replik na scenariusz, z 95% przedziałami Wilsona dla zdarzeń binarnych.
+- Nominalne 5% lifetime FWER. Empiryczna górna granica 95% do 7,5% pod pełną hipotezą zerową w zakresie deklarowanego modelu oraz osobna kontrola szkodliwych naruszeń założeń. Nie rozszerzamy zakresu modelu na podstawie samych nieodrzuceń w symulacji.
+- Dolna granica 95% mocy co najmniej 80% przy silnym stabilnym efekcie |ρ| około 0,8, na 420 regularnych odczytach, po 2048 wcześniejszych indeksach. Osobno znak dodatni, ujemny i poprawne opóźnienie. Raportujemy również umiarkowane i słabe efekty, zanik i niestabilność.
+- Kontrola fałszywych akceptacji wspólnej sezonowości, także wielokrotnej, niecałkowitej, przesuniętej i zmiennej. Wspólny nieregularny czynnik zewnętrzny badamy z jawną kontrolą oraz osobno jako czynnik nieobserwowany. Ten drugi wariant wyznacza granice interpretacji.
+- Odbiór rzeczywistych danych, odporność na restart, pochodzenie dowodów, zasoby oraz cały łańcuch publikacji to odrębne bramki. Wyniki syntetyczne nigdy nie aktywują automatycznie publikacji.
