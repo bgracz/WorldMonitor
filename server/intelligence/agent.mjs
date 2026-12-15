@@ -176,12 +176,12 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const report=j.kind==='brief'&&!j.payload.manual&&!retryOf?j.payload.mode:undefined;
     const expired=report&&j.payload.at&&Math.floor(j.payload.at/DAY)!==Math.floor(now()/DAY);
     const ai=expired?{reason:'okno-briefingu-minęło'}:spec.packet&&!spec.packet.useful?{reason:'brak-nowej-wartości'}:await router.analyze({kind:callKind,
-      task:j.kind==='brief'?j.payload.mode:callKind,job:retryOf?(j.payload.original||j.id)+':retry':j.id,retryOf,reportAt:end,scheduled:!j.payload.manual,critical:review?.critical,report,
+      task:j.kind==='brief'?j.payload.mode:callKind,job:retryOf?(j.payload.original||j.id)+':retry':j.id,retryOf,retryReason:j.payload.retryReason,reportAt:end,scheduled:!j.payload.manual,critical:review?.critical,report,
       groupId:review?.scope,target:{scope,title},question:j.payload.question??title,evidence,recent:context,structured});
     if(report&&ai.id&&ai.cost!=null&&['błędny-schemat','odpowiedź-ucięta','pusta-odpowiedź','błędny-json'].includes(ai.reason)&&
       ai.until&&ai.until<end+3600000&&Math.floor(ai.until/DAY)===Math.floor(end/DAY)&&
       (report==='weekly'||router.overview().scheduler.pools.find(x=>x.pool==='brief')?.left>0&&new Date(end).getUTCDay()!==0)){
-      db.prepare('UPDATE intel_jobs SET payload=? WHERE id=?').run(encode({...j.payload,retryOf:ai.id}),j.id);
+      db.prepare('UPDATE intel_jobs SET payload=? WHERE id=?').run(encode({...j.payload,retryOf:ai.id,retryReason:ai.reason}),j.id);
       return {due:ai.until,reason:'ponowienie-formatu'};
     }
     if(retryOf&&j.payload.mode==='weekly'&&!ai.id&&!j.payload.manual&&ai.until&&ai.until<end+4*HOUR)

@@ -132,3 +132,13 @@ test('Restricted operations at international airports cannot be promoted as gene
     assert.deepEqual(result.sections.group.map(g=>g.id),['4']);
   }finally{store.close();}
 });
+
+test('A2 Structured Evidence requires summary and narrows retry bounds',()=>{
+  const initial=contract('evening',{structured:true}),retry=contract('evening',{structured:true,retryReason:'błędny-json'});
+  const ids=['F00000000000000000000'];
+  assert.equal(initial.schema(ids).properties.summary.minItems,1);
+  assert.equal(initial.schema(ids).properties.summary.maxItems,3);
+  assert.equal(retry.schema(ids).properties.summary.maxItems,1);
+  assert.equal(retry.schema(ids).properties.summary.items.properties.refs.minItems,1);
+  assert.notEqual(initial.version,retry.version);
+});

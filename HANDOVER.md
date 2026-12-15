@@ -1,6 +1,6 @@
 ## v0.3.1.1 · Analytical Quality & Reliability
 
-Prace na `feature/analytical-quality-reliability-v0311`. Produkcja `9414fd2`. A1 PortWatch ukończone lokalnie po reprodukcji koperty ArcGIS 429 w HTTP 200. [Checkpoint i następny krok](docs/v0311-implementation-progress.md). Wdrożenie wymaga końcowej zgody.
+Prace na `feature/analytical-quality-reliability-v0311`. Produkcja `9414fd2`. A1 PortWatch oraz A2 kontrakt i ponowienie ukończone lokalnie. 217 testów offline. [Checkpoint i następny krok](docs/v0311-implementation-progress.md). Wdrożenie wymaga końcowej zgody.
 
 ## Audyt powdrożeniowy v0.3.1 · 15.12.2026
 

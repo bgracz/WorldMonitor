@@ -425,6 +425,8 @@ test('Scheduled briefing waits through cooldown and uses at most one extra slot 
   assert.equal(resumed.job({id,kind:'brief'}),false);
   const ops=resumed.operations().premium;
   assert.equal(ops.history[0].retry_of,ops.history[1].id);
+  assert.equal(ops.history[0].diagnostic.retryReason,'błędny-schemat');
+  assert.match(ops.history[0].diagnostic.contract,/-retry$/);
   assert.equal(ops.history[0].quality,'normalized');
   assert.equal(ops.history[0].results[0].documentId,id);
   assert.equal(ops.reliability[0].recovered,1);
@@ -538,7 +540,7 @@ test('Structured router preserves F references and reconstructs two length rejec
     if(scenario==='pass'){
       assert.match(result.result.interpretation[0].text,/6020 index-point/);
       assert.equal(result.result.interpretation[0].refs[0],id);
-      assert.equal(result.contract,'country-facts-v1');
+      assert.equal(result.contract,'country-facts-v2');
     }else{
       assert.equal(result.reason,'odpowiedź-ucięta');
       assert.ok(!result.result);
