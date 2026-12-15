@@ -108,3 +108,16 @@ test('Event-study uses a pre-event benchmark and rejects overlapping or prematur
  assert.equal(studyEvent({...args,asOf:start+150*DAY}).status,'VALIDATION_PENDING');
  assert.ok(Math.abs(studyEvent({...args,outcome:[market,market],train:[market,market]}).effect)<1e-10);
 });
+
+test('Lifetime alpha spending is summable under arbitrary dependence and survivors reserve fresh slots',async()=>{
+ const {applyFamilyAdmission}=await import('./statistics/discovery.mjs');
+ const record=[{status:'VALIDATED',tests:[{status:'VALIDATED',discovery:{p:.003},validation:{p:.003}}]}];
+ assert.equal(applyFamilyAdmission(record,1)[0].status,'VALIDATED');
+ assert.equal(applyFamilyAdmission(record,2)[0].status,'INCONCLUSIVE');
+ assert.equal(applyFamilyAdmission(record,null)[0].status,'INCONCLUSIVE');
+ const sum=Array.from({length:400},(_,i)=>applyFamilyAdmission(record,i+1)[0].tests[0].admission.alpha)
+   .reduce((a,b)=>a+b,0);
+ assert.ok(sum<.05&&sum>.049);
+ const badValidation=[{...record[0],tests:[{...record[0].tests[0],validation:{p:.04}}]}];
+ assert.equal(applyFamilyAdmission(badValidation,1)[0].status,'INCONCLUSIVE');
+});

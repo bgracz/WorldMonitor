@@ -12,6 +12,10 @@ export function migrateDiscovery(db){
       id TEXT PRIMARY KEY, split INTEGER NOT NULL, as_of INTEGER NOT NULL, status TEXT NOT NULL, finished INTEGER
     );
     CREATE INDEX IF NOT EXISTS si_family_pending ON si_family(status,as_of);
+    CREATE TABLE IF NOT EXISTS si_peer_cursor(anchor TEXT PRIMARY KEY, peer TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS si_family_budget(
+      ordinal INTEGER PRIMARY KEY AUTOINCREMENT, family TEXT NOT NULL UNIQUE REFERENCES si_family(id)
+    );
     CREATE TABLE IF NOT EXISTS si_trial(
       family TEXT NOT NULL REFERENCES si_family(id), a TEXT NOT NULL, b TEXT NOT NULL,
       status TEXT NOT NULL, result TEXT, PRIMARY KEY(family,a,b), CHECK(a<b)
@@ -38,12 +42,37 @@ export function correctDiscoveryFamily(results){
   });
 }
 
+/**
+ * Strong lifetime FWER under marginally valid p-values. No independence between
+ * trials or families is used. Use a union bound over the prespecified tests
+ * and spend 0.05/(k(k+1)) on family k. Never recycle cancelled or spent slots.
+ */
+export function applyFamilyAdmission(results,ordinal){
+  const valid=Number.isSafeInteger(ordinal)&&ordinal>0;
+  const alpha=(valid ? 0.05/(ordinal*(ordinal+1)) : 0);
+  const size=results.length*6;
+  return results.map(r=>{
+    const tests=r.tests.map(t=>{
+      if(t.status!=='VALIDATED')return t;
+      const p=Math.max(t.discovery?.p??1,t.validation?.p??1),adjusted=Math.min(1,p*size);
+      const accepted=valid&&adjusted<=alpha;
+      return {...t,localStatus:t.status,status:accepted?'VALIDATED':'INCONCLUSIVE',
+        admission:{ordinal:ordinal??null,alpha,adjusted,
+          reason:accepted?'passed':'lifetime-budget',method:'fwer-alpha-spending-v1'}};
+    });
+    const status=r.status==='VALIDATED'&&!tests.some(t=>t.status==='VALIDATED')?'INCONCLUSIVE':r.status;
+    return {...r,status,tests};
+  });
+}
+
 /** A frozen family is committed before testing any of its pairs. */
 export function openDiscovery(db,{evaluate=assessPair,automatic=false}={}){
   const read=historyReader(db);
-  const waiting=db.prepare("SELECT id,split,as_of FROM si_family WHERE status='WAITING' ORDER BY as_of,id LIMIT 1");
+  const waiting=db.prepare(`SELECT f.id,f.split,f.as_of,b.ordinal FROM si_family f
+    LEFT JOIN si_family_budget b ON b.family=f.id WHERE f.status='WAITING' ORDER BY f.as_of,f.id LIMIT 1`);
   const pair=db.prepare("SELECT a,b FROM si_trial WHERE family=? AND status='PENDING' ORDER BY a,b LIMIT 1");
   const begin=db.prepare("INSERT OR IGNORE INTO si_family VALUES(?,?,?,'WAITING',NULL)");
+  const reserve=db.prepare('INSERT INTO si_family_budget(family) VALUES(?)');
   const enqueue=db.prepare("INSERT INTO si_trial VALUES(?,?,?,'PENDING',NULL)");
   const finish=db.prepare('UPDATE si_trial SET status=?,result=? WHERE family=? AND a=? AND b=?');
   const close=db.prepare("UPDATE si_family SET status='COMPLETE',finished=? WHERE id=?");
@@ -57,9 +86,10 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false}={}){
     if(pairs.some(p=>p.length!==2||p.some(id=>typeof id!=='string'||!/^series:[a-f0-9]{32}$/.test(id))||p[0]===p[1]))return null;
     pairs.sort(([a,b],[c,d])=>a.localeCompare(c)||b.localeCompare(d));
     if(new Set(pairs.map(p=>p.join('/'))).size!==pairs.length)return null;
-    const family=createHash('sha256').update(JSON.stringify([dependenceVersion,pairs,split,asOf])).digest('hex');
+    const family=createHash('sha256').update(JSON.stringify([dependenceVersion,'fwer-alpha-spending-v1',pairs,split,asOf])).digest('hex');
     return transaction(db,()=>{
       if(depth.get().n+pairs.length>32||!begin.run(family,split,asOf).changes)return null;
+      reserve.run(family);
       for(const p of pairs)enqueue.run(family,...p);
       return family;
     });
@@ -71,7 +101,10 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false}={}){
       AND json_extract(s.profile,'$.count')>=100
       AND json_extract(c.configuration,'$.calendar') IN ('daily','weekly','monthly')`;
   const anchors=db.prepare(eligible+' AND c.series>? ORDER BY c.series LIMIT 1');
-  const peers=db.prepare(eligible+` AND c.series>? AND json_extract(c.configuration,'$.frequency')=?
+  const peerPosition=db.prepare('SELECT peer FROM si_peer_cursor WHERE anchor=?');
+  const advancePeer=db.prepare('INSERT INTO si_peer_cursor VALUES(?,?) ON CONFLICT(anchor) DO UPDATE SET peer=excluded.peer');
+  const peers=db.prepare(eligible+` AND c.series>? AND c.series<>? AND json_extract(c.configuration,'$.target')<>?
+    AND json_extract(c.configuration,'$.frequency')=?
     AND json_extract(s.profile,'$.first')<? AND json_extract(s.profile,'$.last')>?
     ORDER BY c.series LIMIT 24`);
   function plan(now){
@@ -84,11 +117,12 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false}={}){
       return 0;
     }
     const a=JSON.parse(row.configuration),profile=JSON.parse(row.profile);
-    const candidates=peers.all(row.series,a.frequency,profile.last,profile.first).map(b=>({
-      id:b.series,config:JSON.parse(b.configuration),profile:JSON.parse(b.profile)
-    })).filter(b=>b.config.target!==a.target);
-    // Rotate one exploratory peer and prefer a cross-domain peer from the bounded page.
-    const exploration=candidates[cursor.round%candidates.length];
+    const previous=peerPosition.get(row.series)?.peer??'';
+    const find=after=>peers.all(after,row.series,a.target,a.frequency,profile.last,profile.first);
+    let slice=find(previous);
+    if(!slice.length&&previous)slice=find('');
+    const candidates=slice.map(b=>({id:b.series,config:JSON.parse(b.configuration),profile:JSON.parse(b.profile)}));
+    const exploration=candidates[0];
     const contextual=candidates.find(b=>b!==exploration&&a.domain!==b.config.domain&&a.country&&a.country===b.config.country)||
       candidates.find(b=>b!==exploration&&a.domain!==b.config.domain);
     const chosen=[exploration,contextual].filter(Boolean);
@@ -97,7 +131,10 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false}={}){
     const split=Math.floor(from+(end-from)*.55),asOf=Math.floor(now/DAY)*DAY;
     if(chosen.length&&end>from) schedule(chosen.map(b=>[row.series,b.id]),split,asOf);
     // Schedule stores frozen inputs first. Retrying after a crash is idempotent.
-    advance.run(row.series,cursor.round,now+window);
+    transaction(db,()=>{
+      if(exploration)advancePeer.run(row.series,exploration.id);
+      advance.run(row.series,cursor.round,now+window);
+    });
     return Number(chosen.length>0&&end>from);
   }
   let next=0;
@@ -116,7 +153,8 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false}={}){
       }):{status:'INVALIDATED',tests:[]};
       transaction(db,()=>finish.run('TESTED',JSON.stringify(result),family.id,job.a,job.b));
     }else{
-      const rows=stats.all(family.id),corrected=correctDiscoveryFamily(rows.map(row=>JSON.parse(row.result)));
+      const rows=stats.all(family.id);
+      const corrected=applyFamilyAdmission(correctDiscoveryFamily(rows.map(row=>JSON.parse(row.result))),family.ordinal);
       transaction(db,()=>{
         rows.forEach((row,i)=>finish.run(corrected[i].status,JSON.stringify(corrected[i]),family.id,row.a,row.b));
         close.run(now,family.id);
