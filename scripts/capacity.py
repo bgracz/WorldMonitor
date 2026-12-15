@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import time
 
 MIB = 1024**2
 
@@ -63,9 +64,10 @@ def rotate_backups(root, approved):
     for name in sorted(set(approved)):
         shutil.rmtree(candidates[name])
 
-def backup_inventory(root, bindings):
+def backup_inventory(root, bindings, active):
     """Report retained backups. Matching manifests are hints for manual verification."""
     inventory = []
+    now = time.time()
     for path in sorted(root.glob('pre-*')):
         if path.is_symlink() or not path.is_dir():
             continue
@@ -80,8 +82,10 @@ def backup_inventory(root, bindings):
             info = database.stat()
             digest = manifest.get('sqliteSHA256') if layout.endswith('.gz') else manifest.get('sha256')
             inventory.append(dict(name=path.name, file=layout, kind=manifest.get('kind','production'),
-                created=int(info.st_mtime), bytes=info.st_size, allocatedBytes=info.st_blocks*512,
-                manifestDigest=digest, previous=bindings.get(path.name), scratch=(path/'restore').exists()))
+                created=int(info.st_mtime), ageDays=round(max(0,now-info.st_mtime)/86400,1),
+                bytes=info.st_size, allocatedBytes=info.st_blocks*512, manifestDigest=digest,
+                previous=bindings.get(path.name), previousIsActive=bindings.get(path.name)==active,
+                scratch=(path/'restore').exists()))
     duplicates = Counter(item['manifestDigest'] for item in inventory if item['manifestDigest'])
     for item in inventory:
         item['manifestDuplicate']=duplicates[item['manifestDigest']]>1
@@ -122,7 +126,7 @@ def plan(root, previous, db, keep=(), target_mib=3072):
         targetRequiredFreeMiB=(target_required+MIB-1)//MIB,
         targetAdditionalMiB=max(0,(target_required-free+MIB-1)//MIB),targetAdmitted=free>target_required,
         keepBackups=[p.name for p in backups[:2]],backupCandidates=[p.name for p in backups[2:]],
-        backupReclaimBytes=reclaim(backups[2:]),rollbackBindings=bindings,backupInventory=backup_inventory(root,bindings),
+        backupReclaimBytes=reclaim(backups[2:]),rollbackBindings=bindings,backupInventory=backup_inventory(root,bindings,(root/'current').resolve().name),
         protected={p.name:v for p,v in sorted(reasons.items())},releaseCandidates=[p.name for p in candidates],
         releaseReclaimBytes=reclaim(candidates))
 
