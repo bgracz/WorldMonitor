@@ -23,7 +23,7 @@ function setup(t){
 }
 
 test('Feature activation is opt-in and gated by prerequisites',()=>{
-  assert.deepEqual(intelligenceFlags({GP_BRIEFING_V031:'1',GP_STATISTICS:'1'}),{statistics:true,reasoning:false,evidence:false,dynamicCatalog:false,advanced:false,briefing:false});
+  assert.deepEqual(intelligenceFlags({GP_BRIEFING_V031:'1',GP_STATISTICS:'1'}),{statistics:true,reasoning:false,evidence:false,dynamicCatalog:false,advanced:false,publication:false,statisticalEvidence:false,eventStudy:false,briefing:false});
   assert.equal(new Set(catalog.map(s=>s.id)).size,catalog.length);
   assert.notEqual(series.id,seriesId({...series,unit:'m³'}));
 });
@@ -173,6 +173,11 @@ test('Authenticated statistics route delegates to bounded worker reads, includin
   assert.equal(await catalog({query:{sort:'invalid'}},res),400);
   assert.equal(await catalog({query:{page:'2000'}},res),400);
   assert.deepEqual(await catalog({query:{sort:'coverage',method:'trend',status:'READY'}},res),{ok:true});
-  assert.equal(reads.length,2);
+  const pair=handlers.get('/api/statistics/pair');
+  const a='series:'+'a'.repeat(32),b='series:'+'b'.repeat(32),id='c'.repeat(64);
+  assert.equal(await pair({query:{id,a:b,b:a}},res),400);
+  assert.deepEqual(await pair({query:{id,a,b}},res),{ok:true});
+  assert.equal(reads.length,3);
+  assert.equal(reads[2][0],'stat-pair');
   assert.equal(reads[1][1].sort,'coverage');
 });

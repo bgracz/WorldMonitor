@@ -8,6 +8,8 @@ Planer zachowuje kursor partnera i rezerwuje trwały budżet istotności dla kol
 
 Zapis statystyczny w grafie jest addytywny i objęty osobną flagą. Zachowuje tożsamość rodziny i pełny zestaw identyfikatorów dowodów. Testy zależności 9/9.
 
+Kopię sprzed v0.3.1 odtworzono w odizolowanej jednostce. Katalog wykazał 6028/6028 tożsamości. Worker badań zdarzeń i widok pary są w osobnym checkpoincie, 19/19 testów i build.
+
 ## Audyt powdrożeniowy v0.3.1 · 15.12.2026
 
 [Kompletny raport i załączniki](docs/audit/v031-post-deployment-2026-12-15.md). Mikrus potwierdził v0.3.1 na `9414fd2`, bez automatycznych restartów i OOM w oknie audytu. Statystyka 19/19, 5 READY, 13 LIMITED, 1 INSUFFICIENT_HISTORY. Priorytety P1 obejmują PortWatch, kontrakty briefingów i presję zasobową. Skuteczność w badanym oknie 1/4 pełnych odpowiedzi AI. Efektywnie 2048 MiB danych, 1792 MiB SQLite, 448/512 MiB RAM i CPU 70%. Stabilność CONDITIONAL GO, v0.3.2 NO GO, Compute Lab INSUFFICIENT EVIDENCE. Audyt był wyłącznie w trybie odczytu.

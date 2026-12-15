@@ -39,7 +39,8 @@ export function seriesDefinition(values,entity){
   const semantic=!!entity&&targets.has(entity.type)&&!!def.unit&&!!def.metric&&frequencies.has(def.frequency);
   const market=def.frequency==='daily'&&(
     entity?.type==='MARKET_INSTRUMENT'||def.source==='US Treasury Fiscal Data');
-  const calendar=market?(americanIndices.has(def.target)?'nyse':'market-unverified'):known?.calendar??(frequencies.has(def.frequency)?def.frequency:'irregular');
+  const continuous=def.metric==='daily-close'&&def.frequency==='daily'&&/^coinbase:[A-Z]{3}\/USD$/.test(def.target);
+  const calendar=continuous?'daily':market?(americanIndices.has(def.target)?'nyse':'market-unverified'):known?.calendar??(frequencies.has(def.frequency)?def.frequency:'irregular');
   const freshDays=known?.freshDays??({daily:8,weekly:21,monthly:65,quarterly:150,annual:550})[def.frequency]??8;
   return {...def,id,calendar,freshDays,semantic,name:entity?.name??def.metric,
     domain:entity?.namespace?.replace(/^dx:/,'')??'other',country:entity?.country??null,region:entity?.region??null};

@@ -162,3 +162,31 @@ test('Publication is transactional, versioned and gated by retained point-in-tim
     assert.equal(db.prepare('SELECT count(*) n FROM si_publication').get().n,1);
   }finally{db.close();}
 });
+
+test('The event worker resumes confirmed candidates and records insufficient data honestly',async()=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {migrate}=await import('./knowledge/storage.mjs');
+  const {buildGraph}=await import('./knowledge/graph.mjs');
+  const {migrateCatalog}=await import('./statistics/catalog.mjs');
+  const {migrateEventStudies,openEventStudies}=await import('./statistics/event-jobs.mjs');
+  const db=new DatabaseSync(':memory:');
+  try{
+    db.exec('PRAGMA foreign_keys=ON');migrate(db);migrateCatalog(db);migrateEventStudies(db);migrateEventStudies(db);
+    const graph=buildGraph(db),at=split+123;
+    for(const [id,target] of [['a','coinbase:BTC/USD'],['b','coinbase:ETH/USD']]){
+      graph.entity({id:target,type:'MARKET_INSTRUMENT',name:target,aliases:[],confidence:100},at);
+      db.prepare('INSERT INTO si_catalog VALUES(?,?,?,?,?)').run(id,id,JSON.stringify({id,target,calendar:'daily',currency:'USD',frequency:'daily',metric:'daily-close'}),at,at);
+    }
+    graph.entity({id:'subject',type:'EVENT',name:'Komunikat',aliases:[],confidence:100},at);
+    const record=graph.evidence({source:'official',url:'https://example.com/report',title:'Dokładny czas',
+      kind:'official',eventAt:at,available:at+10,quality:90,indexed:at+10,precision:'event'});
+    graph.relation('coinbase:ETH/USD','subject','MENTIONED_IN',[record],at+10);
+    assert.equal(openEventStudies(db).tick(at+100),1);
+    const task=db.prepare('SELECT * FROM si_event_study').get();
+    assert.equal(task.status,'VALIDATION_PENDING');
+    assert.equal(openEventStudies(db).tick(task.due),1);
+    assert.equal(db.prepare('SELECT status FROM si_event_study').get().status,'INSUFFICIENT_HISTORY');
+    assert.equal(openEventStudies(db).tick(task.due+DAY),0);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{db.close();}
+});

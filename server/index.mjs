@@ -19,6 +19,7 @@ import { startKnowledge } from './knowledge/controller.mjs';
 import { knowledgeApi } from './knowledge/api.mjs';
 import { migrate,registerInputs,transaction } from './knowledge/storage.mjs';
 import { intelligenceFlags } from './statistics/policy.mjs';
+import { migrateEventStudies } from './statistics/event-jobs.mjs';
 import { migrateDiscovery } from './statistics/discovery.mjs';
 import { migrateCatalog } from './statistics/catalog.mjs';
 import { migrateStatistics } from './statistics/storage.mjs';
@@ -49,6 +50,7 @@ if(knowledgeEnabled)transaction(store.db,()=>{
   if(flags.dynamicCatalog)migrateCatalog(store.db);
   else store.db.exec('DROP TRIGGER IF EXISTS si_observation_insert; DROP TRIGGER IF EXISTS si_observation_delete');
   if(flags.advanced)migrateDiscovery(store.db);
+  if(flags.eventStudy)migrateEventStudies(store.db);
 });
 if(knowledgeEnabled)ready(store);
 const expansion=knowledgeEnabled?dataEngine(store,database):null;

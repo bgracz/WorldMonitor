@@ -156,16 +156,74 @@ function QualificationHistory({id}:{id:string}){
   </li>)}</ul>;
 }
 
+type PairIdentity={id:string;a:string;b:string};
+type PairResult={enabled:boolean;series:({id:string;name:string;unit:string;source:string;rows:{period:number;value:number}[]}|null)[];
+  split:number;asOf:number;status:string;version?:string;frequency?:string;reason?:string;transformation?:string;limitations?:string[];
+  tests:{method:string;lag:number;status:string;discovery:Trial;validation:Trial|null;stability?:number;
+    admission?:{ordinal:number;alpha:number;adjusted:number;reason:string};proofs:number;availableProofs:number;
+    witnesses:{id:string;title:string;url:string|null;source:string}[]}[];
+  publications:{id:string;method:string;lag:number}[]};
+type Trial={n:number;r?:number;p?:number;q?:number;first?:number;last?:number;reason?:string};
+const pValue=(value:number)=>value.toLocaleString('pl-PL',{maximumSignificantDigits:4});
+function PairDetails({pair}:{pair:PairIdentity}){
+  const {data,error}=useRead<PairResult>('/pair?'+new URLSearchParams(pair),0,root);
+  if(!data)return <p role="status">{error||'Odczyt rodziny testów…'}</p>;
+  if(!data.enabled)return <p>Silnik jest wyłączony.</p>;
+  const showTrial=(label:string,t:Trial)=> <p>{label} · {n(t.n)} obserwacji{t.r!=null&&' · r '+pValue(t.r)}
+    {t.p!=null&&' · p '+pValue(t.p)}{t.q!=null&&' · q '+pValue(t.q)}
+    {t.first!=null&&t.last!=null&&' · '+day.format(t.first)+' – '+day.format(t.last)}{t.reason&&' · '+t.reason}</p>;
+  return <section className="stat-details" aria-label="Szczegóły pary">
+    <h3>{data.series.map(s=>s?.name??'Szereg niedostępny').join(' ↔ ')}</h3>
+    <p>{data.status} · odcięcie odkrywania {day.format(data.split)} · walidacja do {day.format(data.asOf)}</p>
+    <p>{data.version} · {data.frequency} · {data.transformation} {data.reason}</p>
+    {data.series.map(series=>{
+      if(!series||series.rows.length<2)return null;
+      const first=series.rows[0].period,last=series.rows.at(-1)!.period;
+      const min=Math.min(...series.rows.map(p=>p.value)),max=Math.max(...series.rows.map(p=>p.value));
+      const x=(t:number)=>6+588*(t-first)/(last-first||1);
+      const line=series.rows.map((p,i)=>(i?'L':'M')+x(p.period).toFixed(2)+' '+(101-95*(p.value-min)/(max-min||1)).toFixed(2)).join(' ');
+      return <figure className="stat-chart" key={series.id}>
+        <svg viewBox="0 0 600 108" role="img" aria-label={'Historia · '+series.name}>
+          <path d={line} fill="none" stroke="var(--gp-chart)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+          {data.split>=first&&data.split<=last&&<line x1={x(data.split)} x2={x(data.split)} y1="4" y2="104" stroke="var(--gp-accent)" strokeDasharray="4 4"/>}
+        </svg>
+        <figcaption>{series.source} · odczyty oryginalne · {pValue(min)} – {pValue(max)} {series.unit} · {day.format(first)} – {day.format(last)}</figcaption>
+      </figure>;
+    })}
+    {data.tests.map(t=><details key={t.method+':'+t.lag}>
+      <summary>{t.method} · przesunięcie {t.lag} · {t.status}</summary>
+      {showTrial('Próba odkrywania',t.discovery)}
+      {t.validation&&showTrial('Próba poza próbą odkrywania',t.validation)}
+      {t.stability!=null&&<p>Okna z zgodnym kierunkiem · {pValue(t.stability*100)}%</p>}
+      {t.admission&&<p>Budżet rodziny {t.admission.ordinal} · α {pValue(t.admission.alpha)} · skorygowane p {pValue(t.admission.adjusted)}</p>}
+      <p>Dowody dostępne {n(t.availableProofs)}/{n(t.proofs)}</p>
+      <ul className="stat-records">{t.witnesses.map(e=><li key={e.id}>
+        <a href={safeLink(e.url)} target="_blank" rel="noreferrer">{e.title} · {e.source}</a></li>)}</ul>
+      {data.publications.filter(p=>p.method===t.method&&p.lag===t.lag).map(p=>
+        <a className="outline" href={knowledgeHref(p.id)} key={p.id}>Ustalenie w grafie</a>)}
+    </details>)}
+    {data.limitations?.map(l=><p className="muted" key={l}>{l}</p>)}
+  </section>;
+}
+
 function StatisticalDiscovery(){
+  const [pair,select]=useState<PairIdentity>();
   const {data,error}=useRead<{enabled:boolean;publication:boolean;at:number;
-    states:{status:string;n:number}[];families:{status:string;n:number;finished:number|null}[]}>('/discovery',60_000,root);
+    states:{status:string;n:number}[];families:{status:string;n:number;finished:number|null}[];eligible:number;covered:number;published:number;
+    events:{status:string;n:number}[]|null;plan:{round:number;next:number};recent:(PairIdentity&{status:string;labelA:string|null;labelB:string|null;tests:number})[]}>('/discovery',60_000,root);
   return <section className="panel">
     <div className="panel-title"><h2>Statistical Discovery</h2></div>
     <div className="intel-pad">
-      {data?.enabled?<><p>Odczyt · {stamp.format(data.at)}. Publikacja relacji jest wyłączona.</p>
+      {data?.enabled?<><p>Odczyt · {stamp.format(data.at)} · Publikacja {data.publication?'włączona':'wyłączona'}</p>
+        <p>{n(data.eligible)} szeregów spełnia warunki wstępne · {n(data.covered)} z partnerem · {n(data.published)} publikacji historycznych</p>
+        {data.plan.next>0&&<p>Runda {data.plan.round+1} · następne planowanie od {stamp.format(data.plan.next)}</p>}
+        {data.events&&<p>Badania zdarzeń · {data.events.length?data.events.map(s=>s.status+' '+n(s.n)).join(' · '):'brak zakwalifikowanych zdarzeń'}</p>}
         <dl>{data.states.map(({status,n:count})=><div key={status}><dt>{status}</dt><dd>{n(count)} par</dd></div>)}</dl>
         {data.states.length===0&&<p>Kolejka nie zarejestrowała par. Sprawdź kwalifikację w katalogu.</p>}
         {data.families.filter(f=>f.finished).map(f=><p key={f.status}>Zakończone rodziny · {n(f.n)} · {stamp.format(f.finished!)}</p>)}
+        <div className="stat-entries">{data.recent.map(r=><button type="button" className="outline" key={r.id+r.a+r.b}
+          onClick={()=>select({id:r.id,a:r.a,b:r.b})}>{r.labelA??r.a} ↔ {r.labelB??r.b} · {r.status} · {r.tests} testów</button>)}</div>
+        {pair&&<PairDetails pair={pair}/>}
       </>:<p role="status">{error||(data?'Silnik jest wyłączony.':'Odczyt kolejki…')}</p>}
     </div>
   </section>;

@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { enforcePageBudget,resourceLimits } from './resources.mjs';
 import { reviseTradeMentions } from './corrections.mjs';
 import { knowledgeScheduler } from './scheduler.mjs';
+import {openEventStudies} from '../statistics/event-jobs.mjs';
 import {openDiscovery} from '../statistics/discovery.mjs';
 import { statisticsEngine } from '../statistics/engine.mjs';
 import {intelligenceFlags} from '../statistics/policy.mjs';
@@ -17,6 +18,7 @@ reviseTradeMentions(db);
 const flags=intelligenceFlags();
 const scheduler=knowledgeScheduler(db,workerData.path,{
   statistics:workerData.statistics?statisticsEngine(db,{dynamic:flags.dynamicCatalog}):null,
+  eventStudies:flags.eventStudy?openEventStudies(db):null,
   discovery:flags.advanced?openDiscovery(db,{automatic:true,publication:flags.publication}):null
 });
 parentPort.postMessage({ready:true});

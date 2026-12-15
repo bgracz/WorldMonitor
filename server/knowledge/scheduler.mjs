@@ -37,7 +37,7 @@ export function storageBreakdown(db,t) {
   return {at:t,categories,usage:Object.entries(areas).map(([area,info])=>({area,bytes:info.bytes}))};
 }
 
-export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics,discovery}={}) {
+export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics,discovery,eventStudies}={}) {
   const saved=state(db),graph=buildGraph(db,{windows});
   const observe=monitor(db);
   const select=db.prepare('SELECT * FROM kg_inbox ORDER BY queued,kind,source_row LIMIT ?');
@@ -257,6 +257,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics,disc
         count=statistics?.tick(t)??0;
         if(count)task='statystyka';
         else if(sample.disk.total<thresholds.warning&&(count=discovery?.tick(t)))task='odkrywanie statystyczne';
+        else if(sample.disk.total<thresholds.warning&&(count=eventStudies?.tick(t)))task='badanie zdarzeń';
         else if((count=history(profile.batch,t)))task='historia';
         else if((count=olderQuotes(profile.batch,t)))task='historia notowań';
         else if((count=reconcile(profile.batch,t)))task='uzgodnienie';
