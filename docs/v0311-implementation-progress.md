@@ -125,3 +125,7 @@ HTTP na Mikrusie przy CPU 25%, RAM 256 MiB i I/O po 4 MiB/s. Worker gotowy i log
 Zgoda administratora obejmuje etapowe wdrożenie po zaliczeniu bramek. Mikrus zwolnił 746 389 504 B po usunięciu wyłącznie zakończonego odtworzenia `v0311-restore-review`. Sprawdzono zamknięte jednostki i uchwyty, brak odwołań oraz SHA zachowanego źródłowego backupu. O 19:58 CET ruszyła spójna kopia SQLite w `pre-v0311-rollout-20261215`. Produkcja miała 448/512 MiB i CPU 70%.
 
 Katalog aktualizuje agregaty źródeł, domen, przyrostów i kwalifikacji w transakcji z odpowiednim zapisem. Standardowe odczyty omijają rozpakowywanie wszystkich profili. GUI ujawnia efektywny status flag. Świeżą kopię zachowujemy jako archiwum zweryfikowane strumieniowo i używamy jej pełnego odtworzenia do odbioru finalnego.
+
+## Rollout · stan produkcyjny
+
+Mikrus działa na `a22f1ba939b3d6c9af095da3085e78ecc09864d7` od przełączenia podstawy o 20:19:42 CET. Katalog aktywny od 20:21:46 CET. Odbiór pakietu, baza i rollback z potwierdzonym zachowaniem ledgera przeszły. Świeże skompresowane archiwum pozostaje w `pre-v0311-rollout-20261215`, robocze odtworzenie wysprzątano. Podniesienie RAM odłożono na podstawie pomiarów, katalog działa pod efektywnym 448/512 MiB, CPUQuota 70%. Zaawansowana statystyka, event studies, publikacja oraz dowody statystyczne dla AI pozostają wyłączone. Kolejna praca to kontrole 24 h, 72 h i 7 dni oraz walidacja statystyki na wspólnych uwarunkowaniach. [Raport produkcyjny](v0311-production-rollout-report.md)

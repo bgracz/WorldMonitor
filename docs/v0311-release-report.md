@@ -1,5 +1,7 @@
 # GlobalPulse v0.3.1.1 · raport wydania
 
+**Aktualizacja z 15.12.2026.** Produkcja działa na `a22f1ba` z poprawkami niezawodności i dynamicznym katalogiem. Pełny zakres zaawansowanej statystyki nadal wymaga walidacji. Poniżej historyczny odbiór przed wdrożeniem. [Raport produkcyjny i bramki modułów](v0311-production-rollout-report.md)
+
 **NO GO dla wdrożenia całej rewizji.** Produkcja działa na v0.3.1, commit `9414fd2c1c0174fdd1c64bb77637c884f50408d5`. Kandydat znajduje się na `feature/analytical-quality-reliability-v0311`. Publikacja zależności i kontekst AI wymagają niezależnej kalibracji metod. Wdrożenie wymaga zgody administratora. [Checkpointy i dokładny kolejny krok](v0311-implementation-progress.md)
 
 | Etap | Zmiany | Ocena |

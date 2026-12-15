@@ -1,6 +1,6 @@
 ## Rollout v0.3.1.1 · 15.12.2026
 
-Administrator zatwierdził etapowe wdrożenie. Pakiet aplikacji `a22f1ba`, poprzedni `9414fd2`. Zwalnianie miejsca i świeża kopia zakończone. Izolowany katalog potwierdził 6055 szeregów, a korekta warunków sezonowych wymaga dalszej kalibracji. Zapis pomiarów, bramek i decyzji jest w [raporcie produkcyjnym](docs/v0311-production-rollout-report.md).
+Produkcja działa na `a22f1ba` od 20:19:42 CET, katalog dynamiczny od 20:21:46 CET. Poprzedni stabilny commit `9414fd2`. Kopia w `pre-v0311-rollout-20261215`, testy migracji, HTTP i rollbacku zaliczone. Katalog zaczyna kwalifikację produkcyjną. Odkrywanie, event studies, publikacja i nowe dowody AI są wyłączone. Limity 448/512 MiB oraz CPUQuota 70%. Kolejne pomiary po 24 h, 72 h i 7 dniach. [Raport produkcyjny](docs/v0311-production-rollout-report.md).
 
 ## v0.3.1.1 · Analytical Quality & Reliability
 
