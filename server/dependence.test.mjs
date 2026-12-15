@@ -244,3 +244,14 @@ test('The planner rotates every eligible anchor and advances peers beyond the fi
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
   }finally{db.close();}
 });
+
+test('Event-study removes a simultaneous common benchmark movement',async()=>{
+ const {studyEvent}=await import('./statistics/event-study.mjs');
+ const market=fixture(38009,(v,i)=>Math.exp(v/10+(i>=150?.25:0)));
+ const asset=market.map(p=>({...p,value:p.value**1.25}));
+ const event={at:start+149*DAY-1,available:start+149*DAY-1,evidence:'event-proof',precision:'exact'};
+ const evaluation=studyEvent({event,overlaps:[],train:[asset,market],outcome:[asset,market],asOf,horizon:3});
+ assert.equal(evaluation.status,'DISCOVERED');
+ assert.ok(Math.abs(evaluation.targetChange)>.20);
+ assert.ok(Math.abs(evaluation.effect)<1e-10);
+});
