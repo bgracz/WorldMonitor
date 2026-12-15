@@ -134,6 +134,8 @@ test('Publication is transactional, versioned and gated by retained point-in-tim
   const {migrateCatalog}=await import('./statistics/catalog.mjs');
   const {migrateDiscovery,openDiscovery}=await import('./statistics/discovery.mjs');
   const {publishedAssociations,publishRelationships}=await import('./statistics/publication.mjs');
+  const {reasoningPacket}=await import('./reasoning/packet.mjs');
+  const {briefingPacket}=await import('./reasoning/briefings.mjs');
   const db=new DatabaseSync(':memory:');
   try{
     db.exec('PRAGMA foreign_keys=ON');
@@ -147,8 +149,8 @@ test('Publication is transactional, versioned and gated by retained point-in-tim
       kind:'measurement',quality:90,indexed:i===3?asOf+1:split,precision:'day'}));
     const family=openDiscovery(db).schedule([[a,b]],split,asOf);
     const result={status:'VALIDATED',asOf,frequency:'daily',transformation:'first-difference',tests:[{
-      status:'VALIDATED',method:'pearson',lag:0,admission:{reason:'passed'},
-      discovery:{first:start,evidence:[proofs[0]]},validation:{last:asOf,r:.9,evidence:[proofs[1]]}
+      status:'VALIDATED',method:'pearson',lag:0,admission:{reason:'passed',adjusted:.001},
+      discovery:{first:start,evidence:[proofs[0]]},validation:{first:split,last:asOf,r:.9,n:60,evidence:[proofs[1]]}
     }]};
     db.prepare('UPDATE si_trial SET status=?,result=?').run('VALIDATED',JSON.stringify(result));
     const job={family,a,b,result,now:asOf};
@@ -161,6 +163,15 @@ test('Publication is transactional, versioned and gated by retained point-in-tim
     assert.equal(publishedAssociations(db,asOf).length,1);
     assert.equal(db.prepare("SELECT count(*) n FROM kg_relations WHERE type='STATISTICAL_ASSOCIATION'").get().n,2);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+    const input={entity:'left',cutoff:asOf,statisticalEvidence:true};
+    const packet=reasoningPacket(db,input);
+    assert.equal(packet.associations.length,1);
+    assert.equal(packet.facts[0].coefficient,.9);
+    assert.equal(reasoningPacket(db,{...input,entity:'unrelated'}).associations.length,0);
+    assert.equal(reasoningPacket(db,{...input,statisticalEvidence:false}).associations.length,0);
+    const report=briefingPacket(db,{scope:'morning',end:asOf,evidence:[],job:{payload:{}}},true);
+    assert.equal(report.sections.reasoning.associations[0].knowledgeId,packet.associations[0].knowledgeId);
+    assert.equal(report.evidence[0].id,packet.associations[0].id);
     db.prepare('DELETE FROM kg_relations').run();
     assert.equal(publishedAssociations(db,asOf).length,0);
     assert.equal(db.prepare('SELECT count(*) n FROM si_publication').get().n,1);

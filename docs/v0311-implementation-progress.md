@@ -109,3 +109,5 @@ Dwie niezależne kolumny w widoku statystycznym ograniczają puste miejsce pod n
 ## B2 · profil także dla serii niekwalifikowanych
 
 Rejestr zachowuje datę pierwszego i ostatniego okresu, rewizje, liczebność oraz pokrycie także wtedy, gdy częstotliwość nie kwalifikuje się do metod. Dla rocznych okresów spodziewaną liczbę wyznacza kalendarz roczny. GUI pokazuje okresy, geografię i miary opisowe, w tym odchylenie standardowe próbki. Zmiana wersji profilu powoduje stopniową aktualizację pod kontrolą istniejącej kolejki. Testy statystyki/zależności 20/20 i build. Następny krok: wyniki HTTP, wycofania i cache na Mikrusie.
+
+Test integracyjny sprawdza publikację, włączenie i wyłączenie flagi Reasoning Packet, dobór według encji i ten sam identyfikator dowodu w briefingu. Testy zależności 11/11. Ponowny test HTTP po dodaniu cache został ustawiony w kolejce za testem wycofania na Mikrusie. Próby pracują na tym samym katalogu odtworzenia w kolejności bez równoległego zapisu.
