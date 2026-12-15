@@ -150,3 +150,29 @@ test('Dynamic catalog resumes historical scans, coalesces new revisions and keep
   assert.equal(profile.qualification.uniquePeriods,2);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
+
+test('NYSE early closes remain sessions and verified holidays are not missing observations',async()=>{
+  const {nysePublicationDay}=await import('./freshness.mjs');
+  assert.equal(nysePublicationDay(Date.UTC(2026,10,26)),false);
+  assert.equal(nysePublicationDay(Date.UTC(2026,10,27)),true);
+  assert.equal(nysePublicationDay(Date.UTC(2025,10,27)),null);
+  const from=Date.UTC(2026,10,1);
+  const rows=Array.from({length:50},(_,i)=>from+i*DAY).filter(nysePublicationDay)
+    .map(t=>({period_start:t,period_end:t+DAY,value:0,available_at:t+DAY}));
+  assert.equal(qualify({...weekday,calendar:'nyse'},rows,rows.at(-1).period_end).missing,0);
+});
+
+test('Authenticated statistics route delegates to bounded worker reads, including catalog filters',async()=>{
+  const {statisticsApi}=await import('./statistics/api.mjs');
+  const handlers=new Map(),reads=[];
+  statisticsApi({get:(name,fn)=>handlers.set(name,fn)},{read:async(...a)=>{reads.push(a);return {ok:true};}},
+    {statistics:true,dynamicCatalog:true,reasoning:true});
+  const res={json:value=>value,sendStatus:code=>code,status:()=>res};
+  assert.deepEqual(await handlers.get('/api/statistics')({query:{}},res),{ok:true});
+  const catalog=handlers.get('/api/statistics/catalog');
+  assert.equal(await catalog({query:{sort:'invalid'}},res),400);
+  assert.equal(await catalog({query:{page:'2000'}},res),400);
+  assert.deepEqual(await catalog({query:{sort:'coverage',method:'trend',status:'READY'}},res),{ok:true});
+  assert.equal(reads.length,2);
+  assert.equal(reads[1][1].sort,'coverage');
+});

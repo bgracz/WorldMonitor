@@ -1,3 +1,4 @@
+import {nysePublicationDay} from '../freshness.mjs';
 import {DAY,STAT_VERSION,frequency} from './policy.mjs';
 
 const mean=values=>values.reduce((sum,value)=>sum+value/values.length,0);
@@ -56,6 +57,11 @@ function contiguous(previous,current,series){
   const span=(current.period_start-previous.period_start)/DAY;
   if(series.calendar==='daily')return span===1;
   if(series.calendar==='weekly')return span===7;
+  if(series.calendar==='nyse'){
+    if(span<1||span>7||nysePublicationDay(current.period_start)!==true)return false;
+    for(let i=1;i<span;i++)if(nysePublicationDay(previous.period_start+i*DAY)!==false)return false;
+    return true;
+  }
   // A larger interval may include holidays or missing sessions.
   return series.calendar==='weekday'&&span>=1&&span<=3;
 }

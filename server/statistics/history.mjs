@@ -1,3 +1,4 @@
+import {nysePublicationDay} from '../freshness.mjs';
 import {DAY,dimensions,frequency} from './policy.mjs';
 
 export const HISTORY_DAYS=730;
@@ -13,11 +14,17 @@ function expectedPeriods(calendar,from,to) {
   }
   if(calendar==='weekly')return Math.round((utcDay(to)-utcDay(from))/7)+1;
   if(calendar==='daily')return utcDay(to)-utcDay(from)+1;
-  if(calendar!=='weekday')return null;
+  if(calendar!=='weekday'&&calendar!=='nyse')return null;
   let count=0;
   for(let day=utcDay(from);day<=utcDay(to);day++){
-    const weekday=(day+4)%7;
-    if(weekday>=1&&weekday<=5)count++;
+    if(calendar==='nyse'){
+      const session=nysePublicationDay(day*DAY);
+      if(session===null)return null;
+      count+=Number(session);
+    }else{
+      const weekday=(day+4)%7;
+      if(weekday>=1&&weekday<=5)count++;
+    }
   }
   return count;
 }
@@ -59,6 +66,7 @@ export function qualify(series,rows,cutoff) {
     const weekday=(utcDay(r.period_start)+4)%7;
     const ok=Number.isFinite(r.value)&&r.period_end>r.period_start&&!observed.has(normalized)
       &&(series.calendar!=='weekday'||(weekday>=1&&weekday<=5))
+      &&(series.calendar!=='nyse'||nysePublicationDay(r.period_start)!==false)
       &&(series.calendar!=='weekly'||(normalized-utcDay(first.period_start))%7===0);
     observed.add(normalized);
     return ok;
@@ -78,13 +86,13 @@ export function qualify(series,rows,cutoff) {
     issues.push('niespójne lub niekompletne okresy');return {...profile,status:'DATA_QUALITY_ISSUE'};
   }
   if(count<policy.min+1){issues.push('zbyt krótka historia');return {...profile,status:'INSUFFICIENT_HISTORY'};}
-  if(series.calendar==='market-unverified')issues.push('kalendarz sesji lub publikacji niezweryfikowany');
+  if(series.calendar==='market-unverified'||series.calendar==='nyse'&&periodCount===null)issues.push('kalendarz sesji lub publikacji niezweryfikowany');
   if(missing)issues.push(series.calendar==='weekday'?'brak w dni robocze, w tym możliwe święta i zamknięte sesje':'luki okresów');
   if(cutoff-last.period_end>series.freshDays*DAY)issues.push('starsze dane niż próg źródła');
   if(profile.indexedOnly)issues.push('część pomiarów dostępna konserwatywnie od indeksacji');
   if(series.frequency==='monthly'||series.frequency==='quarterly')issues.push('za krótka historia na ocenę sezonowości');
   const methods=['baseline','trend','change','ewma'];
-  if(series.calendar!=='market-unverified'&&(series.frequency==='daily'||series.frequency==='weekly'))methods.push('anomaly');
+  if(series.calendar!=='market-unverified'&&(series.calendar!=='nyse'||periodCount!==null)&&(series.frequency==='daily'||series.frequency==='weekly'))methods.push('anomaly');
   return {...profile,status:issues.length?'LIMITED':'READY',methods};
 }
 

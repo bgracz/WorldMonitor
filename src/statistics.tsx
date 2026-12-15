@@ -67,8 +67,9 @@ function Reasoning({series}:{series:Series}) {
   </div>;
 }
 
-function SeriesDetails({series,context}:{series:Series;context:boolean}){
+function SeriesDetails({series,context,dynamic}:{series:Series;context:boolean;dynamic:boolean}){
   const [analytical,setAnalytical]=useState(false);
+  const [showHistory,setShowHistory]=useState(false);
   const {data,error}=useRead<History>('/history?id='+series.id,0,root);
   return <section className="panel stat-details">
     <div className="panel-title"><h2><Activity size={16}/> {series.name}</h2><span>{states[series.profile.status]}</span></div>
@@ -81,6 +82,8 @@ function SeriesDetails({series,context}:{series:Series;context:boolean}){
         <dl>{Object.entries(series.profile.qualification.methods).map(([method,item])=>
           <div key={method}><dt>{method} · {item.status}</dt><dd>{item.reason}</dd></div>)}</dl>
       </details>}
+      {dynamic&&<button className="outline" aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>Historia kwalifikacji</button>}
+      {showHistory&&<QualificationHistory id={series.id}/>}
       {series.profile.issues.map(issue=><p key={issue} className="muted">{issue}</p>)}
       <a className="outline" href={knowledgeHref(series.target)}>Dowody i zdarzenia w grafie</a>
       {data?<><Chart series={series} history={data}/>
@@ -95,28 +98,62 @@ function SeriesDetails({series,context}:{series:Series;context:boolean}){
   </section>;
 }
 
-type CatalogPage={series:Series[];more:boolean;total:number;assessed:number;sources:number;domains:number;queued:number;historyComplete:boolean};
+const qualificationLabels:Record<string,string>={...states,LOW_COVERAGE:'Niskie pokrycie',STALE:'Nieaktualne',
+  INVALID_DATA:'Niespójne dane',INCOMPATIBLE:'Nieobsługiwana metoda'};
+const methods:Record<string,string>={trend:'Trend',momentum:'Momentum',ewma:'EWMA',anomaly:'Anomalie',
+  seasonality:'Sezonowość',correlation:'Korelacja',laggedCorrelation:'Korelacja opóźniona',eventStudy:'Badanie zdarzeń'};
+type CatalogPage={series:Series[];more:boolean;total:number;assessed:number;sources:number;domains:number;queued:number;historyComplete:boolean;
+  decisions:{method:string;status:string;n:number}[];growth:{day:number;n:number}[]};
 function DynamicCatalog({select}:{select:(series:Series)=>void}){
   const [term,setTerm]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(0);
-  const {data,error}=useRead<CatalogPage>('/catalog?'+new URLSearchParams({q:query,page:String(page)}),30_000,root);
+  const [sort,setSort]=useState('recent'),[method,setMethod]=useState(''),[status,setStatus]=useState('');
+  const params=new URLSearchParams({q:query,page:String(page),sort,method,status});
+  const {data,error}=useRead<CatalogPage>('/catalog?'+params,60_000,root);
+  const shown=method?data?.decisions.filter(x=>x.method===method):data?.decisions.filter(x=>x.method==='trend');
   return <section className="panel">
     <div className="panel-title"><h2>Dynamiczny katalog szeregów</h2></div>
     <div className="intel-pad">
-      <form onSubmit={e=>{e.preventDefault();setPage(0);setQuery(term.trim())}}>
+      <form className="intel-chips" onSubmit={e=>{e.preventDefault();setPage(0);setQuery(term.trim())}}>
         <input aria-label="Nazwa, domena lub źródło szeregu" value={term} maxLength={80}
           onChange={e=>setTerm(e.target.value)}/>
         <button className="outline">Szukaj</button>
+        <select aria-label="Sortowanie katalogu" value={sort} onChange={e=>{setPage(0);setSort(e.target.value)}}>
+          <option value="recent">Najnowsze</option><option value="history">Najdłuższa historia</option>
+          <option value="coverage">Najlepsze pokrycie</option><option value="name">Nazwa</option>
+        </select>
+        <select aria-label="Metoda statystyczna" value={method} onChange={e=>{setPage(0);setMethod(e.target.value);setStatus('')}}>
+          <option value="">Wszystkie metody</option>
+          {Object.entries(methods).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+        </select>
+        <select aria-label="Status metody" disabled={!method} value={status} onChange={e=>{setPage(0);setStatus(e.target.value)}}>
+          <option value="">Wszystkie statusy</option>
+          {['READY','LIMITED','INSUFFICIENT_HISTORY','LOW_COVERAGE','STALE','INVALID_DATA','INCOMPATIBLE','PENDING']
+            .map(id=><option key={id} value={id}>{qualificationLabels[id]}</option>)}
+        </select>
       </form>
       {data?<><p>{data.assessed}/{data.total} ocenionych · {data.queued} tożsamości w kolejce · {data.sources} źródeł · {data.domains} domen</p>
         {!data.historyComplete&&<p>Trwa odkrywanie historii.</p>}
+        {!!shown?.length&&<p>{methods[method||'trend']} · {shown.map(x=>qualificationLabels[x.status]+' '+n(x.n)).join(' · ')}</p>}
+        <details><summary>Przyrost odkrytych szeregów</summary><ul className="stat-records">
+          {data.growth.map(x=><li key={x.day}><time>{day.format(x.day*86400000)}</time> <b>{n(x.n)}</b></li>)}
+        </ul></details>
         <div className="stat-entries">{data.series.map(series=><button key={series.id} className="outline" onClick={()=>select(series)}>
           <span>{series.name}<small>{series.source} · {states[series.profile.status]}</small></span>
         </button>)}</div>
+        {data.series.length===0&&<p>Brak szeregów spełniających filtry.</p>}
         <button className="outline" disabled={!page} onClick={()=>setPage(page-1)}>Wstecz</button>
         <button className="outline" disabled={!data.more} onClick={()=>setPage(page+1)}>Dalej</button>
       </>:<p role="status">{error||'Odczyt katalogu…'}</p>}
     </div>
   </section>;
+}
+
+function QualificationHistory({id}:{id:string}){
+  const {data,error}=useRead<{history:{stamp:number;status:Qualification;periods:number;coverage:number|null}[]}>('/profile?id='+encodeURIComponent(id),0,root);
+  if(!data)return <p role="status">{error||'Odczyt historii kwalifikacji…'}</p>;
+  return <ul className="stat-records">{data.history.map(x=><li key={x.stamp}>
+    <time>{day.format(x.stamp)}</time> {states[x.status]} · {n(x.periods)} okresów · {x.coverage===null?'pokrycie nieznane':n(x.coverage*100)+'%'}
+  </li>)}</ul>;
 }
 
 function StatisticalDiscovery(){
@@ -155,7 +192,7 @@ export function StatisticsView(){
     </section>
     {data.flags.advanced&&<StatisticalDiscovery/>}
     {data.flags.dynamicCatalog&&<DynamicCatalog select={s=>{setSelectedCatalog(s);setSelection(s.id)}}/>}
-    {chosen&&<SeriesDetails key={chosen.id} series={chosen} context={data.flags.reasoning}/>}
+    {chosen&&<SeriesDetails key={chosen.id} series={chosen} context={data.flags.reasoning} dynamic={!!data.flags.dynamicCatalog}/>}
     <section className="panel">
       <div className="panel-title"><h2>Historia sygnałów</h2><small>{data.version}</small></div>
       <div className="intel-pad stat-signals">

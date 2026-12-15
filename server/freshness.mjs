@@ -43,3 +43,10 @@ export function marketPolicy(source,symbol){
   const index=/S&P|Nasdaq|Dow Jones|VIX/i.test(symbol);
   return {cadence:day,policy:index?'market-close':/^coin|bitcoin/.test(source)?'daily-close':'publication'};
 }
+
+// UTC market observation dates stand for local trading dates, rather than instants.
+export function nysePublicationDay(t){
+  const date=new Date(t);
+  if(![2026,2027].includes(date.getUTCFullYear()))return null;
+  return ![0,6].includes(date.getUTCDay())&&!closed.has(date.toISOString().slice(0,10));
+}

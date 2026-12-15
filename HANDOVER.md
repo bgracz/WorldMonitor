@@ -2,6 +2,8 @@
 
 Prace na `feature/analytical-quality-reliability-v0311`. Produkcja `9414fd2`. Etap A w zakresie ustalonych przyczyn, dynamiczny katalog, kandydaci statystyczni, odizolowane event study oraz częściowe E3/E5. 227 testów Node, 2 Python i build. Brak wdrożenia. [Checkpoint i następny krok](docs/v0311-implementation-progress.md) oraz [raport NO GO](docs/v0311-release-report.md). Najbliżej: odbiór planera i migracji na izolowanej kopii, walidacja rodzin, potem dowody grafu i AI. Wdrożenie wymaga końcowej zgody.
 
+Nowy checkpoint katalogu obejmuje kalendarz, filtrowanie, historię profilu i poprawkę API. Izolowana próba odtworzenia trwa na Mikrusie. Szczegóły w dokumencie postępu.
+
 ## Audyt powdrożeniowy v0.3.1 · 15.12.2026
 
 [Kompletny raport i załączniki](docs/audit/v031-post-deployment-2026-12-15.md). Mikrus potwierdził v0.3.1 na `9414fd2`, bez automatycznych restartów i OOM w oknie audytu. Statystyka 19/19, 5 READY, 13 LIMITED, 1 INSUFFICIENT_HISTORY. Priorytety P1 obejmują PortWatch, kontrakty briefingów i presję zasobową. Skuteczność w badanym oknie 1/4 pełnych odpowiedzi AI. Efektywnie 2048 MiB danych, 1792 MiB SQLite, 448/512 MiB RAM i CPU 70%. Stabilność CONDITIONAL GO, v0.3.2 NO GO, Compute Lab INSUFFICIENT EVIDENCE. Audyt był wyłącznie w trybie odczytu.

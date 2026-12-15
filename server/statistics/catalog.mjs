@@ -1,6 +1,7 @@
 import {catalog,dimensions,seriesId} from './policy.mjs';
 import {transaction} from '../knowledge/storage.mjs';
 
+const americanIndices=new Set(["fred:SP500","fred:DJIA","fred:NASDAQCOM","fred:VIXCLS"]);
 const legacy=new Map(catalog.map(row=>[row.id,row]));
 const frequencies=new Set(['daily','weekly','monthly','quarterly','annual']);
 const targets=new Set(['MARKET_INSTRUMENT','ECONOMIC_INDICATOR','PORT','TRANSPORT_ROUTE','CITY','LOCATION','INFRASTRUCTURE','COUNTRY','REGION']);
@@ -13,6 +14,11 @@ export function migrateCatalog(db){
       discovered INTEGER NOT NULL, due INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS si_catalog_due ON si_catalog(due,series);
+    CREATE TABLE IF NOT EXISTS si_profile_history(
+      series TEXT NOT NULL REFERENCES si_catalog(series), day INTEGER NOT NULL,
+      stamp INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(series,day)
+    );
+    CREATE INDEX IF NOT EXISTS si_profile_history_day ON si_profile_history(day);
     CREATE TABLE IF NOT EXISTS si_dirty(identity TEXT PRIMARY KEY, queued INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS si_dirty_queue ON si_dirty(queued,identity);
     CREATE TABLE IF NOT EXISTS si_catalog_cursor(id INTEGER PRIMARY KEY CHECK(id=1), row_number INTEGER NOT NULL, scanned INTEGER NOT NULL);
@@ -33,7 +39,7 @@ export function seriesDefinition(values,entity){
   const semantic=!!entity&&targets.has(entity.type)&&!!def.unit&&!!def.metric&&frequencies.has(def.frequency);
   const market=def.frequency==='daily'&&(
     entity?.type==='MARKET_INSTRUMENT'||def.source==='US Treasury Fiscal Data');
-  const calendar=market?'market-unverified':known?.calendar??(frequencies.has(def.frequency)?def.frequency:'irregular');
+  const calendar=market?(americanIndices.has(def.target)?'nyse':'market-unverified'):known?.calendar??(frequencies.has(def.frequency)?def.frequency:'irregular');
   const freshDays=known?.freshDays??({daily:8,weekly:21,monthly:65,quarterly:150,annual:550})[def.frequency]??8;
   return {...def,id,calendar,freshDays,semantic,name:entity?.name??def.metric,
     domain:entity?.namespace?.replace(/^dx:/,'')??'other',country:entity?.country??null,region:entity?.region??null};

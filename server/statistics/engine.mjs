@@ -26,6 +26,9 @@ export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
   const trim=db.prepare(`DELETE FROM si_signals WHERE id IN (SELECT id FROM si_signals WHERE observed<? ORDER BY observed LIMIT 64)`);
   let cursor=0,next=0,lane=0;
   const registry=dynamic?openCatalog(db):null;
+  const previousProfile=dynamic?db.prepare('SELECT payload FROM si_profile_history WHERE series=? ORDER BY day DESC LIMIT 1'):null;
+  const saveProfile=dynamic?db.prepare(`INSERT INTO si_profile_history VALUES(?,?,?,?)
+    ON CONFLICT(series,day) DO UPDATE SET stamp=excluded.stamp,payload=excluded.payload`):null;
   function tick(now){
     if(now<next)return 0;
     if(registry){
@@ -41,7 +44,7 @@ export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
     if(!def)return 0;
     const existing=state.get(def.id);
     const input=revisions.get(...dimensions.map(k=>def[k]??null),now-HISTORY_DAYS*DAY,now,now,now,now,now);
-    const revision=[STAT_VERSION,registry?'dynamic-v1':'legacy',input.n,input.ordinal,input.time].join(':');
+    const revision=[STAT_VERSION,registry?'dynamic-v2':'legacy',input.n,input.ordinal,input.time].join(':');
     const profileBefore=existing?JSON.parse(existing.profile):null;
     const freshUntil=profileBefore?.lastEnd==null?Infinity:profileBefore.lastEnd+def.freshDays*DAY;
     const freshnessChanged=existing&&existing.stamp<=freshUntil&&now>freshUntil;
@@ -53,9 +56,16 @@ export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
     const rows=read(def,now),profile=qualify(def,rows,now);
     const result=analyzeSeries(def,rows,profile,now);
     const name=sourceName.get(def.target)?.name??def.metric;
+    const qualification=registry?methodQualifications(def,profile,rows,now):null;
     transaction(db,()=>{
-      save.run(def.id,def.target,now,revision,JSON.stringify({...def,name}),JSON.stringify(registry?{...profile,qualification:methodQualifications(def,profile,rows,now)}:profile),result?JSON.stringify(result):null);
-      if(registry)registry.defer(def.id,now+6*3600000);
+      save.run(def.id,def.target,now,revision,JSON.stringify({...def,name}),JSON.stringify(registry?{...profile,qualification}:profile),result?JSON.stringify(result):null);
+      if(registry){
+        registry.defer(def.id,now+6*3600000);
+        const summary=JSON.stringify({status:profile.status,periods:profile.count,coverage:profile.completeness??null,
+          methods:Object.fromEntries(Object.entries(qualification.methods).map(([m,v])=>[m,v.status]))});
+        if(previousProfile.get(def.id)?.payload!==summary)
+          saveProfile.run(def.id,Math.floor(now/DAY),now,summary);
+      }
       expire.run(now);
       trim.run(now-180*DAY);
       const item=result?.signal;
