@@ -321,3 +321,18 @@ test('unchanged PortWatch fetches renew expiry without queuing snapshot work',()
     assert.equal(queue().length,1);
   }finally{close();}
 });
+
+test('SQLite storage accounting separates allocated table pages from indexes',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {storageBreakdown}=await import('./knowledge/scheduler.mjs');
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec('CREATE TABLE events(id TEXT PRIMARY KEY); CREATE TABLE si_state(id TEXT PRIMARY KEY);');
+  const measured=storageBreakdown(db,123);
+  assert.equal(measured.at,123);
+  assert.ok(measured.categories.events>0);
+  assert.ok(measured.categories.statistics>0);
+  assert.ok(measured.categories.indexes>0);
+  assert.equal(Object.values(measured.categories).reduce((a,b)=>a+b),measured.usage.reduce((a,b)=>a+b.bytes,0));
+ }finally{db.close();}
+});

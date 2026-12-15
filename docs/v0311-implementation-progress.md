@@ -15,3 +15,7 @@ Następny krok: A2 kontrakt modelu i ponowienia offline, następnie A3–A5. B, 
 ## A2 · kontrakt i ponowienia offline
 
 Schemat dostawcy i walidator korzystają ze wspólnych granic tablic i długości. Chronione ponowienie zachowuje przyczynę, korzysta z osobnej wersji kontraktu, mniejszej liczby dowodów, maksymalnie jednego punktu na sekcję i instrukcji odpowiedniej do błędu. Dotychczasowy Budget Guard i lokalna walidacja twierdzeń pozostają aktywne. Pełne `npm test`: 217/217, w tym ponowienie po restarcie i miesięczna symulacja. Brak zapytań modelu. Zgodność słownika schematu z rzeczywistym dostawcą i cel 90% wymagają późniejszej obserwacji. Kolejny krok: A3/A4, ograniczenie kosztu pomiarów grafu i rozbicie przestrzeni.
+
+## A3/A4 · pomiary zasobów
+
+Pełny rozkład dowodów grafu odświeża się co 30 minut tylko przy pustej kolejce i zgodzie Guard na pracę w tle. Liczniki lekkie nadal aktualizują się normalnie. Jeden odczyt agregatów SQLite zastępuje dwa skany dbstat. Podział stron według kategorii jest zapisywany w dotychczasowych metrykach maksymalnie co sześć godzin, po zgodzie Guard. GUI pokazuje czas pomiaru. Migawki odróżniają wielkość indeksów od tabel. Nie przypisujemy bajtów kursorom backfillu bez pomiaru. Dane grafu, harmonogram retencji i limity bez zmian. Testy aplikacji 218/218 i build TypeScript/Vite przechodzą. Pomiar produkcyjny po aktualizacji nie został wykonany. Kolejny krok: A5.

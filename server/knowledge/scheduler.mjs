@@ -13,6 +13,30 @@ const snapshotFilter="layer IN ("+snapshotLayers.map(x=>"'"+x+"'").join(',')+")"
 const warsaw=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',hour:'2-digit',year:'numeric',month:'2-digit',day:'2-digit',hourCycle:'h23'});
 const phases=[7,30,90];
 
+const storageCategories={
+ events:['events'], observations:['kg_observations','quotes','snapshots'],
+ entities:['kg_entities','kg_aliases','kg_mentions'], relations:['kg_relations','kg_revisions'],
+ evidence:['kg_evidence','kg_relation_evidence','event_sources'],
+ queues:['kg_inbox','dx_pending','intel_jobs']
+};
+export function storageBreakdown(db,t) {
+  const categories=Object.fromEntries(Object.keys(storageCategories).map(k=>[k,0]));
+  Object.assign(categories,{statistics:0,analyses:0,indexes:0,other:0});
+  const areas={monitoring:{bytes:0,internal:0},knowledge:{bytes:0,internal:0},intelligence:{bytes:0,internal:0}};
+  const names=db.prepare("SELECT name,type,tbl_name FROM sqlite_schema").all();
+  const schema=new Map(names.map(row=>[row.name,row]));
+  for(const row of db.prepare("SELECT name,pgsize FROM dbstat WHERE aggregate=TRUE").iterate()){
+    const item=schema.get(row.name);
+    const table=item?.tbl_name??row.name;
+    const area=table.startsWith('kg_')?'knowledge':table.startsWith('intel_')?'intelligence':'monitoring';
+    areas[area].bytes+=row.pgsize;
+    const category=item?.type==='index'?'indexes':Object.keys(storageCategories).find(k=>storageCategories[k].includes(table))??
+      (table.startsWith('si_')?'statistics':table.startsWith('intel_')?'analyses':'other');
+    categories[category]+=row.pgsize;
+  }
+  return {at:t,categories,usage:Object.entries(areas).map(([area,info])=>({area,bytes:info.bytes}))};
+}
+
 export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics}={}) {
   const saved=state(db),graph=buildGraph(db,{windows});
   const observe=monitor(db);
@@ -27,7 +51,9 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics}={})
     updated=updated+excluded.updated,rejected=rejected+excluded.rejected,contested=contested+excluded.contested,
     elapsed_ms=elapsed_ms+excluded.elapsed_ms,batches=batches+1`);
   // Avoid repeating dbstat at startup when a recent hourly snapshot exists.
-  let lastSample=db.prepare("SELECT json_extract(info,'$.at') at FROM kg_resource_metrics ORDER BY hour DESC LIMIT 1").get()?.at||0;
+  const latestSample=db.prepare("SELECT info FROM kg_resource_metrics ORDER BY hour DESC LIMIT 1").get();
+  const prior=latestSample?JSON.parse(latestSample.info):null;
+  let lastSample=prior?.at||0, diskBreakdown=prior?.diskBreakdown??null;
   let previousCpu=null;
   let batchMs=0;
   let guardReason=null;
@@ -162,16 +188,14 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics}={})
     const end=systemSample(path).disk.total;
     saved.set('maintenance',{at:t,before:start,after:end,recovered:Math.max(0,start-end)});
   }
-  function stats(sample,t) {
+  function stats(sample,t,measureDisk=false) {
     const hour=Math.floor(t/HOUR);
     const counts=db.prepare('SELECT type,count(*) n FROM kg_relations GROUP BY type ORDER BY type').all();
     const value=(sql)=>db.prepare(sql).get().n;
-    let usage;
-    try{usage=db.prepare(`SELECT CASE WHEN name LIKE 'kg_%' THEN 'knowledge' WHEN name LIKE 'intel_%' THEN 'intelligence'
-      ELSE 'monitoring' END area,sum(pgsize) bytes,sum(iif(pagetype='internal',pgsize,0)) internal
-      FROM dbstat GROUP BY area`).all();}catch{usage=null;}
-    const summary={at:t,sample,counts,usage,indexBytes:usage?value(`SELECT sum(pgsize) n FROM dbstat WHERE name IN
-      (SELECT name FROM sqlite_schema WHERE type='index')`):null,
+    if(measureDisk&&(!diskBreakdown||t-diskBreakdown.at>=6*HOUR)){
+      try{diskBreakdown=storageBreakdown(db,t);}catch{/* dbstat is not available in all SQLite builds. */}
+    }
+    const summary={at:t,sample,counts,usage:diskBreakdown?.usage??null,diskBreakdown,indexBytes:diskBreakdown?.categories.indexes??null,
       entities:value("SELECT count(*) n FROM kg_entities WHERE status='active'"),
       observations:value('SELECT count(*) n FROM kg_observations'),
       valuable:value("SELECT count(*) n FROM kg_relations WHERE status='udokumentowana'"),
@@ -237,7 +261,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics}={})
         else if((count=reconcile(profile.batch,t)))task='uzgodnienie';
       }
     }
-    if(!guard.pause&&(forceSummary||t-lastSample>(lastSample?3600_000:300_000)))summary=stats(sample,t);
+    if(!guard.pause&&(forceSummary||t-lastSample>(lastSample?3600_000:300_000)))summary=stats(sample,t,guard.backfill&&sample.queue===0&&!pressure);
     try{if(sample.disk.total<thresholds.stop&&sample.disk.free>thresholds.minFree)observe(t,sample,task,count,guard,settings.paused,batchMs);}catch(e){if(e.errcode!==5)throw e;}
     return {t,sample,guard,settings,task,count,summary,maintenance:saved.get('maintenance'),
       progress:saved.get('backfill'),olderQuotes:saved.get('backfill-quotes-730-v1'),batchMs,work:{...statsOfWork},delay:guard.pause?15_000:task==='oczekiwanie'?8_000:Math.max(profile.delay,guard.memory.stage>=4?6000:guard.memory.stage>=3?3000:0)};

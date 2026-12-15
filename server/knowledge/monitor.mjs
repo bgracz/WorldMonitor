@@ -42,11 +42,12 @@ export function monitor(db){
   const run=Date.now();
   const saved=state(db),buckets=new Map();
   const previous=saved.get('quality-v1');
-  let next=previous?previous.at+300000:0,flush=0,status=previous?.status;
+  const qualityInterval=30*60_000;
+  let qualityAt=previous?.at??null,flush=0,status=previous?.status;
   return (t,s,task,count,guard,paused,ms)=>{
     if(s.disk.total>=thresholds.stop||s.disk.free<thresholds.minFree)return;
-    const due=t>=next;
-    if(due&&!guard.pause){
+    const due=qualityAt===null||t-qualityAt>=qualityInterval;
+    if(due&&guard.backfill&&!paused&&s.queue===0){
       status=Object.fromEntries(db.prepare('SELECT status,count(*) n FROM kg_relations GROUP BY status').all().map(r=>[r.status,r.n]));
       saved.set('quality-v1',{at:t,status,types:db.prepare('SELECT type,count(*) n FROM kg_relations GROUP BY type').all(),
         distribution:db.prepare(`SELECT proofs,against,count(*) n FROM (SELECT r.id,
@@ -55,9 +56,9 @@ export function monitor(db){
         origins:db.prepare("SELECT count(DISTINCT origin) n FROM kg_evidence WHERE origin<>'media-origin-undetermined'").get().n,
         sources:db.prepare('SELECT count(*) n FROM kg_sources').get().n,
         unresolved:db.prepare('SELECT count(*) n FROM kg_unresolved').get().n});
-      next=t+300000;
+      qualityAt=t;
     }
-    const x={run,reason:paused?"manual":guard.resource,...totals(db),at:t,status:status&&t<next&&localDay(next-300000)===localDay(t)&&Math.floor((next-300000)/hour)===Math.floor(t/hour)?{...status,at:next-300000}:undefined,queue:s.queue,lag:s.lag,
+    const x={run,reason:paused?"manual":guard.resource,...totals(db),at:t,status:status&&Math.floor(qualityAt/hour)===Math.floor(t/hour)?{...status,at:qualityAt}:undefined,queue:s.queue,lag:s.lag,
       live:task==='nowe dane'?count:0,history:task.startsWith('historia')?count:0,ms:count?ms:0,
       paused:guard.pause||paused,slow:!guard.pause&&guard.resource!=='normal'};
     for(const [p,key] of [['h',String(Math.floor(t/hour))],['d',localDay(t)]]){

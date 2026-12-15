@@ -56,7 +56,10 @@ test('Dynamic domains, alias, pagination, sorting and activity windows',()=>{
 });
 test('Quality measures unsupported edges, missing metrics and actual statuses',()=>{
  const db=setup();assert.equal(explore(db,'overview').quality,null);
- monitor(db)(now,sample(0),'',0,{pause:false,resource:'normal'},false,0);
+ const update=monitor(db);
+ update(now,sample(0),'',0,{pause:false,backfill:false,resource:'spowolnienie'},false,0);
+ assert.equal(explore(db,'overview').quality,null);
+ update(now+1000,sample(0),'',0,{pause:false,backfill:true,resource:'normal'},false,0);
  const q=explore(db,'overview').quality;
  assert.equal(q.distribution[0].proofs,0);assert.equal(q.distribution[0].n,3);
  assert.equal(q.status.sporna,1);assert.equal(q.status.nieaktualna,1);db.close();

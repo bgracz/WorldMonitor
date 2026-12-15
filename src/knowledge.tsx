@@ -39,7 +39,7 @@ type Sample={disk:{sqlite:number;wal:number;shm:number;other:number;total:number
   memoryStat?:Record<string,number|null>;memoryEvents?:Record<string,number|null>;memoryPsi?:{some:number;full:number};
   hostMemoryPsi?:{some:number;full:number};cpu?:number;cpuPercent?:number;cores:number;load:number;threadHeap:number;loopDelay:number;queue:number;lag:number};
 type Summary={at:number;sample:Sample;counts:{type:string;n:number}[];usage:{area:string;bytes:number}[]|null;entities:number;observations:number;
-  valuable:number;contested:number;unresolved:number;sources:number;indexBytes:number|null;freePages:number};
+  valuable:number;contested:number;unresolved:number;sources:number;indexBytes:number|null;diskBreakdown?:{at:number;categories:Record<string,number>}|null;freePages:number};
 type Operations={summary:Summary|null;ready:boolean;error?:string;task?:{started:number};settings:{profile:string;paused:boolean};context:boolean;version:string;revision:string;release:string;
   thresholds:{target?:number;limit:number;warning:number;optimization:number;sqlite:number;reserve:number;stop:number;minFree:number;shorten:number};
   profiles:Record<string,{batch:number}>;resourceLimits:{memoryRatio:number;minRam:number;slowCpu:number;mainCache:number;workerCache:number;worker:{maxOldGenerationSizeMb:number;maxYoungGenerationSizeMb:number}};
@@ -339,6 +339,13 @@ export function KnowledgeOperations() {
       <button disabled={busy} className="outline" onClick={()=>void change('report')}>Odśwież raport zasobów</button></div>
     {message&&<p role="status">{message}</p>}
     <dl className="kg-metrics">{values.map(([title,value])=><div key={title}><dt>{title}</dt><dd>{value}</dd></div>)}</dl>
+    {summary?.diskBreakdown&&<details className="panel">
+      <summary>Struktura SQLite · {stamp.format(summary.diskBreakdown.at)}</summary>
+      <dl className="intel-chips">{Object.entries({
+        events:'Zdarzenia',observations:'Obserwacje',entities:'Encje',relations:'Relacje',evidence:'Dowody',
+        indexes:'Indeksy',statistics:'Statystyka',analyses:'Analizy AI',queues:'Kolejki',other:'Pozostałe'
+      }).map(([id,label])=><div key={id}><dt>{label}</dt><dd>{mib(summary.diskBreakdown?.categories[id])}</dd></div>)}</dl>
+    </details>}
     {summary?.usage&&<div className="intel-chips">{summary.usage.map(a=><span key={a.area}>SQLite · {a.area} {mib(a.bytes)}</span>)}
       <span>{summary.freePages} wolnych stron SQLite</span></div>}
     <div className="intel-chips">{summary?.counts.map(r=><span key={r.type}>{relationNames[r.type]||r.type} · {number.format(r.n)}</span>)}</div>
