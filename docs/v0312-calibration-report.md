@@ -21,3 +21,43 @@ Pierwszy prototyp oparty na znakach/e-LOND przy późnym indeksie wykrył silne 
 | Chromium na czas kalibracji | Mediana/maksimum odczytu katalogu w 8 żądaniach na widok 18,59/102,06 ms i 125,94/158,83 ms. To próby kompatybilności, bez estymacji reprezentatywnego p95 lub obciążenia Mikrusa. |
 | SQLite offline | `quick_check` atrapy poprawny. 2 niekwalifikujące się profile, brak zapisu, 0 nowych bajtów SQLite. Próby PIT z kwalifikującą się parą wykonano na odtworzonym scenariuszu testowym w pamięci. |
 | Rzeczywista baza | Brak kopii w Cloud. Odbiór całego zbioru i wpływu na kolejkę niezakończony. Punkt odniesienia 6055 tożsamości i 52 kwalifikacje starego planera jest pomiarem v0.3.1.1. |
+
+## Zamrożony prototyp · niezależny odbiór
+
+| Scenariusz | Akceptacje / 256 | 95% Wilson |
+| --- | ---: | ---: |
+| Niezależne białe szumy | 0 | 0,00%–1,48% |
+| Niezależne AR(1) 0,55 | 0 | 0,00%–1,48% |
+| Niezależne AR(1) 0,89 | 0 | 0,00%–1,48% |
+| Niezależne błądzenia losowe | 0 | 0,00%–1,48% |
+| Wspólny trend | 0 | 0,00%–1,48% |
+| Trzy wspólne cykle | 0 | 0,00%–1,48% |
+| Nieznany cykl niecałkowity | 0 | 0,00%–1,48% |
+| Wspólny cykl ze zmienną amplitudą i fazą | 7 | 1,33%–5,54% |
+| Jednorazowy skok fazy w walidacji | 0 | 0,00%–1,48% |
+| Wspólny trend i dwa cykle | 0 | 0,00%–1,48% |
+| Wspólny czynnik, kontrola dokładna | 0 | 0,00%–1,48% |
+| Wspólny czynnik nieobserwowany | 252 | 96,05%–99,39% |
+| Silny efekt dodatni, indeks 2049 | 254 | 97,20%–99,79% |
+| Silny efekt ujemny, indeks 2049 | 250 | 94,98%–98,92% |
+| Silny efekt z opóźnieniem, indeks 2049 | 253 | 96,61%–99,60% |
+| Umiarkowany efekt, indeks 2049 | 251 | 95,51%–99,16% |
+| Słaby efekt, indeks 2049 | 3 | 0,40%–3,39% |
+| Zanik efektu w walidacji | 0 | 0,00%–1,48% |
+| Zmiana znaku w walidacji | 0 | 0,00%–1,48% |
+| Wspólna zmiana wariancji bez efektu | 0 | 0,00%–1,48% |
+| Wspólne wartości odstające | 0 | 0,00%–1,48% |
+| Brak w walidacji przy silnym efekcie | 0 | 0,00%–1,48% |
+| Niespójna liczba okresów w walidacji | 0 | 0,00%–1,48% |
+| Za krótki szereg dobowy | 0 | 0,00%–1,48% |
+| Silny efekt w 104 tygodniach, indeks 2049 | 220 | 81,15%–89,67% |
+| Silny efekt przy dwóch cyklach, indeks 2049 | 249 | 94,46%–98,67% |
+
+
+Wszystkie 253 akceptacje opóźnionego scenariusza wybrały właściwe przesunięcie. Granica mocy 80% przy 420 odczytach i późnym indeksie została zaliczona dla obu znaków i opóźnienia w tym zakresie eksperymentu. To wynik dla określonych generatorów, w tym dla silnego efektu o |ρ| około 0,82. Dane tygodniowe mają osobny wynik 220/256 przy pełnych 104 tygodniach i regularnym kalendarzu. Niespójne lub nieznane kalendarze nie są zastępowane interpolacją.
+
+Pełne strumienie obejmowały 64 repliki po 2056 zerowych kandydatów, mieszając krótkie niezależne, wspólne sezonowe i autoregresyjne procesy. FWER 0/64 (95% Wilson 0–5,66%). W 64 odpowiadających strumieniach mieszanych empiryczny FDR wyniósł 0%, a po indeksie 4096 przyjęto 499/512 silnych dodatnich efektów. Przebieg całego zestawu zużył 315,54 s CPU, 330,46 s czasu i 116,25 MiB szczytowego RSS w Cloud. Pomiar obejmuje również przypadki odrzucone w przesiewie.
+
+Osobna próba wcześniej wybranych hipotez wygenerowała 131 072 walidacje, podała numeryczne p w 120 490 z nich i dała 1/64 strumienie z fałszywą akceptacją. Empiryczny FWER 1,56%, 95% Wilson 0,28–8,33%, więc ta węższa próba nie rozstrzyga górnego progu 7,5%. Silny efekt o |ρ| około 0,9 po 2048 wcześniejszych próbach przeszedł w 61/64 replikacji (95,31%, 95% Wilson 87,10–98,39%). Koszt zestawu 125,70 s CPU, 129,46 s czasu, 77,32 MiB RSS.
+
+Dodatkowy stres sezonowy dał 0/256 dla ciągłego dryfu częstotliwości, 28/256 dla skokowego przełączania częstotliwości i 2/256 przy skokach amplitudy. Przy błędnie zmierzonym czynniku kontrolnym rzeczywista współzmienność po tej niepełnej kontroli pozostała w 253/256 przypadków. Te wyniki odrzucono jako podstawę szerszej publikacji. Późniejsze obliczenia nie unieważniają faktu, że pierwszy model narusza założenia dla takich procesów.

@@ -62,7 +62,7 @@ function create(seed, mode) {
 
 function run(seed, mode, ordinal) {
   const {train, validation} = create(seed, mode);
-  const exploration = exploreCalibrated({...train, localGuard: suite === 'holdout-2'});
+  const exploration = exploreCalibrated({...train, localGuard: suite === 'holdout-3' ? 'corrected' : suite === 'holdout-2'});
   const confirmation = confirmCalibrated(exploration, {...validation, ordinal});
   return {confirmation, lag: exploration.selected?.lag, sign: Math.sign(exploration.selected?.r ?? 0)};
 }
@@ -75,10 +75,10 @@ function wilson(success, n) {
 }
 
 const suite = process.argv[2] ?? 'design';
-if (!['design', 'holdout', 'holdout-2'].includes(suite)) throw new Error('Unknown calibration suite');
+if (!['design', 'holdout', 'holdout-2', 'holdout-3'].includes(suite)) throw new Error('Unknown calibration suite');
 const repetitions = Number(process.argv[3] ?? (suite === 'design' ? 32 : 256));
 if (!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > 1024) throw new RangeError('1..1024 replications');
-const seedBase = {design: 0x251a7b3d, holdout: 0x74eb10f1, 'holdout-2': 0x3da1c59b}[suite];
+const seedBase = {design: 0x251a7b3d, holdout: 0x74eb10f1, 'holdout-2': 0x3da1c59b, 'holdout-3': 0xbbf306c9}[suite];
 const seed = (i, j) => (seedBase + Math.imul(i + 1, 0x9e3779b9) + Math.imul(j + 1, 0x85ebca6b)) >>> 0;
 const started = performance.now(), cpu = process.cpuUsage();
 const scenarios = {};

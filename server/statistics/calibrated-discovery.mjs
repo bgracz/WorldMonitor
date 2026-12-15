@@ -203,6 +203,33 @@ function localSpectrum(values, slots) {
   return false;
 }
 
+const diagnosticBases = new Map([36, 72].map(width => {
+  const slots = Array.from({length: width}, (_, i) => i);
+  const base = nuisance(design(slots, [], width));
+  const models = [];
+  for (let bin = 2; bin < width; bin++) {
+    const [, , sine, cosine] = design(slots, [bin / (2 * width)], width);
+    models.push(nuisance([base.residual(sine), base.residual(cosine)]));
+  }
+  return [width, {base, models}];
+}));
+
+function correctedLocalSpectrum(series) {
+  const inspected = series[0].length;
+  const windows = [...diagnosticBases].flatMap(([width, basis]) =>
+    Array.from({length: Math.max(0, Math.floor((inspected - width) / (width / 2)) + 1)}, (_, i) =>
+      ({width, at: i * (width / 2), ...basis})));
+  const tests = series.length * windows.reduce((sum, window) => sum + window.models.length, 0);
+  const alpha = .10 / Math.max(1, tests);
+  return series.some(values => windows.some(({width, at, base, models}) => {
+    const residual = base.residual(values.slice(at, at + width));
+    const energy = sumSquares(residual);
+    if (!(energy > 0)) return false;
+    return models.some(model => model.rank === 2 &&
+      Math.pow(sumSquares(model.residual(residual)) / energy, (width - 4) / 2) <= alpha);
+  }));
+}
+
 export function exploreCalibrated({x, y, factors = [], frequency = 'daily', localGuard = false}) {
   const policy = calibrationWindows[frequency];
   const valid = Array.isArray(x) && Array.isArray(y) && x.length === y.length && factors.length <= 4 &&
@@ -219,7 +246,8 @@ export function exploreCalibrated({x, y, factors = [], frequency = 'daily', loca
     if (match < 0) cycles.push(frequency);
     else cycles[match] = (cycles[match] + frequency) / 2;
   }
-  const model = {version: localGuard ? calibrationVersion + '-local-spectrum' : calibrationVersion,
+  const model = {version: localGuard === 'corrected' ? calibrationVersion + '-corrected-local-spectrum' :
+      localGuard ? calibrationVersion + '-local-spectrum' : calibrationVersion,
     x: a, y: b, cycles, frequency, training: x.length, factorCount: factors.length, localGuard};
   const candidates = lags.map(lag => {
     const {r, n, df} = partial({x, y, slots, factors}, model, lag);
@@ -246,7 +274,8 @@ export function confirmCalibrated(exploration, {x, y, factors = [], ordinal}) {
   if (r === null || df < 24) return {...base, status: 'INCONCLUSIVE', reason: 'zero-variance-or-degrees-of-freedom'};
   const flags = [...new Set([a, b, residual].flatMap(values => diagnostics(values, aligned)))];
   if (flags.length) return {...base, status: 'INCONCLUSIVE', reason: 'model-assumptions', flags};
-  if (model.localGuard && [a, b, residual].some(values => localSpectrum(values, aligned)))
+  if (model.localGuard === 'corrected' ? correctedLocalSpectrum([a, b, residual]) :
+    model.localGuard && [a, b, residual].some(values => localSpectrum(values, aligned)))
     return {...base, status: 'INCONCLUSIVE', reason: 'local-spectral-structure'};
   const p = twoSidedCorrelationP(r, df);
   const half = Math.floor(n / 2);

@@ -85,3 +85,20 @@ test('point-in-time replay refuses gaps, overlap and late revisions rather than 
   train[0].push(train[0][0]);
   assert.equal(replayCalibration(args).reason, 'training-period-gap-or-revision');
 });
+
+test('fixed local spectral windows veto a co-movement across changing shared frequencies', () => {
+  const rand = generator(1820851810), x = [], y = [];
+  const frequencies = [.05452132647391409, .37872040168615057, .17, .12];
+  let phase = .2513471772759603;
+  for (let i = 0; i < 420; i++) {
+    phase += 2 * Math.PI * frequencies[Math.floor(i / 37) % frequencies.length];
+    const cycle = 3 * Math.sin(phase);
+    x.push(cycle + rand());
+    y.push(cycle + rand());
+  }
+  const train = {x:x.slice(0, 190), y:y.slice(0, 190)};
+  const frozen = exploreCalibrated({...train, localGuard:true});
+  const validation = {x:x.slice(198), y:y.slice(198), ordinal:1};
+  assert.equal(confirmCalibrated(exploreCalibrated(train), validation).status, 'VALIDATED');
+  assert.equal(confirmCalibrated(frozen, validation).reason, 'local-spectral-structure');
+});

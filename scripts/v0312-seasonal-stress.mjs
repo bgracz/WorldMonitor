@@ -1,8 +1,9 @@
 import {performance} from 'node:perf_hooks';
 import {confirmCalibrated, exploreCalibrated} from '../server/statistics/calibrated-discovery.mjs';
 
-const alternate = process.argv[2] === 'second';
-let seed = alternate ? 0x7f4a1f23 : 0x14ac780b;
+const third = process.argv[2] === 'third';
+const alternate = third || process.argv[2] === 'second';
+let seed = third ? 0xce02a9f6 : alternate ? 0x7f4a1f23 : 0x14ac780b;
 function uniform() {
   seed ^= seed << 13;
   seed ^= seed >>> 17;
@@ -34,7 +35,7 @@ for (const name of ['chirp', 'frequency-switches', 'amplitude-bursts', 'external
     }
     const pack = (lo, hi) => ({x: x.slice(lo, hi), y: y.slice(lo, hi),
       factors: name === 'external-proxy' ? [proxy.slice(lo, hi)] : []});
-    const train = exploreCalibrated({...pack(0, split), localGuard: alternate});
+    const train = exploreCalibrated({...pack(0, split), localGuard: third ? 'corrected' : alternate});
     explored += Number(train.status === 'DISCOVERED');
     const test = confirmCalibrated(train, {...pack(at), ordinal: 1});
     accepted += Number(test.status === 'VALIDATED');
@@ -43,5 +44,5 @@ for (const name of ['chirp', 'frequency-switches', 'amplitude-bursts', 'external
   scenarios[name] = {explored, accepted, reasons};
 }
 const usage = process.cpuUsage(cpu);
-console.log(JSON.stringify({alternate, repetitions, scenarios, elapsed: (performance.now() - started) / 1000,
+console.log(JSON.stringify({alternate, third, repetitions, scenarios, elapsed: (performance.now() - started) / 1000,
   cpuSeconds: (usage.user + usage.system) / 1e6, maxRssMiB: process.resourceUsage().maxRSS / 1024}, null, 2));
