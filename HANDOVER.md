@@ -1,6 +1,6 @@
 ## v0.3.1.1 · Analytical Quality & Reliability
 
-Prace na `feature/analytical-quality-reliability-v0311`. Produkcja `9414fd2`. Etap A zakończony lokalnie w zakresie potwierdzonych ustaleń. 218 testów offline i build. Następny krok B1–B4. [Checkpoint i następny krok](docs/v0311-implementation-progress.md). Wdrożenie wymaga końcowej zgody.
+Prace na `feature/analytical-quality-reliability-v0311`. Produkcja `9414fd2`. Etap A i pierwszy przebieg katalogu B zapisane. 219 testów offline oraz build. Następny krok D1/D2 i uzupełnienie B5. [Checkpoint i następny krok](docs/v0311-implementation-progress.md). Wdrożenie wymaga końcowej zgody.
 
 ## Audyt powdrożeniowy v0.3.1 · 15.12.2026
 

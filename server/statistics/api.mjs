@@ -3,20 +3,39 @@ import {historyReader} from './history.mjs';
 import {reasoningPacket} from '../reasoning/packet.mjs';
 
 const known=new Map(catalog.map(s=>[s.id,s]));
-export function statisticalRead(db,path,{id}={},flags=intelligenceFlags(),now=Date.now()){
+export function statisticalRead(db,path,{id,page=0,q=""}={},flags=intelligenceFlags(),now=Date.now()){
   const enabled=flags.statistics&&!!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_state'").get();
   if(!enabled)return {enabled:false,flags};
+  const dynamic=flags.dynamicCatalog&&!!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_catalog'").get();
+  const entry=({series,stamp,configuration,profile,result})=>({id:series,stamp,...JSON.parse(configuration),
+    profile:profile?JSON.parse(profile):{status:'PENDING',count:0,missing:null,completeness:null,issues:[],revisions:0,publicationCount:0},
+    result:result?JSON.parse(result):null});
+  if(path==='stat-catalog'){
+    if(!dynamic)return {enabled:false};
+    const series=db.prepare(`SELECT c.series,c.configuration,s.stamp,s.profile,s.result
+      FROM si_catalog c LEFT JOIN si_state s ON s.series=c.series
+      WHERE ?='' OR instr(lower(c.configuration),lower(?))>0
+      ORDER BY c.discovered,c.series LIMIT 26 OFFSET ?`).all(q,q,25*page);
+    const counts=db.prepare(`SELECT count(*) total,count(s.series) assessed,
+      count(DISTINCT json_extract(c.configuration,'$.source')) sources,
+      count(DISTINCT json_extract(c.configuration,'$.domain')) domains
+      FROM si_catalog c LEFT JOIN si_state s ON s.series=c.series`).get();
+    const queued=db.prepare('SELECT count(*) n FROM si_dirty').get().n;
+    const cursor=db.prepare('SELECT scanned FROM si_catalog_cursor WHERE id=1').get();
+    return {enabled:true,series:series.slice(0,25).map(entry),more:series.length>25,
+      ...counts,queued,historyComplete:!!cursor.scanned,at:now};
+  }
   if(path==='stat-overview'){
     const rows=db.prepare('SELECT series,stamp,configuration,profile,result FROM si_state ORDER BY stamp DESC LIMIT 64').all();
-    const series=rows.map(({series,stamp,configuration,profile,result})=>({id:series,stamp,...JSON.parse(configuration),
-      profile:JSON.parse(profile),result:result?JSON.parse(result):null}));
+    const series=rows.map(entry);
     const signals=db.prepare(`SELECT s.id,s.series,s.evidence,s.period,s.observed,s.expires,s.status,s.method,s.detail,e.url
       FROM si_signals s JOIN kg_evidence e ON e.id=s.evidence ORDER BY s.observed DESC,s.id LIMIT 40`).all()
       .map(row=>({...row,status:row.status==='active'&&row.expires<=now?'expired':row.status,detail:JSON.parse(row.detail)}));
     const active=db.prepare("SELECT count(*) n FROM si_signals WHERE status='active' AND expires>?").get(now).n;
-    return {enabled:true,flags,version:STAT_VERSION,active,total:catalog.length,series,signals,at:now};
+    return {enabled:true,flags,version:STAT_VERSION,active,total:dynamic?db.prepare('SELECT count(*) n FROM si_catalog').get().n:catalog.length,series,signals,at:now};
   }
-  const def=known.get(id);
+  const row=dynamic?db.prepare("SELECT configuration FROM si_catalog WHERE series=?").get(id):null;
+  const def=row?JSON.parse(row.configuration):known.get(id);
   if(!def)return null;
   if(path==='stat-context'){
     if(!flags.reasoning)return {enabled:false,flags};
@@ -35,16 +54,44 @@ export function statisticsApi(app,worker,flags){
   let cached;
   const report=async(req,res,path)=>{
     const id=req.query.id;
-    if(path!=='stat-overview'&&(typeof id!=='string'||!known.has(id)))return res.sendStatus(400);
+    const {q='',page='0'}=req.query;
+    if(path==='stat-catalog'&&(typeof q!=='string'||q.length>80||typeof page!=='string'||!/^\d{1,4}$/.test(page)))
+      return res.sendStatus(400);
+    if(!['stat-overview','stat-catalog'].includes(path)&&(typeof id!=='string'||
+      !known.has(id)&&(!flags.dynamicCatalog||!/^series:[a-f0-9]{32}$/.test(id))))return res.sendStatus(400);
     if(!flags.statistics||path==='stat-context'&&!flags.reasoning)return res.json({enabled:false,flags});
     try{
-      if(path==='stat-overview'){
+      const dynamic=flags.dynamicCatalog&&!!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_catalog'").get();
+  const entry=({series,stamp,configuration,profile,result})=>({id:series,stamp,...JSON.parse(configuration),
+    profile:profile?JSON.parse(profile):{status:'PENDING',count:0,missing:null,completeness:null,issues:[],revisions:0,publicationCount:0},
+    result:result?JSON.parse(result):null});
+  if(path==='stat-catalog'){
+    if(!dynamic)return {enabled:false};
+    const series=db.prepare(`SELECT c.series,c.configuration,s.stamp,s.profile,s.result
+      FROM si_catalog c LEFT JOIN si_state s ON s.series=c.series
+      WHERE ?='' OR instr(lower(c.configuration),lower(?))>0
+      ORDER BY c.discovered,c.series LIMIT 26 OFFSET ?`).all(q,q,25*page);
+    const counts=db.prepare(`SELECT count(*) total,count(s.series) assessed,
+      count(DISTINCT json_extract(c.configuration,'$.source')) sources,
+      count(DISTINCT json_extract(c.configuration,'$.domain')) domains
+      FROM si_catalog c LEFT JOIN si_state s ON s.series=c.series`).get();
+    const queued=db.prepare('SELECT count(*) n FROM si_dirty').get().n;
+    const cursor=db.prepare('SELECT scanned FROM si_catalog_cursor WHERE id=1').get();
+    return {enabled:true,series:series.slice(0,25).map(entry),more:series.length>25,
+      ...counts,queued,historyComplete:!!cursor.scanned,at:now};
+  }
+  if(path==='stat-overview'){
         if(!cached||cached.until<=Date.now())cached={until:Date.now()+10_000,promise:worker.read(path,{})};
         res.json(await cached.promise);
-      }else res.json(await worker.read(path,{id}));
+      }else{
+        const result=await worker.read(path,{id,q,page:Number(page)});
+        if(!result)return res.sendStatus(404);
+        res.json(result);
+      }
     }catch{cached=null;res.status(503).json({error:'Odczyt statystyk chwilowo niedostępny.'});}
   };
   app.get('/api/statistics',(req,res)=>report(req,res,'stat-overview'));
+  app.get('/api/statistics/catalog',(req,res)=>report(req,res,'stat-catalog'));
   app.get('/api/statistics/history',(req,res)=>report(req,res,'stat-history'));
   app.get('/api/statistics/context',(req,res)=>report(req,res,'stat-context'));
 }

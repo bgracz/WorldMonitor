@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {migrate} from './knowledge/storage.mjs';
+import {migrateCatalog,openCatalog} from './statistics/catalog.mjs';
 import {migrateStatistics} from './statistics/storage.mjs';
 import {DAY,catalog,dimensions,intelligenceFlags,seriesId} from './statistics/policy.mjs';
 import {historyReader,qualify} from './statistics/history.mjs';
@@ -22,7 +23,7 @@ function setup(t){
 }
 
 test('Feature activation is opt-in and gated by prerequisites',()=>{
-  assert.deepEqual(intelligenceFlags({GP_BRIEFING_V031:'1',GP_STATISTICS:'1'}),{statistics:true,reasoning:false,evidence:false,briefing:false});
+  assert.deepEqual(intelligenceFlags({GP_BRIEFING_V031:'1',GP_STATISTICS:'1'}),{statistics:true,reasoning:false,evidence:false,dynamicCatalog:false,briefing:false});
   assert.equal(new Set(catalog.map(s=>s.id)).size,catalog.length);
   assert.notEqual(series.id,seriesId({...series,unit:'m³'}));
 });
@@ -127,4 +128,25 @@ test('Signal registry is stable across restart, detects a new revision and suppr
   assert.equal(statisticsEngine(db,{series:[series]}).tick(base+37*DAY),1);
   assert.deepEqual({...history()[0]},{id,status:'superseded'});
   assert.equal(JSON.parse(db.prepare('SELECT result FROM si_state').get().result).value,2);
+});
+
+test('Dynamic catalog resumes historical scans, coalesces new revisions and keeps source dimensions',t=>{
+  const db=setup(t),put=observations(db);
+  put('historical',{value:1,indexed:1,unit:'m³'});
+  migrateCatalog(db);migrateCatalog(db);
+  const at=base+2*DAY;
+  assert.equal(openCatalog(db).discover(at),true);
+  assert.equal(openCatalog(db).discover(at),false);
+  put('new',{value:2,indexed:2});
+  put('next',{value:3,indexed:2,period:1});
+  assert.equal(db.prepare('SELECT count(*) n FROM si_dirty').get().n,1);
+  assert.equal(openCatalog(db).refresh(at),true);
+  assert.equal(db.prepare('SELECT count(*) n FROM si_catalog').get().n,2);
+  assert.ok(db.prepare('SELECT 1 FROM si_catalog WHERE series=?').get(series.id));
+  const engine=statisticsEngine(db,{dynamic:true});
+  for(let i=0;i<5;i++)engine.tick(at+i*16000);
+  const profile=JSON.parse(db.prepare('SELECT profile FROM si_state WHERE series=?').get(series.id).profile);
+  assert.equal(profile.qualification.methods.trend.status,'INSUFFICIENT_HISTORY');
+  assert.equal(profile.qualification.uniquePeriods,2);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 });

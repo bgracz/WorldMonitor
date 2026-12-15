@@ -6,13 +6,14 @@ import { enforcePageBudget,resourceLimits } from './resources.mjs';
 import { reviseTradeMentions } from './corrections.mjs';
 import { knowledgeScheduler } from './scheduler.mjs';
 import { statisticsEngine } from '../statistics/engine.mjs';
+import {intelligenceFlags} from '../statistics/policy.mjs';
 import { statisticalRead } from '../statistics/api.mjs';
 
 const db=new DatabaseSync(workerData.path);
 db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=350; PRAGMA cache_size=-${resourceLimits.workerCache*1024}; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=1048576; PRAGMA temp_store=MEMORY`);
 enforcePageBudget(db);
 reviseTradeMentions(db);
-const scheduler=knowledgeScheduler(db,workerData.path,{statistics:workerData.statistics?statisticsEngine(db):null});
+const scheduler=knowledgeScheduler(db,workerData.path,{statistics:workerData.statistics?statisticsEngine(db,{dynamic:intelligenceFlags().dynamicCatalog}):null});
 parentPort.postMessage({ready:true});
 parentPort.on('message',options=>{
   if(options.request){

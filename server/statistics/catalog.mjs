@@ -1,0 +1,81 @@
+import {catalog,dimensions,seriesId} from './policy.mjs';
+import {transaction} from '../knowledge/storage.mjs';
+
+const legacy=new Map(catalog.map(row=>[row.id,row]));
+const frequencies=new Set(['daily','weekly','monthly','quarterly','annual']);
+const targets=new Set(['MARKET_INSTRUMENT','ECONOMIC_INDICATOR','PORT','TRANSPORT_ROUTE','CITY','LOCATION','INFRASTRUCTURE','COUNTRY','REGION']);
+const identity=prefix=>'json_array('+dimensions.map(k=>prefix+'.'+k).join(',')+')';
+
+export function migrateCatalog(db){
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS si_catalog(
+      series TEXT PRIMARY KEY, identity TEXT NOT NULL UNIQUE, configuration TEXT NOT NULL,
+      discovered INTEGER NOT NULL, due INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS si_catalog_due ON si_catalog(due,series);
+    CREATE TABLE IF NOT EXISTS si_dirty(identity TEXT PRIMARY KEY, queued INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS si_dirty_queue ON si_dirty(queued,identity);
+    CREATE TABLE IF NOT EXISTS si_catalog_cursor(id INTEGER PRIMARY KEY CHECK(id=1), row_number INTEGER NOT NULL, scanned INTEGER NOT NULL);
+    INSERT OR IGNORE INTO si_catalog_cursor VALUES(1,0,0);
+    CREATE TRIGGER IF NOT EXISTS si_observation_insert AFTER INSERT ON kg_observations BEGIN
+      INSERT INTO si_dirty VALUES(${identity('new')},new.indexed_at) ON CONFLICT(identity) DO NOTHING;
+    END;
+    CREATE TRIGGER IF NOT EXISTS si_observation_delete AFTER DELETE ON kg_observations BEGIN
+      INSERT INTO si_dirty VALUES(${identity('old')},CAST(unixepoch('subsec')*1000 AS INTEGER)) ON CONFLICT(identity) DO NOTHING;
+    END;
+  `);
+}
+
+export function seriesDefinition(values,entity){
+  const def=Object.fromEntries(dimensions.map((k,i)=>[k,values[i]]));
+  const id=seriesId(def);
+  const known=legacy.get(id);
+  const semantic=!!entity&&targets.has(entity.type)&&!!def.unit&&!!def.metric&&frequencies.has(def.frequency);
+  const market=def.frequency==='daily'&&(
+    entity?.type==='MARKET_INSTRUMENT'||def.source==='US Treasury Fiscal Data');
+  const calendar=market?'market-unverified':known?.calendar??(frequencies.has(def.frequency)?def.frequency:'irregular');
+  const freshDays=known?.freshDays??({daily:8,weekly:21,monthly:65,quarterly:150,annual:550})[def.frequency]??8;
+  return {...def,id,calendar,freshDays,semantic,name:entity?.name??def.metric,
+    domain:entity?.namespace?.replace(/^dx:/,'')??'other',country:entity?.country??null,region:entity?.region??null};
+}
+
+export function openCatalog(db){
+  const load=db.prepare('SELECT row_number,scanned FROM si_catalog_cursor WHERE id=1');
+  const cursor=db.prepare('UPDATE si_catalog_cursor SET row_number=?,scanned=? WHERE id=1');
+  const scan=db.prepare(`SELECT rowid, ${identity('o')} identity FROM kg_observations o WHERE rowid>? ORDER BY rowid LIMIT 96`);
+  const take=db.prepare('SELECT identity FROM si_dirty ORDER BY queued,identity LIMIT 32');
+  const drop=db.prepare('DELETE FROM si_dirty WHERE identity=?');
+  const entity=db.prepare('SELECT type,name,namespace,country,region FROM kg_entities WHERE id=?');
+  const insert=db.prepare('INSERT INTO si_catalog VALUES(?,?,?,?,?) ON CONFLICT(identity) DO NOTHING');
+  const renew=db.prepare('UPDATE si_catalog SET due=min(due,?) WHERE identity=?');
+  const next=db.prepare('SELECT configuration FROM si_catalog WHERE due<=? ORDER BY due,series LIMIT 1');
+  const later=db.prepare('UPDATE si_catalog SET due=? WHERE series=?');
+  function add(row,t){
+    const values=JSON.parse(row.identity);
+    const def=seriesDefinition(values,entity.get(values[0]));
+    insert.run(def.id,row.identity,JSON.stringify(def),t,t);
+  }
+  function discover(t){
+    const state=load.get(),page=scan.all(state.row_number);
+    if(!page.length&&state.scanned)return false;
+    transaction(db,()=>{
+      for(const row of new Map(page.map(row=>[row.identity,row])).values())add(row,t);
+      cursor.run(page.at(-1)?.rowid??state.row_number,Number(page.length<96));
+    });
+    return page.length>0;
+  }
+  function refresh(t){
+    const page=take.all();
+    if(!page.length)return false;
+    transaction(db,()=>{
+      for(const row of page){
+        add(row,t);
+        renew.run(t,row.identity);
+        drop.run(row.identity);
+      }
+    });
+    return true;
+  }
+  return {discover,refresh,next:t=>{const row=next.get(t);return row?JSON.parse(row.configuration):null;},
+    defer:(id,t)=>later.run(t,id)};
+}

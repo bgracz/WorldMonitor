@@ -10,7 +10,7 @@ export function intelligenceFlags(env=process.env) {
   const statistics=env.GP_STATISTICS==='1';
   const reasoning=statistics&&env.GP_REASONING==='1';
   const evidence=reasoning&&env.GP_STRUCTURED_EVIDENCE==='1';
-  return {statistics,reasoning,evidence,briefing:evidence&&env.GP_BRIEFING_V031==='1'};
+  return {statistics,reasoning,evidence,dynamicCatalog:statistics&&env.GP_DYNAMIC_STATISTICS==='1',briefing:evidence&&env.GP_BRIEFING_V031==='1'};
 }
 
 // Provider identifiers, presentation labels and duration policies are separate.

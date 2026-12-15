@@ -4,21 +4,21 @@ import {useRead} from './intelligence-data';
 import {number,stamp} from './model';
 import {knowledgeHref} from './knowledge';
 
-type Qualification='READY'|'LIMITED'|'INSUFFICIENT_HISTORY'|'DATA_QUALITY_ISSUE'|'UNSUPPORTED';
+type Qualification='READY'|'LIMITED'|'INSUFFICIENT_HISTORY'|'DATA_QUALITY_ISSUE'|'UNSUPPORTED'|'PENDING';
 type Series={id:string;target:string;name:string;source:string;unit:string;stamp:number;calendar:string;
-  profile:{status:Qualification;count:number;missing:number|null;completeness:number|null;issues:string[];revisions:number;publicationCount:number};
+  profile:{status:Qualification;count:number;missing:number|null;completeness:number|null;issues:string[];revisions:number;publicationCount:number;qualification?:{spanDays:number;proofs:number;methods:Record<string,{status:string;reason:string}>}};
   result:{value:number;period:number;change:{absolute:number;percentagePoints:number|null;elapsedDays:number}|null;
     baseline:{median:number;mean:number;count:number};trend:{direction:string;slopePerDay:number;rSquared:number|null}}|null};
 type Signal={id:string;series:string;period:number;expires:number;status:string;url:string|null;method:string;
   detail:{direction:string;value:number;unit:string;baseline:number;scale:number;standardized:number}};
-type Overview={enabled:boolean;flags:{reasoning:boolean};series:Series[];signals:Signal[];active:number;total:number;version:string;at:number};
+type Overview={enabled:boolean;flags:{reasoning:boolean;dynamicCatalog?:boolean};series:Series[];signals:Signal[];active:number;total:number;version:string;at:number};
 type History={rows:{period:number;end:number;value:number;quality:string;url:string|null}[];baseline:{median:number;from:number;to:number;count:number}|null};
 type Fact={id:string;label:string;entity:string;url:string;source:string;detail:string;value?:number;unit?:string;published?:number;scope:string};
 type Context={enabled:boolean;cutoff:number;facts:Fact[];knownOrigins:string[];links:{entity:string;supports:string[]}[];
   issues:{kind:string;facts:string[]}[];gaps:string[];alternatives:string[];limit:string};
 const states:Record<Qualification,string>={
   READY:'Gotowa',LIMITED:'Z ograniczeniami',INSUFFICIENT_HISTORY:'Za mało danych',
-  DATA_QUALITY_ISSUE:'Problem jakości danych',UNSUPPORTED:'Poza kontraktem'
+  DATA_QUALITY_ISSUE:'Problem jakości danych',UNSUPPORTED:'Poza kontraktem',PENDING:'Oczekuje na obliczenie'
 };
 const methodNames:Record<string,string>={'z-and-mad':'Odchylenie punktowe','sustained-z-and-mad':'Odchylenie utrzymujące się'};
 const issues:Record<string,string>={'different-values':'Różne wartości','incompatible-units':'Niezgodne jednostki',
@@ -75,6 +75,12 @@ function SeriesDetails({series,context}:{series:Series;context:boolean}){
     <div className="intel-pad">
       <p>{series.source} · {series.unit} · {series.profile.count} obserwacji · {series.profile.revisions} dodatkowych wersji</p>
       <p>Zapełnienie kalendarza {series.profile.completeness===null?'—':n(series.profile.completeness*100)+'%'} · luki {series.profile.missing??'—'}</p>
+      {series.profile.qualification&&<details>
+        <summary>Kwalifikacja metod · {day.format(series.stamp)}</summary>
+        <p>{n(series.profile.qualification.spanDays)} dni historii · {n(series.profile.qualification.proofs)} odczytów z dowodem</p>
+        <dl>{Object.entries(series.profile.qualification.methods).map(([method,item])=>
+          <div key={method}><dt>{method} · {item.status}</dt><dd>{item.reason}</dd></div>)}</dl>
+      </details>}
       {series.profile.issues.map(issue=><p key={issue} className="muted">{issue}</p>)}
       <a className="outline" href={knowledgeHref(series.target)}>Dowody i zdarzenia w grafie</a>
       {data?<><Chart series={series} history={data}/>
@@ -89,13 +95,38 @@ function SeriesDetails({series,context}:{series:Series;context:boolean}){
   </section>;
 }
 
+type CatalogPage={series:Series[];more:boolean;total:number;assessed:number;sources:number;domains:number;queued:number;historyComplete:boolean};
+function DynamicCatalog({select}:{select:(series:Series)=>void}){
+  const [term,setTerm]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(0);
+  const {data,error}=useRead<CatalogPage>('/catalog?'+new URLSearchParams({q:query,page:String(page)}),30_000,root);
+  return <section className="panel">
+    <div className="panel-title"><h2>Dynamiczny katalog szeregów</h2></div>
+    <div className="intel-pad">
+      <form onSubmit={e=>{e.preventDefault();setPage(0);setQuery(term.trim())}}>
+        <input aria-label="Nazwa, domena lub źródło szeregu" value={term} maxLength={80}
+          onChange={e=>setTerm(e.target.value)}/>
+        <button className="outline">Szukaj</button>
+      </form>
+      {data?<><p>{data.assessed}/{data.total} ocenionych · {data.queued} tożsamości w kolejce · {data.sources} źródeł · {data.domains} domen</p>
+        {!data.historyComplete&&<p>Trwa odkrywanie historii.</p>}
+        <div className="stat-entries">{data.series.map(series=><button key={series.id} className="outline" onClick={()=>select(series)}>
+          <span>{series.name}<small>{series.source} · {states[series.profile.status]}</small></span>
+        </button>)}</div>
+        <button className="outline" disabled={!page} onClick={()=>setPage(page-1)}>Wstecz</button>
+        <button className="outline" disabled={!data.more} onClick={()=>setPage(page+1)}>Dalej</button>
+      </>:<p role="status">{error||'Odczyt katalogu…'}</p>}
+    </div>
+  </section>;
+}
+
 export function StatisticsView(){
   const {data,error}=useRead<Overview>('?view=overview',30_000,root);
   const [selection,setSelection]=useState('');
+  const [selectedCatalog,setSelectedCatalog]=useState<Series>();
   if(!data)return <p role="status">{error||'Odczyt statystyk…'}</p>;
   if(!data.enabled)return <p>Obliczenia statystyczne są wyłączone w tej instancji.</p>;
   const qualified=data.series.filter(row=>row.profile.status==='READY');
-  const chosen=data.series.find(row=>row.id===selection);
+  const chosen=data.series.find(row=>row.id===selection)??(selectedCatalog?.id===selection?selectedCatalog:undefined);
   return <div className="stat-view">
     <section className="panel">
       <div className="panel-title"><h2><ChartNoAxesCombined size={16}/>Kwalifikacja szeregów</h2><small>{stamp.format(data.at)}</small></div>
@@ -107,6 +138,7 @@ export function StatisticsView(){
         </button>)}</div>
       </div>
     </section>
+    {data.flags.dynamicCatalog&&<DynamicCatalog select={s=>{setSelectedCatalog(s);setSelection(s.id)}}/>}
     {chosen&&<SeriesDetails key={chosen.id} series={chosen} context={data.flags.reasoning}/>}
     <section className="panel">
       <div className="panel-title"><h2>Historia sygnałów</h2><small>{data.version}</small></div>

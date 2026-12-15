@@ -1,10 +1,11 @@
+import {openCatalog} from './catalog.mjs';
 import {createHash} from 'node:crypto';
 import {catalog,DAY,dimensions,STAT_VERSION} from './policy.mjs';
-import {historyReader,HISTORY_DAYS,qualify} from './history.mjs';
+import {historyReader,HISTORY_DAYS,qualify,methodQualifications} from './history.mjs';
 import {analyzeSeries} from './methods.mjs';
 import {transaction} from '../knowledge/storage.mjs';
 
-export function statisticsEngine(db,{series=catalog}={}){
+export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
   const read=historyReader(db);
   const state=db.prepare('SELECT revision,stamp,profile FROM si_state WHERE series=?');
   const sourceName=db.prepare('SELECT name FROM kg_entities WHERE id=?');
@@ -23,18 +24,29 @@ export function statisticsEngine(db,{series=catalog}={}){
     VALUES(?,?,?,?,?,?,'active',?,?)
     ON CONFLICT(id) DO UPDATE SET status='active',expires=excluded.expires,detail=excluded.detail`);
   const trim=db.prepare(`DELETE FROM si_signals WHERE id IN (SELECT id FROM si_signals WHERE observed<? ORDER BY observed LIMIT 64)`);
-  let cursor=0,next=0;
+  let cursor=0,next=0,lane=0;
+  const registry=dynamic?openCatalog(db):null;
   function tick(now){
-    if(!series.length||now<next)return 0;
-    const def=series[cursor];
+    if(now<next)return 0;
+    if(registry){
+      // Three independent lanes prevent a persistent incoming stream from
+      // starving the historical cursor or profiles waiting to be computed.
+      const current=lane++%3;
+      if((current===0&&registry.refresh(now))||(current===1&&registry.discover(now))){
+        next=now+8000;
+        return 1;
+      }
+    }
+    const def=registry?registry.next(now):series[cursor];
+    if(!def)return 0;
     const existing=state.get(def.id);
     const input=revisions.get(...dimensions.map(k=>def[k]??null),now-HISTORY_DAYS*DAY,now,now,now,now,now);
-    const revision=[STAT_VERSION,input.n,input.ordinal,input.time].join(':');
+    const revision=[STAT_VERSION,registry?'dynamic-v1':'legacy',input.n,input.ordinal,input.time].join(':');
     const profileBefore=existing?JSON.parse(existing.profile):null;
     const freshUntil=profileBefore?.lastEnd==null?Infinity:profileBefore.lastEnd+def.freshDays*DAY;
     const freshnessChanged=existing&&existing.stamp<=freshUntil&&now>freshUntil;
     if(existing?.revision===revision&&!freshnessChanged){
-      cursor=(cursor+1)%series.length;
+      if(registry)registry.defer(def.id,now+6*3600000);else cursor=(cursor+1)%series.length;
       next=now+8000;
       return 0;
     }
@@ -42,7 +54,8 @@ export function statisticsEngine(db,{series=catalog}={}){
     const result=analyzeSeries(def,rows,profile,now);
     const name=sourceName.get(def.target)?.name??def.metric;
     transaction(db,()=>{
-      save.run(def.id,def.target,now,revision,JSON.stringify({...def,name}),JSON.stringify(profile),result?JSON.stringify(result):null);
+      save.run(def.id,def.target,now,revision,JSON.stringify({...def,name}),JSON.stringify(registry?{...profile,qualification:methodQualifications(def,profile,rows,now)}:profile),result?JSON.stringify(result):null);
+      if(registry)registry.defer(def.id,now+6*3600000);
       expire.run(now);
       trim.run(now-180*DAY);
       const item=result?.signal;
@@ -55,7 +68,7 @@ export function statisticsEngine(db,{series=catalog}={}){
           JSON.stringify({...item,version:STAT_VERSION,value:result.value,quality:profile.status,unit:def.unit}));
       }
     });
-    cursor=(cursor+1)%series.length;
+    if(!registry)cursor=(cursor+1)%series.length;
     next=now+15_000;
     return 1;
   }

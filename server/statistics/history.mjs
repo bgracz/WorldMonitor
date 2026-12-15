@@ -47,7 +47,7 @@ export function historyReader(db) {
 
 export function qualify(series,rows,cutoff) {
   const policy=frequency[series.frequency];
-  if(!policy||!series.unit||!series.calendar)return {status:'UNSUPPORTED',methods:[],issues:['częstotliwość lub jednostka poza kontraktem'],count:rows.length};
+  if(series.semantic===false||!policy||!series.unit||!series.calendar)return {status:'UNSUPPORTED',methods:[],issues:['częstotliwość lub jednostka poza kontraktem'],count:rows.length};
   const first=rows[0],last=rows.at(-1),count=rows.length;
   const periodCount=first?expectedPeriods(series.calendar,first.period_start,last.period_start):null;
   const missing=periodCount===null?null:Math.max(0,periodCount-count);
@@ -78,11 +78,36 @@ export function qualify(series,rows,cutoff) {
     issues.push('niespójne lub niekompletne okresy');return {...profile,status:'DATA_QUALITY_ISSUE'};
   }
   if(count<policy.min+1){issues.push('zbyt krótka historia');return {...profile,status:'INSUFFICIENT_HISTORY'};}
+  if(series.calendar==='market-unverified')issues.push('kalendarz sesji lub publikacji niezweryfikowany');
   if(missing)issues.push(series.calendar==='weekday'?'brak w dni robocze, w tym możliwe święta i zamknięte sesje':'luki okresów');
   if(cutoff-last.period_end>series.freshDays*DAY)issues.push('starsze dane niż próg źródła');
   if(profile.indexedOnly)issues.push('część pomiarów dostępna konserwatywnie od indeksacji');
   if(series.frequency==='monthly'||series.frequency==='quarterly')issues.push('za krótka historia na ocenę sezonowości');
   const methods=['baseline','trend','change','ewma'];
-  if(series.frequency==='daily'||series.frequency==='weekly')methods.push('anomaly');
+  if(series.calendar!=='market-unverified'&&(series.frequency==='daily'||series.frequency==='weekly'))methods.push('anomaly');
   return {...profile,status:issues.length?'LIMITED':'READY',methods};
+}
+
+export function methodQualifications(series,profile,rows,now){
+  const first=rows[0],last=rows.at(-1),issues=profile.issues.join('; ');
+  const range=rows.reduce((r,p)=>[Math.min(r[0],p.value),Math.max(r[1],p.value)],[Infinity,-Infinity]);
+  const decision=(status,reason)=>({status,reason});
+  const base=profile.status==='UNSUPPORTED'?decision('INCOMPATIBLE',issues):
+    profile.status==='DATA_QUALITY_ISSUE'?decision(profile.completeness!==null&&profile.completeness<.8?'LOW_COVERAGE':'INVALID_DATA',issues):
+    profile.status==='INSUFFICIENT_HISTORY'?decision(profile.status,issues):
+    last&&now-last.period_end>series.freshDays*DAY?decision('STALE','Ostatni okres przekroczył próg świeżości'):
+    decision(profile.status,issues||'Spełniono warunki opisowe');
+  const eligible=['READY','LIMITED'].includes(base.status);
+  const dependent=(condition,yes,no)=>eligible?(condition?yes:no):base;
+  const variation=range[0]<range[1];
+  return {methods:{
+    trend:base,momentum:base,ewma:base,
+    anomaly:dependent(profile.methods.includes('anomaly')&&variation,base,decision('INCOMPATIBLE','Wymagany zgodny kalendarz i zmienność')),
+    seasonality:dependent(series.calendar==='daily'&&rows.length>=366&&variation,base,
+      decision(series.calendar==='daily'?'INSUFFICIENT_HISTORY':'INCOMPATIBLE','Wymagana dobowa historia i próby tego samego dnia tygodnia')),
+    correlation:dependent(variation,decision('PENDING','Wymagana kwalifikacja wspólnych okresów'),decision('INCOMPATIBLE','Brak zmienności')),
+    laggedCorrelation:dependent(variation,decision('PENDING','Wymagana kwalifikacja wspólnych okresów'),decision('INCOMPATIBLE','Brak zmienności')),
+    eventStudy:dependent(variation,decision('PENDING','Wymagane udokumentowane zdarzenie i benchmark'),decision('INCOMPATIBLE','Brak zmienności'))
+  },spanDays:first&&last?(last.period_end-first.period_start)/DAY:0,uniquePeriods:rows.length,
+    historyRows:rows.reduce((n,r)=>n+(r.versions??1),0),range:first?range:null,proofs:rows.filter(r=>r.evidence).length};
 }
