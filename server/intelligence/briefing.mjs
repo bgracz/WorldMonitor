@@ -27,8 +27,11 @@ export function relevance(g,end,settings,previous,linked) {
   const e=g.evidence[0],text=g.title+' '+e.detail;
   if(e.expires<=end||(g.cat==='earthquake'||e.source==='nws')&&!signal(g,settings).eligible)return null;
   const signals=rules.filter(([re])=>re.test(text)).map(x=>x[1]);
-  const disaster=g.verification==='official'&&(crisis.test(text)||e.source==='gdacs'&&/\bred\b/i.test(text)||
+  const hazard=g.verification==='official'&&(crisis.test(text)||e.source==='gdacs'&&/\bred\b/i.test(text)||
     g.cat==='earthquake'&&/\bM(?:agnitude)?\s*[789](?:\.|\b)/i.test(text));
+  const limitedWarning=g.cat==='warning'&&e.source==='nws'&&
+    !/\b(?:mass evacuation|state of emergency|disaster declaration|confirmed catastrophic damage)\b/i.test(e.detail||'');
+  const disaster=hazard&&!limitedWarning;
   const exploited=e.source==='kevcisa'||/actively exploited|exploited in the wild|aktywne wykorzyst|masowo wykorzystywan/iu.test(text);
   if(g.cat==='cyber'&&/\bCVE[ -]/i.test(text)&&!exploited&&!signals.includes(rules[2][1]))return null;
   if(g.cat==='aviation'&&e.source==='faastatus'){
@@ -40,7 +43,7 @@ export function relevance(g,end,settings,previous,linked) {
     const closed=/international airport/i.test(notice)&&/\b(?:AP CLSD|airport closed)\b(?! (?:EXC|TO|FOR|BTN)\b)/i.test(notice);
     if(restricted||!(broad||closed))return null;
   }
-  if(g.cat==='warning'&&!disaster&&!signals.includes(rules[2][1]))return null;
+  if(g.cat==='warning'&&!hazard&&!signals.includes(rules[2][1]))return null;
   if(g.cat==='earthquake'&&!disaster&&g.level<3||['github','huggingface','hf'].includes(e.source)&&!signals.length)return null;
   if(['world','europe','poland','ai','science','space'].includes(g.cat)&&!signals.length&&g.independent<2&&!g.level)return null;
   const reasons=[...signals];
@@ -53,6 +56,7 @@ export function relevance(g,end,settings,previous,linked) {
   if(g.independent>1){score+=Math.min(10,3*g.independent);reasons.push('różni wydawcy');}
   if(disaster||exploited){score+=disaster?(g.cat==='warning'?17:80):25;reasons.push(disaster?'wysoka skala w komunikacie':'udokumentowane wykorzystanie');}
   if(settings.watches.includes(g.country)||settings.regions.includes(g.region)){score+=10;reasons.push('obserwowany obszar');}
+  if(limitedWarning){score-=24;reasons.push('lokalne ostrzeżenie bez potwierdzonego wpływu przekrojowego');}
   if(linked.has(g.id)){score+=9;reasons.push('wspólny podmiot z inną domeną');}
   const prior=previous?.get(g.id);
   const change=!previous?'':!prior?'nowy w wyborze':prior.title!==g.title||prior.level!==g.level?'aktualizacja materiału':'kontynuacja';

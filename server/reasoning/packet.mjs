@@ -167,3 +167,15 @@ export function evidenceFromPacket(packet) {
   return packet.facts.map(f=>({key:f.evidence,graphFact:true,source:f.source,title:f.label,detail:f.detail,ts:f.observed??f.eventAt??f.published??f.indexed,
     published:f.published,eventAt:f.eventAt,measured:f.observed,url:f.url,verification:f.scope,fact:f}));
 }
+
+export function packetDecision(packet,{kind,important=false,interactive=false}={}){
+  if(!packet)return {allowed:true,reason:null};
+  if(packet.error)return {allowed:false,reason:'błąd-przygotowania-pakietu'};
+  if(!packet.facts?.length)return {allowed:false,reason:'brak-danych-dowodowych'};
+  if(packet.useful)return {allowed:true,reason:null};
+  if(kind==='answer'&&interactive)return {allowed:true,reason:'materiał-do-pytania'};
+  const freshReport=packet.facts.some(f=>f.kind==='source-report'&&f.quality>=75&&
+    f.evidence&&f.url&&Number.isFinite(f.published)&&f.published<=packet.cutoff&&f.published>=packet.cutoff-DAY);
+  if(kind==='analysis'&&important&&freshReport)return {allowed:true,reason:'istotne-nowe-doniesienie'};
+  return {allowed:false,reason:packet.gaps?.some(g=>/niezależn/i.test(g))?'niepełny-materiał-dowodowy':'brak-nowej-wartości'};
+}

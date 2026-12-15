@@ -14,7 +14,7 @@ import { makeRouter,redact,MODEL } from './router.mjs';
 import { makeSelection,related } from './selection.mjs';
 import { safeGraphContext,graphConnections } from '../knowledge/context.mjs';
 import { intelligenceFlags } from '../statistics/policy.mjs';
-import { evidenceFromPacket,reasoningPacket } from '../reasoning/packet.mjs';
+import { evidenceFromPacket,packetDecision,reasoningPacket } from '../reasoning/packet.mjs';
 import { briefingPacket } from '../reasoning/briefings.mjs';
 
 const windows={ECO:{processing:15,analysis:60,regions:360,n:1},BALANCED:{processing:10,analysis:30,regions:180,n:3},INTENSIVE:{processing:5,analysis:15,regions:120,n:5}};
@@ -92,14 +92,14 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     if(spec.kind==='brief'){
       if(!flags.briefing)return spec;
       try{return briefingPacket(db,spec);}
-      catch{return {...spec,packet:{useful:false,gaps:['Brak gotowego materiału analitycznego.']}};}
+      catch{return {...spec,packet:{useful:false,error:true,gaps:['Brak gotowego materiału analitycznego.']}};}
     }
     let packet;
     try {
       packet=reasoningPacket(db,{scope:spec.scope,groups:spec.sections?.group,
         question:spec.job.payload.question??spec.title,cutoff:at});
     }catch{
-      packet={version:'reasoning-v1',cutoff:at,facts:[],useful:false,gaps:['Brak gotowego materiału analitycznego.']};
+      packet={version:'reasoning-v1',cutoff:at,facts:[],useful:false,error:true,gaps:['Brak gotowego materiału analitycznego.']};
     }
     const derived=evidenceFromPacket(packet).slice(0,6);
     const evidence=uniqEvidence([...derived,...spec.evidence]);
@@ -175,7 +175,9 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     const callKind=kind==='analysis'?'event':kind==='country'?'country':j.kind;
     const report=j.kind==='brief'&&!j.payload.manual&&!retryOf?j.payload.mode:undefined;
     const expired=report&&j.payload.at&&Math.floor(j.payload.at/DAY)!==Math.floor(now()/DAY);
-    const ai=expired?{reason:'okno-briefingu-minęło'}:spec.packet&&!spec.packet.useful?{reason:'brak-nowej-wartości'}:await router.analyze({kind:callKind,
+    const assessment=packetDecision(spec.packet,{kind,interactive:j.payload.manual,
+      important:review?.change&&(review.critical||spec.sections?.group?.[0]?.level>=3)});
+    const ai=expired?{reason:'okno-briefingu-minęło'}:!assessment.allowed?{reason:assessment.reason}:await router.analyze({kind:callKind,
       task:j.kind==='brief'?j.payload.mode:callKind,job:retryOf?(j.payload.original||j.id)+':retry':j.id,retryOf,retryReason:j.payload.retryReason,reportAt:end,scheduled:!j.payload.manual,critical:review?.critical,report,
       groupId:review?.scope,target:{scope,title},question:j.payload.question??title,evidence,recent:context,structured});
     if(report&&ai.id&&ai.cost!=null&&['błędny-schemat','odpowiedź-ucięta','pusta-odpowiedź','błędny-json'].includes(ai.reason)&&
@@ -230,7 +232,8 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     if(flags.reasoning){
       qualified=ready.slice(0,8).flatMap(item=>{
         const spec=enrich(eventSpec(j,item.group,item),t);
-        if(!spec.packet?.useful){selection.record(item,t,'brak-nowej-wartości');return [];}
+        const verdict=packetDecision(spec.packet,{kind:'analysis',important:item.change&&(item.critical||item.group.level>=3)});
+        if(!verdict.allowed){selection.record(item,t,verdict.reason);return [];}
         const bonus=spec.packet.links.length+spec.packet.issues.length*3;
         item.factors.kontekst+=bonus;
         return [{...item,score:item.score+bonus,spec}];

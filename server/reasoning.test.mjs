@@ -63,3 +63,14 @@ test('Assessment distinguishes duplicate copies, incomparable measures and indep
   assert.ok(!result.issues.some(x=>x.facts.includes('other-series')));
   assert.ok(result.issues.some(x=>x.kind==='incompatible-units'&&x.facts.includes('other-currency')));
 });
+
+test('Qualitative priority requires a new verifiable source report and distinguishes preparation failures',async()=>{
+ const {packetDecision}=await import('./reasoning/packet.mjs');
+ const cutoff=Date.UTC(2026,11,15,12),fact={kind:'source-report',quality:90,published:cutoff-1000,evidence:'e1',url:'https://example.test/1'};
+ const input={cutoff,facts:[fact],useful:false,gaps:[]};
+ assert.equal(packetDecision(input,{kind:'analysis',important:true}).reason,'istotne-nowe-doniesienie');
+ assert.equal(packetDecision(input,{kind:'analysis',important:false}).allowed,false);
+ assert.equal(packetDecision({...input,facts:[{...fact,published:cutoff+1}]},{kind:'analysis',important:true}).allowed,false);
+ assert.equal(packetDecision({...input,error:true},{kind:'analysis',important:true}).reason,'błąd-przygotowania-pakietu');
+ assert.equal(packetDecision({...input,facts:[]},{kind:'analysis',important:true}).reason,'brak-danych-dowodowych');
+});
