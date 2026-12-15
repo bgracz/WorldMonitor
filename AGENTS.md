@@ -76,3 +76,8 @@ Kontynuuj według [checkpointu](docs/v0311-implementation-progress.md). Prowadź
 Odbiór prowadź na izolowanym odtworzeniu, używając `scripts/v0311-acceptance.mjs` i `scripts/v0311-api-acceptance.mjs`. Zapisuj parametry limitów cgroup, rzeczywiste dane testu i bramki flag z [raportu wydania](docs/v0311-release-report.md). Aktywacja publikacji wiąże się z oceną rozdzielczości i kalibracji metod.
 
 Katalog zapisuje agregaty przyrostowo w transakcji profilu. Odtworzenie rollout ma kompletne archiwum, manifest i rezerwę 1500 MiB powiększoną o przewidywany wzrost. Sprzątanie dotyczy wyłącznie własnego odtworzenia po odbiorze. Limity na Mikrusie to 448/512 MiB z uwagi na zmierzoną rezerwę VPS oraz CPUQuota 70%. Szczegóły w [raporcie wdrożenia](docs/v0311-production-rollout-report.md).
+
+
+## Statistical Calibration & Discovery v0.3.1.2
+
+Kontynuuj według [checkpointu](docs/v0312-implementation-progress.md). Zamrażaj algorytm i kryteria przed niezależną kalibracją. Przy zmianie po odbiorze wyznacz nowy zestaw końcowy. Zachowuj cutoffy PIT, kontrolę kolejności testów i oddzielaj współzmienność od związku przyczynowego. Prototyp i ciężkie symulacje uruchamiaj offline w Codex Cloud. Produkcja, efektywne limity i flagi wymagają osobnej decyzji po odbiorze.

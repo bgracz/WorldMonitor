@@ -1,3 +1,7 @@
+## v0.3.1.2 · Statistical Calibration & Discovery
+
+Gałąź `feature/statistical-calibration-v0312` zawiera zamrożony prototyp poza workerem, porównanie z SciPy i odmowy PIT dla luk oraz rewizji. Produkcyjny punkt odniesienia `a22f1ba`. [Checkpoint](docs/v0312-implementation-progress.md) · [Metodologia](docs/v0312-statistical-methodology.md) · [Status wydania](docs/v0312-release-report.md). Dalszy krok zależy od wyników niezależnej próby i odbioru izolowanej kopii danych.
+
 ## Rollout v0.3.1.1 · 15.12.2026
 
 Produkcja działa na `a22f1ba` od 20:19:42 CET, katalog dynamiczny od 20:21:46 CET. Poprzedni stabilny commit `9414fd2`. Kopia w `pre-v0311-rollout-20261215`, testy migracji, HTTP i rollbacku zaliczone. Katalog zaczyna kwalifikację produkcyjną. Odkrywanie, event studies, publikacja i nowe dowody AI są wyłączone. Limity 448/512 MiB oraz CPUQuota 70%. Kolejne pomiary po 24 h, 72 h i 7 dniach. [Raport produkcyjny](docs/v0311-production-rollout-report.md).

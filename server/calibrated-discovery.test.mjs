@@ -61,3 +61,27 @@ test('a known common factor is not published as a residual effect', () => {
   assert.equal(exploreCalibrated({x,y,factors:[factor]}).reason, 'weak-exploratory-effect');
   assert.equal(exploreCalibrated({x,y,frequency:'monthly'}).reason, 'unsupported-frequency');
 });
+
+test('point-in-time replay refuses gaps, overlap and late revisions rather than filling them', async () => {
+  const {replayCalibration} = await import('./statistics/calibration-history.mjs');
+  const day = 86_400_000, from = 20_000 * day, split = from + 90 * day, start = split + 8 * day, end = start + 80 * day;
+  const rand = generator(333);
+  const batch = (at, count) => {
+    const x = Array.from({length: count}, rand);
+    return [x, x.map(v => v + .25 * rand())].map((values, series) => values.map((value, i) => ({
+      period_start: at + i * day, period_end: at + (i + 1) * day, indexed_at: at + (i + 1) * day,
+      evidence: 'e:' + series + ':' + (at + i * day), value
+    })));
+  };
+  const train = batch(from, 90), holdout = batch(start, 80);
+  const args = {frequency:'daily', train, holdout, from, split, asOf:end, training:90, validation:80, ordinal: 2049};
+  const result = replayCalibration(args);
+  assert.equal(result.status, 'VALIDATED');
+  assert.equal(result.evidence.training[0].length, 90);
+  assert.equal(result.evidence.validation[0].length, 80);
+  assert.equal(replayCalibration({...args,asOf:end - 1}).status, 'VALIDATION_PENDING');
+  holdout[0][31].indexed_at = end + 1;
+  assert.equal(replayCalibration(args).reason, 'validation-period-gap-or-revision');
+  train[0].push(train[0][0]);
+  assert.equal(replayCalibration(args).reason, 'training-period-gap-or-revision');
+});
