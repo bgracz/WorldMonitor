@@ -27,3 +27,5 @@ Dla indeksu testu `k` w przedziale od `2^j` do `2^(j+1)-1` używamy `γ_k = 1/[2
 | Silna wspólna sezonowość bez bezpośredniego związku | 256/256 |
 
 Scenariusz sezonowy narusza wymaganą warunkową symetrię bez modelu wspólnych uwarunkowań. Zatem bramka nie została zaliczona. Wynik uzasadnia rozwój zamrożonego preprocessingu szacowanego przed okresem potwierdzenia oraz kontrolę symetrii, braków i powtórzonej walidacji. Prototyp pozostaje poza produkcyjnym planerem. Nie kalibrowano kwartalnego lub miesięcznego testu na danych z tak krótką historią. Certyfikacja publikacji i przekazywanie zależności do AI pozostają zablokowane.
+
+Druga próba zamroziła tygodniowe średnie faz z 280 oddzielnych odczytów treningowych. Wspólna siedmiodniowa sezonowość spadła z 256/256 do 0/256 akceptacji. Silny efekt pozostał wykrywalny 256/256. Wspólny cykl jedenastodniowy, którego model tygodniowy nie opisywał, nadal został zaakceptowany 256/256. Podpisana bramka metodologiczna pozostaje niezaliczona.

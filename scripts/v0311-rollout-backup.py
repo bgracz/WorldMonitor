@@ -152,4 +152,3 @@ if __name__ == '__main__':
         main()
     else:
         raise SystemExit('Use no options or --cleanup-restore')
-
