@@ -63,6 +63,31 @@ def rotate_backups(root, approved):
     for name in sorted(set(approved)):
         shutil.rmtree(candidates[name])
 
+def backup_inventory(root, bindings):
+    """Report retained backups. Matching manifests are hints for manual verification."""
+    inventory = []
+    for path in sorted(root.glob('pre-*')):
+        if path.is_symlink() or not path.is_dir():
+            continue
+        for layout, metadata in (('backup.sqlite','verified.json'), ('backup.sqlite.gz','verified-compressed.json')):
+            database = path/layout
+            if database.is_symlink() or not database.is_file():
+                continue
+            try:
+                manifest = json.loads((path/metadata).read_text())
+            except (OSError, ValueError):
+                manifest = {}
+            info = database.stat()
+            digest = manifest.get('sqliteSHA256') if layout.endswith('.gz') else manifest.get('sha256')
+            inventory.append(dict(name=path.name, file=layout, kind=manifest.get('kind','production'),
+                created=int(info.st_mtime), bytes=info.st_size, allocatedBytes=info.st_blocks*512,
+                manifestDigest=digest, previous=bindings.get(path.name), scratch=(path/'restore').exists()))
+    duplicates = Counter(item['manifestDigest'] for item in inventory if item['manifestDigest'])
+    for item in inventory:
+        item['manifestDuplicate']=duplicates[item['manifestDigest']]>1
+    return inventory
+
+
 def plan(root, previous, db, keep=(), target_mib=3072):
     releases = (root/'releases').resolve()
     reasons = {(root/'current').resolve(strict=True): ['aktywny'], previous: ['poprzedni']}
@@ -97,7 +122,7 @@ def plan(root, previous, db, keep=(), target_mib=3072):
         targetRequiredFreeMiB=(target_required+MIB-1)//MIB,
         targetAdditionalMiB=max(0,(target_required-free+MIB-1)//MIB),targetAdmitted=free>target_required,
         keepBackups=[p.name for p in backups[:2]],backupCandidates=[p.name for p in backups[2:]],
-        backupReclaimBytes=reclaim(backups[2:]),rollbackBindings=bindings,
+        backupReclaimBytes=reclaim(backups[2:]),rollbackBindings=bindings,backupInventory=backup_inventory(root,bindings),
         protected={p.name:v for p,v in sorted(reasons.items())},releaseCandidates=[p.name for p in candidates],
         releaseReclaimBytes=reclaim(candidates))
 
