@@ -18,7 +18,7 @@ Chromium desktop i telefon zaliczyły logowanie, limity API, katalog i szczegó�
 
 Statistical Discovery rejestruje dzienne obliczenia atomowo z zamknięciem rodziny. Widok pokazuje liczbę par, testów i wyniki, w tym rozdzielczość i niewystarczającą historię.
 
-Na Mikrusie trwa ostatnia kontrola odtworzenia oraz test HTTP i rollbacku w kolejce. W `docs/v0311-release-report.md` są bieżące wyniki i bramki wydania, w tym wolne miejsce potrzebne do świeżej kopii i rozdzielczość metody.
+Na Mikrusie zakończyły się dwie kontrole odtworzenia i obie próby HTTP oraz rollbacku. W `docs/v0311-release-report.md` są bieżące wyniki i bramki wydania, w tym wolne miejsce potrzebne do świeżej kopii i rozdzielczość metody.
 
 Test planera na kopii pokrył 19/19 wstępnie kwalifikowanych serii i zakończył 225 nierozstrzygniętych prób par. W odpowiedzi na wolny odczyt katalogu dodano ograniczone cache i indeks. Dalszy odbiór porównuje pierwsze i powtórne odczyty.
 
