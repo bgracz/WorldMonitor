@@ -163,6 +163,7 @@ type PairResult={enabled:boolean;series:({id:string;name:string;unit:string;sour
     admission?:{ordinal:number;alpha:number;adjusted:number;reason:string};proofs:number;availableProofs:number;archivedEvidence?:boolean;
     witnesses:{id:string;title:string;url:string|null;source:string}[]}[];
   publications:{id:string;method:string;lag:number}[]};
+type DiscoveryDay={day:number;families:number;pairs:number;tests:number;accepted:number;rejected:number;inconclusive:number;insufficient:number;resolution:number};
 type Trial={n:number;r?:number;p?:number;q?:number;first?:number;last?:number;reason?:string};
 const pValue=(value:number)=>value.toLocaleString('pl-PL',{maximumSignificantDigits:4});
 function PairDetails({pair}:{pair:PairIdentity}){
@@ -210,17 +211,25 @@ function StatisticalDiscovery(){
   const [pair,select]=useState<PairIdentity>();
   const {data,error}=useRead<{enabled:boolean;publication:boolean;at:number;
     states:{status:string;n:number}[];families:{status:string;n:number;finished:number|null}[];eligible:number;covered:number;published:number;
-    events:{status:string;n:number}[]|null;plan:{round:number;next:number};recent:(PairIdentity&{status:string;labelA:string|null;labelB:string|null;tests:number})[]}>('/discovery',60_000,root);
+    events:{status:string;n:number}[]|null;history:DiscoveryDay[];queued:number;plan:{round:number;next:number};recent:(PairIdentity&{status:string;labelA:string|null;labelB:string|null;tests:number})[]}>('/discovery',60_000,root);
   return <section className="panel">
     <div className="panel-title"><h2>Statistical Discovery</h2></div>
     <div className="intel-pad">
       {data?.enabled?<><p>Odczyt · {stamp.format(data.at)} · Publikacja {data.publication?'włączona':'wyłączona'}</p>
-        <p>{n(data.eligible)} szeregów spełnia warunki wstępne · {n(data.covered)} z partnerem · {n(data.published)} publikacji historycznych</p>
+        <p>{n(data.eligible)} szeregów spełnia warunki wstępne · {n(data.covered)} z partnerem · {n(data.published)} publikacji historycznych · {n(data.queued)} w rodzinach oczekujących</p>
         {data.plan.next>0&&<p>Runda {data.plan.round+1} · następne planowanie od {stamp.format(data.plan.next)}</p>}
         {data.events&&<p>Badania zdarzeń · {data.events.length?data.events.map(s=>s.status+' '+n(s.n)).join(' · '):'brak zakwalifikowanych zdarzeń'}</p>}
         <dl>{data.states.map(({status,n:count})=><div key={status}><dt>{status}</dt><dd>{n(count)} par</dd></div>)}</dl>
         {data.states.length===0&&<p>Kolejka nie zarejestrowała par. Sprawdź kwalifikację w katalogu.</p>}
         {data.families.filter(f=>f.finished).map(f=><p key={f.status}>Zakończone rodziny · {n(f.n)} · {stamp.format(f.finished!)}</p>)}
+        {!!data.history.length&&<details><summary>Przebieg obliczeń z ostatnich 30 dni</summary>
+          <ul className="stat-records">{data.history.map(d=><li key={d.day}>
+            <time>{day.format(d.day*86400000)} UTC</time> <b>{n(d.pairs)} par</b> · {n(d.tests)} obliczonych testów
+            <meter min={0} max={Math.max(1,...data.history.map(x=>x.pairs))} value={d.pairs}/>
+            <small>{n(d.accepted)} zwalidowanych · {n(d.rejected)} odrzuconych · {n(d.inconclusive)} nierozstrzygniętych
+              · {n(d.insufficient)} z niedostateczną próbą · {n(d.resolution)} testów z niewystarczającą rozdzielczością</small>
+          </li>)}</ul>
+        </details>}
         <div className="stat-entries">{data.recent.map(r=><button type="button" className="outline" key={r.id+r.a+r.b}
           onClick={()=>select({id:r.id,a:r.a,b:r.b})}>{r.labelA??r.a} ↔ {r.labelB??r.b} · {r.status} · {r.tests} testów</button>)}</div>
         {pair&&<PairDetails pair={pair}/>}

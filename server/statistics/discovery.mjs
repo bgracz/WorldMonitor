@@ -18,6 +18,11 @@ export function migrateDiscovery(db){
     CREATE TABLE IF NOT EXISTS si_family_budget(
       ordinal INTEGER PRIMARY KEY AUTOINCREMENT, family TEXT NOT NULL UNIQUE REFERENCES si_family(id)
     );
+    CREATE TABLE IF NOT EXISTS si_discovery_daily(
+      day INTEGER PRIMARY KEY, families INTEGER NOT NULL, pairs INTEGER NOT NULL, tests INTEGER NOT NULL,
+      accepted INTEGER NOT NULL, rejected INTEGER NOT NULL, inconclusive INTEGER NOT NULL,
+      insufficient INTEGER NOT NULL, resolution INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS si_trial(
       family TEXT NOT NULL REFERENCES si_family(id), a TEXT NOT NULL, b TEXT NOT NULL,
       status TEXT NOT NULL, result TEXT, PRIMARY KEY(family,a,b), CHECK(a<b)
@@ -93,6 +98,10 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false,publicatio
   const enqueue=db.prepare("INSERT INTO si_trial VALUES(?,?,?,'PENDING',NULL)");
   const finish=db.prepare('UPDATE si_trial SET status=?,result=? WHERE family=? AND a=? AND b=?');
   const close=db.prepare("UPDATE si_family SET status='COMPLETE',finished=? WHERE id=?");
+  const daily=db.prepare(`INSERT INTO si_discovery_daily VALUES(?,1,?,?,?,?,?,?,?)
+    ON CONFLICT(day) DO UPDATE SET families=families+1,pairs=pairs+excluded.pairs,tests=tests+excluded.tests,
+    accepted=accepted+excluded.accepted,rejected=rejected+excluded.rejected,inconclusive=inconclusive+excluded.inconclusive,
+    insufficient=insufficient+excluded.insufficient,resolution=resolution+excluded.resolution`);
   const stats=db.prepare("SELECT a,b,result FROM si_trial WHERE family=? ORDER BY a,b");
   const config=db.prepare('SELECT configuration FROM si_catalog WHERE series=?');
   const depth=db.prepare("SELECT count(*) n FROM si_trial WHERE family IN (SELECT id FROM si_family WHERE status='WAITING')");
@@ -170,12 +179,19 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false,publicatio
     }else{
       const rows=stats.all(family.id);
       const corrected=applyFamilyAdmission(correctDiscoveryFamily(rows.map(row=>JSON.parse(row.result))),family.ordinal);
+      const tests=corrected.flatMap(result=>result.tests);
+      const trials=tests.reduce((n,t)=>n+Number(Number.isFinite(t.discovery?.p))+Number(Number.isFinite(t.validation?.p)),0);
+      const count=status=>corrected.filter(r=>r.status===status).length;
+      const lacking=corrected.filter(r=>r.status==='INSUFFICIENT_HISTORY'||r.tests.length&&
+        r.tests.every(t=>t.status==='INSUFFICIENT_HISTORY')).length;
       transaction(db,()=>{
         rows.forEach((row,i)=>{
           const result=corrected[i];
           finish.run(result.status,JSON.stringify(compactTrial(result)),family.id,row.a,row.b);
           if(graph&&result.status==='VALIDATED')publishRelationships(db,graph,{family:family.id,a:row.a,b:row.b,result,now});
         });
+        daily.run(Math.floor(now/DAY),corrected.length,trials,count('VALIDATED'),count('REJECTED'),count('INCONCLUSIVE'),
+          lacking,tests.filter(t=>t.admission?.reason==='permutation-resolution').length);
         close.run(now,family.id);
       });
     }

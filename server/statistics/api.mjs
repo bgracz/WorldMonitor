@@ -33,8 +33,10 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
     const plan=db.prepare('SELECT last,round,next FROM si_discovery_plan WHERE id=1').get();
     const covered=db.prepare('SELECT count(*) n FROM si_peer_cursor').get().n;
     const published=db.prepare('SELECT count(*) n FROM si_publication').get().n;
+    const history=db.prepare('SELECT * FROM si_discovery_daily ORDER BY day DESC LIMIT 30').all().reverse();
+    const queued=db.prepare("SELECT count(*) n FROM si_trial WHERE family IN (SELECT id FROM si_family WHERE status='WAITING')").get().n;
     const events=flags.eventStudy?db.prepare('SELECT status,count(*) n FROM si_event_study GROUP BY status').all():null;
-    return {enabled:true,states,families,recent,eligible,plan,covered,published,at:now,publication:flags.publication,events};
+    return {enabled:true,states,families,recent,eligible,plan,covered,published,history,queued,at:now,publication:flags.publication,events};
   }
   if(path==='stat-pair'){
     if(!flags.advanced)return {enabled:false};

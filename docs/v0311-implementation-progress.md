@@ -89,3 +89,7 @@ Priorytet aktualizacji świeżo zmienionych szeregów naprzemiennie z profilowan
 Wersja `paired-differences-block-permutation-v2` zostawia odstęp jednego bloku między historią odkrywania a walidacją i pokazuje jego granice w szczegółach. Katalog sprawdza jeszcze przed planowaniem minimalną długość okna i zgodność częstości. Przy 730 dniach historia miesięczna i tygodniowa zasadniczo nie daje 108 okresów potrzebnych w tym wariancie. Przy małym budżecie alfa wynik otrzymuje osobne `permutation-resolution`. Włączanie publikacji zależy od oceny metodologicznej tej rozdzielczości i kalibracji na wymagających przykładach. 20/20 testów katalogu i zależności.
 
 Playwright/Chromium w 1440×900 i 390×844, izolowany serwer Express i dane testowe. Sprawdzono rzeczywiste logowanie, 401 bez sesji, HTTP 400 dla złego parametru, filtr katalogu, historię profilu, wykres oraz szczegóły próby walidacyjnej. Bez przepełnienia w poziomie i bez błędów JS. W każdej szerokości osiem odczytów HTTP, mediana 7,38 / 5,01 ms, maksimum 12,16 / 6,70 ms. To próba funkcjonalna, z której nie wnioskujemy o p95 Mikrusa.
+
+## D7 · historia pracy Statistical Discovery
+
+Zamknięcie rodziny zatwierdza w tej samej transakcji dzienny agregat par, rzeczywiście obliczonych testów i wyników, w tym niedostatecznej historii i rozdzielczości. GUI pokazuje ostatnie 30 zachowanych dni. Rodziny bez wcześniejszego pomiaru nie otrzymują wstecznie zer. 20/20 testów katalogu/zależności. Następny krok: odbiór limitów API, odtworzenia i wycofania po pełnym zestawie zmian.
