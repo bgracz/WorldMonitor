@@ -9,8 +9,8 @@ const unitPeriod=(at,step)=>{
   return Math.floor((d.getUTCFullYear()*12+d.getUTCMonth())/step);
 };
 function expectedPeriods(calendar,from,to) {
-  if(calendar==='monthly'||calendar==='quarterly'){
-    const step=calendar==='monthly'?1:3;
+  if(['monthly','quarterly','annual'].includes(calendar)){
+    const step={monthly:1,quarterly:3,annual:12}[calendar];
     return unitPeriod(to,step)-unitPeriod(from,step)+1;
   }
   if(calendar==='weekly')return Math.round((utcDay(to)-utcDay(from))/7)+1;
@@ -55,7 +55,6 @@ export function historyReader(db) {
 
 export function qualify(series,rows,cutoff) {
   const policy=frequency[series.frequency];
-  if(series.semantic===false||!policy||!series.unit||!series.calendar)return {status:'UNSUPPORTED',methods:[],issues:['częstotliwość lub jednostka poza kontraktem'],count:rows.length};
   const first=rows[0],last=rows.at(-1),count=rows.length;
   const periodCount=first?expectedPeriods(series.calendar,first.period_start,last.period_start):null;
   const missing=periodCount===null?null:Math.max(0,periodCount-count);
@@ -83,6 +82,10 @@ export function qualify(series,rows,cutoff) {
     revisionsLinked:rows.filter(r=>r.supersedes!=null).length,
     aggregation:series.frequency==='daily'?'oryginalne odczyty dobowe lub sesyjne':'oryginalne okresy dostawcy',
     issues,methods:[]};
+  if(series.semantic===false||!policy||!series.unit||!series.calendar){
+    issues.push('częstotliwość lub jednostka poza kontraktem metod');
+    return {...profile,status:'UNSUPPORTED'};
+  }
   if(!valid||periodCount!==null&&count>periodCount||profile.completeness!==null&&profile.completeness<.8){
     issues.push('niespójne lub niekompletne okresy');return {...profile,status:'DATA_QUALITY_ISSUE'};
   }
@@ -99,7 +102,16 @@ export function qualify(series,rows,cutoff) {
 
 export function methodQualifications(series,profile,rows,now){
   const first=rows[0],last=rows.at(-1),issues=profile.issues.join('; ');
-  const range=rows.reduce((r,p)=>[Math.min(r[0],p.value),Math.max(r[1],p.value)],[Infinity,-Infinity]);
+  let min=Infinity,max=-Infinity,mean=0,squares=0,count=0;
+  for(const {value} of rows){
+    if(!Number.isFinite(value))continue;
+    min=Math.min(min,value);max=Math.max(max,value);
+    const delta=value-mean;
+    mean+=delta/++count;
+    squares+=delta*(value-mean);
+  }
+  const distribution=count?{min,max,mean:Number.isFinite(mean)?mean:null,
+    deviation:count>1&&Number.isFinite(squares)?Math.sqrt(Math.max(0,squares)/(count-1)):null}:null;
   const decision=(status,reason)=>({status,reason});
   const base=profile.status==='UNSUPPORTED'?decision('INCOMPATIBLE',issues):
     profile.status==='DATA_QUALITY_ISSUE'?decision(profile.completeness!==null&&profile.completeness<.8?'LOW_COVERAGE':'INVALID_DATA',issues):
@@ -108,7 +120,7 @@ export function methodQualifications(series,profile,rows,now){
     decision(profile.status,issues||'Spełniono warunki opisowe');
   const eligible=['READY','LIMITED'].includes(base.status);
   const dependent=(condition,yes,no)=>eligible?(condition?yes:no):base;
-  const variation=range[0]<range[1];
+  const variation=min<max;
   const continuous=['daily','weekly','monthly'].includes(series.calendar);
   const pair=variation&&continuous?rows.length>=minimumPairedPeriods?
     decision('PENDING','Wymagana kwalifikacja wspólnych okresów'):
@@ -125,5 +137,5 @@ export function methodQualifications(series,profile,rows,now){
       decision(series.calendar==='daily'?'INSUFFICIENT_HISTORY':'INCOMPATIBLE','Wymagana dobowa historia i próby tego samego dnia tygodnia')),
     correlation:eligible?pair:base,laggedCorrelation:eligible?pair:base,eventStudy:eligible?event:base
   },spanDays:first&&last?(last.period_end-first.period_start)/DAY:0,uniquePeriods:rows.length,
-    historyRows:rows.reduce((n,r)=>n+(r.versions??1),0),range:first?range:null,proofs:rows.filter(r=>r.evidence).length};
+    historyRows:rows.reduce((n,r)=>n+(r.versions??1),0),range:distribution?[min,max]:null,distribution,proofs:rows.filter(r=>r.evidence).length};
 }

@@ -44,7 +44,7 @@ export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
     if(!def)return 0;
     const existing=state.get(def.id);
     const input=revisions.get(...dimensions.map(k=>def[k]??null),now-HISTORY_DAYS*DAY,now,now,now,now,now);
-    const revision=[STAT_VERSION,registry?'dynamic-v4':'legacy',input.n,input.ordinal,input.time].join(':');
+    const revision=[STAT_VERSION,registry?'dynamic-v5':'legacy',input.n,input.ordinal,input.time].join(':');
     const profileBefore=existing?JSON.parse(existing.profile):null;
     const freshUntil=profileBefore?.lastEnd==null?Infinity:profileBefore.lastEnd+def.freshDays*DAY;
     const freshnessChanged=existing&&existing.stamp<=freshUntil&&now>freshUntil;

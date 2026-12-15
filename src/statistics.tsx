@@ -5,8 +5,8 @@ import {number,stamp} from './model';
 import {knowledgeHref} from './knowledge';
 
 type Qualification='READY'|'LIMITED'|'INSUFFICIENT_HISTORY'|'DATA_QUALITY_ISSUE'|'UNSUPPORTED'|'PENDING';
-type Series={id:string;target:string;name:string;source:string;unit:string;stamp:number;calendar:string;
-  profile:{status:Qualification;count:number;missing:number|null;completeness:number|null;issues:string[];revisions:number;publicationCount:number;qualification?:{spanDays:number;proofs:number;methods:Record<string,{status:string;reason:string}>}};
+type Series={id:string;target:string;name:string;source:string;unit:string;stamp:number;calendar:string;frequency?:string;country?:string|null;region?:string|null;
+  profile:{status:Qualification;count:number;missing:number|null;completeness:number|null;issues:string[];revisions:number;publicationCount:number;possiblePeriods?:number|null;first?:number|null;last?:number|null;qualification?:{spanDays:number;proofs:number;distribution?:{min:number;max:number;mean:number|null;deviation:number|null}|null;methods:Record<string,{status:string;reason:string}>}};
   result:{value:number;period:number;change:{absolute:number;percentagePoints:number|null;elapsedDays:number}|null;
     baseline:{median:number;mean:number;count:number};trend:{direction:string;slopePerDay:number;rSquared:number|null}}|null};
 type Signal={id:string;series:string;period:number;expires:number;status:string;url:string|null;method:string;
@@ -70,12 +70,19 @@ function Reasoning({series}:{series:Series}) {
 function SeriesDetails({series,context,dynamic}:{series:Series;context:boolean;dynamic:boolean}){
   const [analytical,setAnalytical]=useState(false);
   const [showHistory,setShowHistory]=useState(false);
+  const {distribution}=series.profile.qualification??{};
   const {data,error}=useRead<History>('/history?id='+series.id,0,root);
   return <section className="panel stat-details">
     <div className="panel-title"><h2><Activity size={16}/> {series.name}</h2><span>{states[series.profile.status]}</span></div>
     <div className="intel-pad">
       <p>{series.source} · {series.unit} · {series.profile.count} obserwacji · {series.profile.revisions} dodatkowych wersji</p>
-      <p>Zapełnienie kalendarza {series.profile.completeness===null?'—':n(series.profile.completeness*100)+'%'} · luki {series.profile.missing??'—'}</p>
+      <p>Zapełnienie kalendarza {series.profile.completeness==null?'—':n(series.profile.completeness*100)+'%'} · luki {series.profile.missing??'—'}</p>
+      <p>{[series.country,series.region,series.frequency,series.calendar].filter(Boolean).join(' · ')}</p>
+      {series.profile.first!=null&&series.profile.last!=null&&<p>
+        Okres {day.format(series.profile.first)} – {day.format(series.profile.last)} · oczekiwane okresy {series.profile.possiblePeriods??'—'}</p>}
+      {distribution&&<p>Zakres {n(distribution.min)} – {n(distribution.max)} {series.unit}
+        {distribution.mean!=null&&' · średnia '+n(distribution.mean)}
+        {distribution.deviation!=null&&' · odchylenie standardowe '+n(distribution.deviation)}</p>}
       {series.profile.qualification&&<details>
         <summary>Kwalifikacja metod · {day.format(series.stamp)}</summary>
         <p>{n(series.profile.qualification.spanDays)} dni historii · {n(series.profile.qualification.proofs)} odczytów z dowodem</p>

@@ -22,6 +22,8 @@ Na Mikrusie trwa ostatnia kontrola odtworzenia oraz test HTTP i rollbacku w kole
 
 Test planera na kopii pokrył 19/19 wstępnie kwalifikowanych serii i zakończył 225 nierozstrzygniętych prób par. W odpowiedzi na wolny odczyt katalogu dodano ograniczone cache i indeks. Dalszy odbiór porównuje pierwsze i powtórne odczyty.
 
+Profilowanie zachowuje metadane okresu i statystyki opisowe także dla serii odrzuconych przez reguły kwalifikacji. Nowy profil jest przeliczany przyrostowo.
+
 ## Audyt powdrożeniowy v0.3.1 · 15.12.2026
 
 [Kompletny raport i załączniki](docs/audit/v031-post-deployment-2026-12-15.md). Mikrus potwierdził v0.3.1 na `9414fd2`, bez automatycznych restartów i OOM w oknie audytu. Statystyka 19/19, 5 READY, 13 LIMITED, 1 INSUFFICIENT_HISTORY. Priorytety P1 obejmują PortWatch, kontrakty briefingów i presję zasobową. Skuteczność w badanym oknie 1/4 pełnych odpowiedzi AI. Efektywnie 2048 MiB danych, 1792 MiB SQLite, 448/512 MiB RAM i CPU 70%. Stabilność CONDITIONAL GO, v0.3.2 NO GO, Compute Lab INSUFFICIENT EVIDENCE. Audyt był wyłącznie w trybie odczytu.

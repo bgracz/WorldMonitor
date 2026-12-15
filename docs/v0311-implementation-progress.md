@@ -105,3 +105,7 @@ W zbiorze referencyjnym porównano Pearson i Spearman z SciPy, w tym remisy rang
 Na odtworzeniu druga próba zakwalifikowała wstępnie 19 serii i w 48 symulowanych godzinach zaplanowała wszystkie 19. Zakończyło się 158 rodzin i 225 prób par, wszystkie nierozstrzygnięte. Planer z poprzedniego checkpointu zużył 5,46 s CPU i 38,40 s wall przy 20% CPU i I/O po 4 MiB/s. Nowszy wariant dodaje odstęp między próbami, dlatego tej liczby nie traktujemy jako pomiaru dla nowej metody. Próba ponownego profilowania wykazała 16 READY, 506 LIMITED i p95 595,81 ms funkcji katalogu pod obciążeniem I/O. To spowodowało dodanie wspólnej 15-sekundowej migawki agregatów, deduplikacji HTTP w cache ograniczonym do ośmiu wpisów i indeksu sortowania domyślnego. Potrzebny ponowny pomiar zimnego i ciepłego odczytu.
 
 Dwie niezależne kolumny w widoku statystycznym ograniczają puste miejsce pod niskimi panelami. Po tej zmianie ponowna emulacja w 1440×900 i 390×844 przeszła bez przepełnienia. 20/20 ukierunkowanych testów i build.
+
+## B2 · profil także dla serii niekwalifikowanych
+
+Rejestr zachowuje datę pierwszego i ostatniego okresu, rewizje, liczebność oraz pokrycie także wtedy, gdy częstotliwość nie kwalifikuje się do metod. Dla rocznych okresów spodziewaną liczbę wyznacza kalendarz roczny. GUI pokazuje okresy, geografię i miary opisowe, w tym odchylenie standardowe próbki. Zmiana wersji profilu powoduje stopniową aktualizację pod kontrolą istniejącej kolejki. Testy statystyki/zależności 20/20 i build. Następny krok: wyniki HTTP, wycofania i cache na Mikrusie.
