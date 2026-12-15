@@ -17,7 +17,7 @@ reviseTradeMentions(db);
 const flags=intelligenceFlags();
 const scheduler=knowledgeScheduler(db,workerData.path,{
   statistics:workerData.statistics?statisticsEngine(db,{dynamic:flags.dynamicCatalog}):null,
-  discovery:flags.advanced?openDiscovery(db,{automatic:true}):null
+  discovery:flags.advanced?openDiscovery(db,{automatic:true,publication:flags.publication}):null
 });
 parentPort.postMessage({ready:true});
 parentPort.on('message',options=>{

@@ -11,7 +11,11 @@ export function intelligenceFlags(env=process.env) {
   const reasoning=statistics&&env.GP_REASONING==='1';
   const evidence=reasoning&&env.GP_STRUCTURED_EVIDENCE==='1';
   const dynamicCatalog=statistics&&env.GP_DYNAMIC_STATISTICS==='1';
-  return {statistics,reasoning,evidence,dynamicCatalog,advanced:dynamicCatalog&&env.GP_ADVANCED_STATISTICS==='1',
+  const advanced=dynamicCatalog&&env.GP_ADVANCED_STATISTICS==='1';
+  const publication=advanced&&env.GP_STATISTICAL_PUBLICATION==='1';
+  return {statistics,reasoning,evidence,dynamicCatalog,advanced,publication,
+    statisticalEvidence:publication&&evidence&&env.GP_AI_STATISTICAL_EVIDENCE==='1',
+    eventStudy:advanced&&env.GP_EVENT_STUDIES==='1',
     briefing:evidence&&env.GP_BRIEFING_V031==='1'};
 }
 

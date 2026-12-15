@@ -121,3 +121,44 @@ test('Lifetime alpha spending is summable under arbitrary dependence and survivo
  const badValidation=[{...record[0],tests:[{...record[0].tests[0],validation:{p:.04}}]}];
  assert.equal(applyFamilyAdmission(badValidation,1)[0].status,'INCONCLUSIVE');
 });
+
+test('Publication is transactional, versioned and gated by retained point-in-time proof',async()=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {migrate,transaction}=await import('./knowledge/storage.mjs');
+  const {buildGraph}=await import('./knowledge/graph.mjs');
+  const {migrateStatistics}=await import('./statistics/storage.mjs');
+  const {migrateCatalog}=await import('./statistics/catalog.mjs');
+  const {migrateDiscovery,openDiscovery}=await import('./statistics/discovery.mjs');
+  const {publishedAssociations,publishRelationships}=await import('./statistics/publication.mjs');
+  const db=new DatabaseSync(':memory:');
+  try{
+    db.exec('PRAGMA foreign_keys=ON');
+    migrate(db);migrateStatistics(db);migrateCatalog(db);migrateDiscovery(db);
+    const graph=buildGraph(db),a='series:'+'a'.repeat(32),b='series:'+'b'.repeat(32);
+    for(const [id,target,name] of [[a,'left','Szereg A'],[b,'right','Szereg B']]){
+      graph.entity({id:target,type:'COMMODITY',name,aliases:[],confidence:100},split);
+      db.prepare('INSERT INTO si_catalog VALUES(?,?,?,?,?)').run(id,id,JSON.stringify({target,name}),split,split);
+    }
+    const proofs=[1,2,3].map(i=>graph.evidence({source:'official',url:'https://example.com/data',title:'Odczyt '+i,
+      kind:'measurement',quality:90,indexed:i===3?asOf+1:split,precision:'day'}));
+    const family=openDiscovery(db).schedule([[a,b]],split,asOf);
+    const result={status:'VALIDATED',asOf,transformation:'first-difference',tests:[{
+      status:'VALIDATED',method:'pearson',lag:0,admission:{reason:'passed'},
+      discovery:{first:start,evidence:[proofs[0]]},validation:{last:asOf,r:.9,evidence:[proofs[1]]}
+    }]};
+    db.prepare('UPDATE si_trial SET status=?,result=?').run('VALIDATED',JSON.stringify(result));
+    const job={family,a,b,result,now:asOf};
+    result.tests[0].validation.evidence.push(proofs[2]);
+    transaction(db,()=>publishRelationships(db,graph,job));
+    assert.equal(publishedAssociations(db,asOf).length,0);
+    result.tests[0].validation.evidence.pop();
+    transaction(db,()=>publishRelationships(db,graph,job));
+    transaction(db,()=>publishRelationships(db,graph,job));
+    assert.equal(publishedAssociations(db,asOf).length,1);
+    assert.equal(db.prepare("SELECT count(*) n FROM kg_relations WHERE type='STATISTICAL_ASSOCIATION'").get().n,2);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+    db.prepare('DELETE FROM kg_relations').run();
+    assert.equal(publishedAssociations(db,asOf).length,0);
+    assert.equal(db.prepare('SELECT count(*) n FROM si_publication').get().n,1);
+  }finally{db.close();}
+});

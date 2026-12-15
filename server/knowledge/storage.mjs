@@ -2,7 +2,7 @@ import {installMonitor} from './monitor.mjs';
 export const VERSION='kg-3';
 export const DAY=86_400_000;
 export const types=['LOCATED_IN','PART_OF','MENTIONED_IN','OBSERVED_FOR','RELATED_TO','PRECEDES','SAME_TOPIC',
-  'EXPOSED_TO','DEPENDS_ON','SUPPORTS','CONTRADICTS','REVISES'];
+  'EXPOSED_TO','DEPENDS_ON','SUPPORTS','CONTRADICTS','REVISES','STATISTICAL_ASSOCIATION'];
 export const futureTypes=['CORRELATES_WITH','POSSIBLY_INFLUENCES','PREDICTS','MEDIATES','CAUSAL_HYPOTHESIS'];
 
 export function migrate(db) {

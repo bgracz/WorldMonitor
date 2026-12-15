@@ -2,6 +2,8 @@ import {createHash} from 'node:crypto';
 import {adjustFamily,assessPair,dependenceVersion} from './dependence.mjs';
 import {DAY} from './policy.mjs';
 import {historyReader} from './history.mjs';
+import {buildGraph} from '../knowledge/graph.mjs';
+import {migratePublication,publishRelationships} from './publication.mjs';
 import {transaction} from '../knowledge/storage.mjs';
 
 export function migrateDiscovery(db){
@@ -21,6 +23,7 @@ export function migrateDiscovery(db){
       status TEXT NOT NULL, result TEXT, PRIMARY KEY(family,a,b), CHECK(a<b)
     );
   `);
+  migratePublication(db);
 }
 
 export function correctDiscoveryFamily(results){
@@ -66,8 +69,9 @@ export function applyFamilyAdmission(results,ordinal){
 }
 
 /** A frozen family is committed before testing any of its pairs. */
-export function openDiscovery(db,{evaluate=assessPair,automatic=false}={}){
+export function openDiscovery(db,{evaluate=assessPair,automatic=false,publication=false}={}){
   const read=historyReader(db);
+  const graph=publication?buildGraph(db):null;
   const waiting=db.prepare(`SELECT f.id,f.split,f.as_of,b.ordinal FROM si_family f
     LEFT JOIN si_family_budget b ON b.family=f.id WHERE f.status='WAITING' ORDER BY f.as_of,f.id LIMIT 1`);
   const pair=db.prepare("SELECT a,b FROM si_trial WHERE family=? AND status='PENDING' ORDER BY a,b LIMIT 1");
@@ -156,7 +160,11 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false}={}){
       const rows=stats.all(family.id);
       const corrected=applyFamilyAdmission(correctDiscoveryFamily(rows.map(row=>JSON.parse(row.result))),family.ordinal);
       transaction(db,()=>{
-        rows.forEach((row,i)=>finish.run(corrected[i].status,JSON.stringify(corrected[i]),family.id,row.a,row.b));
+        rows.forEach((row,i)=>{
+          const result=corrected[i];
+          finish.run(result.status,JSON.stringify(result),family.id,row.a,row.b);
+          if(graph&&result.status==='VALIDATED')publishRelationships(db,graph,{family:family.id,a:row.a,b:row.b,result,now});
+        });
         close.run(now,family.id);
       });
     }
