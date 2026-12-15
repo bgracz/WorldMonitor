@@ -338,3 +338,7 @@ v0.3.1.1 Analytical Quality & Reliability obejmuje poprawę dostawców i kontrak
 Katalog dynamiczny i Statistical Discovery zapisują profile, rodziny, walidację, agregaty i identyfikatory dowodów oddzielnie od zależności semantycznych. Publikacja do grafu i pakiety AI są niezależnymi etapami rollout. [Limity, metodologia i bramki wydania v0.3.1.1](v0311-release-report.md). Rodziny o niedostatecznej rozdzielczości pozostają w widoku diagnostycznym.
 
 Rollout v0.3.1.1 priorytetyzuje poprawki bieżących operacji i katalog aktualizowany przyrostowo. Zwiększenie limitów RAM i publikacja powiązań wymagają zaliczenia odrębnych bramek. [Raport produkcyjny](v0311-production-rollout-report.md) · [Metodologia i granice aktywacji](v0311-discovery-methodology.md).
+
+## Roadmapa v0.3.1.2 · Statistical Calibration & Discovery
+
+Kolejny etap kontroli jakości statystycznej po produkcyjnym v0.3.1.1. Odbiór obejmuje zamrożony preprocessing, osobną próbę PIT, kontrolę błędu wielokrotnych porównań, nieznane cykle, kwalifikację w osobnych kalendarzach i izolowaną kopię danych. Warunkiem przyszłego uruchomienia jest udokumentowana praca trybu obserwacyjnego, kontrola zasobów oraz niezależne bramki Event Studies, grafu i AI. [Checkpoint](v0312-implementation-progress.md) · [Metodologia](v0312-statistical-methodology.md) · [Status wydania](v0312-release-report.md). Następny etap rozwoju to v0.3.2 po tym odbiorze.

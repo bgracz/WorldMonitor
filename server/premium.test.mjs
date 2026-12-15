@@ -580,7 +580,10 @@ for(const [mode,when] of [
   const quotes=Array.from({length:59},(_,i)=>({symbol:'Brent USD',ts:Math.floor((t0+i*day)/day)*day,value:70+i/10}))
     .filter(x=>{const d=new Date(x.ts).getUTCDay();return d>=1&&d<=5;});
   store.record('fred-brent',{quotes},fetched);
-  knowledgeScheduler(db,':memory:').live(60,fetched);
+  const knowledge=knowledgeScheduler(db,':memory:');
+  // A live batch can yield on its wall-clock budget while calibration runs.
+  for(let i=0;i<quotes.length&&knowledge.live(60,fetched);i++){}
+  assert.equal(db.prepare('SELECT count(*) n FROM kg_inbox').get().n,0);
   const brent=catalog.find(s=>s.target==='fred:DCOILBRENTEU');
   assert.equal(statisticsEngine(db,{series:[brent]}).tick(fetched),1);
   const id='brief:'+mode+':'+new Date(when).toISOString().slice(0,10);
