@@ -12,7 +12,7 @@ const dbPath=realpathSync(process.argv[2]);
 const old=realpathSync(process.argv[3]);
 assert.equal(basename(dirname(dbPath)),'restore');
 assert.ok(!dbPath.startsWith('/var/lib/'));
-assert.match(working,/\/v0311-restore-review\/acceptance$/);
+assert.match(working,/\/v0311-restore-review\/acceptance(?:-next)?$/);
 const root='http://127.0.0.1:18829';
 const salt=randomBytes(16),password=randomBytes(24).toString('hex');
 const credentials=join(working,'test-login.json');
@@ -44,9 +44,16 @@ async function run(directory,enhanced){
     const login=await fetch(root+'/api/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:root},
       body:JSON.stringify({password}),signal:AbortSignal.timeout(8000)});
     assert.equal(login.status,200);
-    const Cookie=login.headers.get('set-cookie').split(';')[0];
+    const Cookie=login.headers.getSetCookie().map(value=>value.split(';')[0]).find(value=>/^gp=/.test(value));
+    assert.ok(Cookie,'Missing session cookie');
     const read=path=>fetch(root+path,{headers:{Cookie},signal:AbortSignal.timeout(8000)});
-    await delay(2400);
+    let workerReady=false;
+    for(let i=0;i<60&&!workerReady;i++){
+      const status=await read('/api/knowledge/operations');
+      workerReady=status.ok&&(await status.json()).ready;
+      if(!workerReady)await delay(400);
+    }
+    assert.equal(workerReady,true,'Isolated worker readiness');
     const routes=['/api/statistics',...(enhanced?['/api/statistics/catalog','/api/statistics/discovery']:[])];
     const output={};
     for(const route of routes){
@@ -60,7 +67,7 @@ async function run(directory,enhanced){
         bytes=Math.max(bytes,Buffer.byteLength(body));
         times.push(performance.now()-t);
       }
-      output[route]={p50:pct(times,.5),p95:pct(times,.95),bytes};
+      output[route]={first:times[0],p50:pct(times,.5),p95:pct(times,.95),bytes};
     }
     const batch=[];
     for(let i=0;i<6;i++){
