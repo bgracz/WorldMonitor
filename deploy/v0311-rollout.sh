@@ -35,12 +35,11 @@ restore_settings() {
 }
 
 https_code() {
-  curl -sS --max-time 8 --resolve globalpulse.bieda.it:443:127.0.0.1 \
-    -o /dev/null -w '%{http_code}' "$site$1"
+  curl -sS --max-time 8 -o /dev/null -w '%{http_code}' "$site$1"
 }
 
 health() {
-  local target=$1 attempt
+  local target=$1 attempt local_digest deployed_digest
   for attempt in {1..20}; do
     if systemctl is-active --quiet "$service" &&
       [[ $(https_code /) == 200 && $(https_code /api/statistics) == 401 &&
@@ -50,6 +49,9 @@ health() {
     sleep 2
   done
   [[ $attempt -lt 20 ]]
+  local_digest=$(curl -fsS --max-time 8 -H 'Host: globalpulse.bieda.it' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8793/ | sha256sum)
+  deployed_digest=$(sha256sum <"$target/dist/index.html")
+  [[ $local_digest == "$deployed_digest" ]]
   [[ $(readlink -f "/proc/$(systemctl show "$service" -p MainPID --value)/cwd") == "$target" ]]
   [[ $(systemctl show "$service" -p CPUQuotaPerSecUSec --value) == 700ms ]]
   [[ $(systemctl show "$service" -p NRestarts --value) == 0 ]]
