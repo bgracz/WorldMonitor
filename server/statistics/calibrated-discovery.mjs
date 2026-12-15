@@ -1,6 +1,7 @@
 import {pearson} from './dependence.mjs';
 
 export const calibrationVersion = 'frozen-harmonics-conditional-t-v0312';
+export const correctedCalibrationVersion = calibrationVersion + '-corrected-local-spectrum';
 export const calibrationWindows = Object.freeze({
   daily: Object.freeze({training: 76, validation: 56, gap: 8, max: 420}),
   weekly: Object.freeze({training: 44, validation: 32, gap: 4, max: 104})
@@ -246,7 +247,7 @@ export function exploreCalibrated({x, y, factors = [], frequency = 'daily', loca
     if (match < 0) cycles.push(frequency);
     else cycles[match] = (cycles[match] + frequency) / 2;
   }
-  const model = {version: localGuard === 'corrected' ? calibrationVersion + '-corrected-local-spectrum' :
+  const model = {version: localGuard === 'corrected' ? correctedCalibrationVersion :
       localGuard ? calibrationVersion + '-local-spectrum' : calibrationVersion,
     x: a, y: b, cycles, frequency, training: x.length, factorCount: factors.length, localGuard};
   const candidates = lags.map(lag => {

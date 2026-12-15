@@ -1,6 +1,6 @@
 ## v0.3.1.2 · Statistical Calibration & Discovery
 
-Gałąź `feature/statistical-calibration-v0312` zawiera zamrożony prototyp poza workerem, porównanie z SciPy i odmowy PIT dla luk oraz rewizji. Produkcyjny punkt odniesienia `a22f1ba`. [Checkpoint](docs/v0312-implementation-progress.md) · [Metodologia](docs/v0312-statistical-methodology.md) · [Status wydania](docs/v0312-release-report.md). Dalszy krok zależy od wyników niezależnej próby i odbioru izolowanej kopii danych.
+Gałąź `feature/statistical-calibration-v0312` zawiera zamrożony prototyp poza workerem, porównanie z SciPy i odmowy PIT dla luk oraz rewizji. Produkcyjny punkt odniesienia `a22f1ba`. [Checkpoint](docs/v0312-implementation-progress.md) · [Metodologia](docs/v0312-statistical-methodology.md) · [Status wydania](docs/v0312-release-report.md). Trzeci odbiór zaliczył dzienny scenariusz syntetyczny, lecz tygodniowy nie uzyskał wymaganej mocy. NO GO dla wdrożenia. Następny krok to odczyt autoryzowanej izolowanej kopii przez `scripts/v0312-database-replay.mjs`, potem prospektywny rejestr testów i zasoby. [Raport kalibracji](docs/v0312-calibration-report.md).
 
 ## Rollout v0.3.1.1 · 15.12.2026
 

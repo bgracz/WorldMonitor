@@ -14,7 +14,7 @@ Pierwszy prototyp oparty na znakach/e-LOND przy późnym indeksie wykrył silne 
 
 | Odbiór | Wynik |
 | --- | --- |
-| Node | 241/241 po usunięciu założenia o jednej partii czasowej w atrapach briefingów. Pierwszy bieg pod równoległą kalibracją miał 2 niepowodzenia istniejących testów briefingów z niepełną kolejką wejścia. Aplikacyjny limit 90 ms pozostał bez zmian. |
+| Node | 242/242 po usunięciu założenia o jednej partii czasowej w atrapach briefingów. Pierwszy bieg pod równoległą kalibracją miał 2 niepowodzenia istniejących testów briefingów z niepełną kolejką wejścia. Aplikacyjny limit 90 ms pozostał bez zmian. |
 | Python | 2/2 |
 | TypeScript i build | Przeszły. Ostrzeżenia istniejącego bundla o rozmiarze i dyrektywach biblioteki ikon. |
 | Chromium | 1440 × 900 oraz 390 × 844 na syntetycznej bazie. Logowanie, 401 bez sesji, odrzucenie złego sortowania, wyszukiwanie katalogu, profil, szczegóły pary, widoki AI i grafu. Brak przewijania całej strony w poziomie. |
@@ -61,3 +61,41 @@ Pełne strumienie obejmowały 64 repliki po 2056 zerowych kandydatów, mieszają
 Osobna próba wcześniej wybranych hipotez wygenerowała 131 072 walidacje, podała numeryczne p w 120 490 z nich i dała 1/64 strumienie z fałszywą akceptacją. Empiryczny FWER 1,56%, 95% Wilson 0,28–8,33%, więc ta węższa próba nie rozstrzyga górnego progu 7,5%. Silny efekt o |ρ| około 0,9 po 2048 wcześniejszych próbach przeszedł w 61/64 replikacji (95,31%, 95% Wilson 87,10–98,39%). Koszt zestawu 125,70 s CPU, 129,46 s czasu, 77,32 MiB RSS.
 
 Dodatkowy stres sezonowy dał 0/256 dla ciągłego dryfu częstotliwości, 28/256 dla skokowego przełączania częstotliwości i 2/256 przy skokach amplitudy. Przy błędnie zmierzonym czynniku kontrolnym rzeczywista współzmienność po tej niepełnej kontroli pozostała w 253/256 przypadków. Te wyniki odrzucono jako podstawę szerszej publikacji. Późniejsze obliczenia nie unieważniają faktu, że pierwszy model narusza założenia dla takich procesów.
+
+
+## Drugi odbiór · lokalna diagnostyka bez korekty własnych testów
+
+Nowe ziarno i zmienne długości reżimów. Struktura o zmiennych fazie i amplitudzie 0/256, skokowy cykl 0/256, skoki amplitudy 0/256 (górne 95% Wilsona po 1,48%). Model warunkowy po niedokładnej kontroli wspólnego czynnika wciąż zaakceptował 128/256 przypadków. Moc przy późnym indeksie spadła do 157/256 dla silnych dodatnich efektów, 134/256 dla ujemnych i 135/256 dla opóźnionych. Wszystkie 135 przyjętych opóźnień były poprawne. Dolne granice mocy 55,24%, 46,24% i 46,62%. Założone 80% nie zostało zaliczone. W tygodniowym generatorze wypadło 217/256 (95% Wilson 79,85–88,65%). Umiarkowany efekt 135/256, słaby 2/256. Przebieg 98,70 s CPU, 97,92 s czasu, 84,26 MiB RSS, dodatkowy test stresowy 25,34 s CPU, 24,20 s czasu, 80,93 MiB RSS.
+
+Spadek mocy uzasadnia osobną korektę wielokrotnych diagnostyk lokalnych. Trzeci wariant stosuje test koncentracji harmonicznej z kontrolą budżetu veto. Własne błędy testu diagnostycznego i właściwego testu zależności pozostają odrębnymi problemami.
+
+
+## Trzeci odbiór · skorygowane veto widmowe
+
+Zamrożenie `b817a11`. Ziarna `holdout-3` i `third` są odrębne od poprzedniego wariantu. W tabeli podano liczbę akceptacji na 256 replik i 95% Wilsona. Zachowanych opóźnień nie oceniano na próbie użytej do ich wyboru.
+
+| Scenariusz | Akceptacje / 256 | 95% Wilson |
+| --- | ---: | ---: |
+| Silny efekt dodatni, 420 dni | 240 | 90,09–96,12% |
+| Silny efekt ujemny, 420 dni | 232 | 86,43–93,62% |
+| Silny efekt opóźniony, 420 dni | 240 | 90,09–96,12% |
+| Silny efekt z dwiema sezonowościami, 420 dni | 227 | 84,20–92,00% |
+| Efekt umiarkowany | 233 | 86,88–93,94% |
+| Efekt słaby | 3 | 0,40–3,39% |
+| Silny efekt, 104 tygodnie | 196 | 71,00–81,34% |
+| Nieznany cykl o stałej niecałkowitej częstotliwości | 0 | 0–1,48% |
+| Nieznane cykle o zmiennej fazie i amplitudzie | 3 | 0,40–3,39% |
+| Ciągły dryf i skokowe zmiany częstotliwości, osobno | 0 w każdym | 0–1,48% |
+| Skoki amplitudy w teście stresowym | 2 | 0,21–2,80% |
+| Dobrze zmierzony wspólny czynnik | 0 | 0–1,48% |
+| Wspólny czynnik nieobserwowany | 232 | 86,43–93,62% |
+| Wspólny czynnik z niedokładną kontrolą | 244 | 91,99–97,30% |
+| Białe szumy, niezależne AR, błądzenia, wspólny trend i zanik efektu, osobno | 0 w każdym | 0–1,48% |
+
+Każdy z 240 zaakceptowanych opóźnionych przypadków miał poprawne przesunięcie. Cel 80% przy późnym indeksie został zaliczony dla zadeklarowanego dziennego zakresu silnych efektów. Zakres tygodniowy go nie zaliczył. Metoda nadal nieidentyfikowalna względem wspólnego nieznanego czynnika daje dopuszczalny sygnał współzmienności, niewystarczający do stwierdzenia związku swoistego. Stwierdzone 3/256 i 2/256 pozorne akceptacje przy trudnych wariantach sezonowych wyznaczają uwarunkowania wymagające sprawdzenia na danych rzeczywistych, nawet przy wyniku poniżej nominalnych 5%.
+
+Właściwy test i alokacja alfa pozostają niezmienione. Na tej samej próbie nowe veto może tylko usunąć akceptację, więc empiryczny 0/64 pełnych strumieni wcześniejszej wersji jest również górnym ograniczeniem wyniku skorygowanego algorytmu na **tamtych** strumieniach. To nie jest pomiar nowych pełnych strumieni. Trzeci zestaw zużył 81,24 s CPU, 78,49 s czasu i 117,82 MiB RSS, a test stresowy 25,88 s CPU, 24,56 s czasu i 82,61 MiB RSS. W osobnym pomiarze 100 par dziennych z dwoma cyklami i 100 par tygodniowych całe obliczenie miało dzienne p50/p95 22,60/68,10 ms i tygodniowe 1,17/2,01 ms przy równoległej kalibracji w Cloud. Proces łącznie 3,96 s CPU i 66,27 MiB RSS. Pomiar nie obejmuje workera z produkcyjnym SQLite ani cgroups Mikrusa.
+
+### Werdykt
+
+Usunięto dyskretną barierę progu i zaliczono dokładnie określony dzienny scenariusz syntetyczny. Założenia realnego błędu i procesu, retrospektywne daty dostępności, kwalifikacja tygodniowa, niepełne wspólne czynniki oraz bezpieczny przyszły rejestr pozostają bramkami wersji użytkowej. Wyniki częstotliwości miesięcznych i kwartalnych nie będą wymuszane skracaniem prób. Dopuszczalny kolejny krok to odbiór izolowanej kopii i budowa przyszłego planera, po czym dopiero eksperyment obserwacyjny. Brak podstaw do publikacji w grafie i podawania nowych wyników modelowi.

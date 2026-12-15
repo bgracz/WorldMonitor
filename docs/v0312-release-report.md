@@ -2,6 +2,10 @@
 
 Gałąź `feature/statistical-calibration-v0312`. Punkt odniesienia aplikacji `a22f1ba939b3d6c9af095da3085e78ecc09864d7`, dokumentacja produkcyjna odziedziczona z `a006e6c`. Prace i testy w Codex Cloud. Stan produkcji na początku projektu wynika z przekazanego punktu odniesienia i raportu wdrożeniowego.
 
+## Werdykt
+
+**NO GO dla wdrożenia v0.3.1.2.** Cel kalibracji silnych efektów w zadeklarowanym regularnym dziennym zakresie syntetycznym ma werdykt **GO w tym zakresie**, a odbiór na rzeczywistej izolowanej kopii **CONDITIONAL GO**. Przywrócono osiągalne progi i uzyskano 93,75%, 90,63%, 93,75% mocy dla silnych dodatnich, ujemnych i opóźnionych efektów po 2048 wcześniejszych indeksach. Przy złożonej sezonowości wyniki pozornych akceptacji zależą od generatora. Czynniki ukryte i słabo mierzone ograniczają interpretację. Zakres tygodniowy (76,56% w trzecim odbiorze), kwalifikacja realnych par, rejestr workera, kontrola trwałości, Event Studies i publikacja nie przeszły wszystkich bramek. [Wyniki i przedziały niepewności](v0312-calibration-report.md).
+
 ## Zmiany i zakres
 
 - Prototyp przygotowuje strukturę czasową i opóźnienie w treningu, a późniejszą próbę wykorzystuje do potwierdzenia jednej hipotezy. Alokacja alfa w blokach dyadycznych sumuje się do 0,05, a ciągła statystyka ma rozdzielczość odpowiednią dla bardzo małych p. Kontrola FWER obowiązuje pod założeniami opisanymi w [metodologii](v0312-statistical-methodology.md).
@@ -14,10 +18,18 @@ Gałąź `feature/statistical-calibration-v0312`. Punkt odniesienia aplikacji `a
 ```bash
 node scripts/calibrate-v0312.mjs design
 node scripts/calibrate-v0312.mjs holdout
+node scripts/calibrate-v0312.mjs holdout-3
+node scripts/v0312-seasonal-stress.mjs third
 node scripts/v0312-database-replay.mjs /tmp/gp-v0312/restore/globalpulse.sqlite 2026-12-15T19:00:00Z 100
 ```
 
 W ostatnim poleceniu użyć daty znanej dla konkretnej autoryzowanej kopii. Jeżeli katalog na niej nie jest zbudowany, wykonać profilowanie na osobnym odtworzeniu zgodnie z `scripts/v0311-acceptance.mjs`, sprawdzając PIT na właściwych odczytach. Należy też zweryfikować kompletność i kalendarze dla reprezentatywnych par, przebadać równoległe odczyty API w docelowych ograniczeniach i wykonać pomiar wzrostu zapisów dla trwałego planera. Syntetyczna baza GUI z poprzedniego testu nie stanowi rzeczywistej kopii produkcyjnej.
+
+## Stan integracji
+
+Prototyp nie jest wywoływany przez worker ani trasę HTTP. Zachowano schemat, publikacje, ledger i kursory wcześniejszej wersji. Regresje istniejącego kodu grafu, integracji z Reasoning Packet i flag przetestowano w pełnym zestawie Node. Odbiór nowego wyniku od obliczeń przez publikację do AI pozostaje otwarty. Analogicznie testy wznawiania poprzedniego planera nie pokrywają kolejności nowego testu.
+
+Projekt workera powinien przydzielać jednym atomowym zapisem niepowtarzalną tożsamość pary, zablokowany cutoff, okno potwierdzenia, wersję, kontrolowany zestaw czynników oraz ordinal. Po restarcie odczytuje to samo okno i tę samą rezerwację. Nie powtarza decyzji na tej samej walidacji. Śledzenie późniejszej trwałości wymaga odrębnego okna i zapisania rewizji. Budżet błędu obejmuje wszystkie wyniki emitowane razem, także wcześniejsze wersje, jeśli mogły je publikować. Przegląd nie może odnawiać budżetu przy zmianie wersji algorytmu. Bufor prac powinien współdzielić Resource Guard i być ograniczony niezależnie od rozmiaru katalogu. Projekcja na graf musi zachować wszystkie znaczące identyfikatory dowodów, a nie tylko skrót diagnostyczny dla odrzuconych par.
 
 ## Plan flag i rollbacku
 

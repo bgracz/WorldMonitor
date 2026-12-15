@@ -10,3 +10,18 @@ Zapisano analizę awarii poprzednich metod, wybór testu, interpretację i progi
 ## A–D · prototyp i odczyt izolowany
 
 Commit `f80622a` zamraża prototyp do niezależnego pomiaru. Przeszły referencyjne wartości SciPy i test cyklu 11,6 z przesunięciem. Dodano odczyt katalogu i powtórzenie hipotezy na dwóch wyraźnie ograniczonych oknach PIT. Próba lokalnej atrapy kończy się dwoma niekwalifikowanymi profilami i SQLite quick_check `ok`, bez zapisu. Brak autoryzowanej kopii rzeczywistej w Cloud. Odbiór końcowy uruchomiono na ziarnie `holdout`.
+
+
+## C · nowe warianty po wynikach niezależnych
+
+- `f80622a` przywrócił moc po tysiącach testów przy ciągłym rozkładzie. Pełny odbiór potwierdził granicę 80% dla mocnych efektów, lecz test dodatkowy dał 28/256 pozornych powiązań przy przełączaniu nieznanego cyklu.
+- `15252ed` bada lokalne widma reszt i blokuje przełączanie cykli. Odbiór `holdout-2` wykazał jednocześnie niedostateczną moc, gdy liczne okna niezależnie mogły zawetować wynik.
+- `b817a11` stosuje korektę liczby lokalnych testów dla budżetu diagnostycznego. Złożono protokół przed odbiorem `holdout-3` na nowych ziarnach. [Wyniki](v0312-calibration-report.md).
+- Następny krok po pomiarze to rozstrzygnięcie, czy obsługiwany zakres sezonowości i moc przechodzą wspólną bramkę. Gdy nie przechodzą, utrzymać prototyp offline i przetestować warunkowy model stanów z jawnie zmieniającymi się cyklami, mierząc błąd prognozy w nowych reżimach na odrębnej próbce.
+
+
+## Checkpoint · trzeci niezależny odbiór
+
+Wyniki dzienne zaliczają ustalony próg mocy (240/256, 232/256, 240/256), w teście zmiany częstotliwości 0/256 i zmiennej sezonowości 3/256. Tygodniowy zakres 196/256 pozostaje niewystarczający. Oddzielny pomiar 242 testy Node, 2 Python, TS i build, Chromium desktop i telefon zaliczone. Odczyt PIT źródła z poprawionym veto jest gotowy i działa na bazie syntetycznej. Brak odtworzenia realnej SQLite w Cloud.
+
+**Dokładna czynność po wznowieniu:** po uzyskaniu dostępu do autoryzowanej izolowanej kopii z katalogiem uruchomić `node scripts/v0312-database-replay.mjs /tmp/gp-v0312/restore/globalpulse.sqlite <cutoff-ISO> 100`. Potwierdzić rzeczywiste daty obserwowalności, udział szeregów z ciągłym okresem i dominujące przyczyny odmowy. Następnie zaprojektować prospektywny rejestr niepowtarzalnych okien i przydziałów alfa, dokonać weryfikacji obciążeniowej na kopii i dopiero podjąć decyzję o trybie obserwacyjnym. Zakres tygodniowy wymaga odrębnego, prerejestrowanego rozwiązania. Nie zmieniano flag ani produkcji.

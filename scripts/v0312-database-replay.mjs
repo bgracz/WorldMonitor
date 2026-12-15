@@ -3,7 +3,7 @@ import {basename, dirname} from 'node:path';
 import {realpathSync, statSync} from 'node:fs';
 import {performance} from 'node:perf_hooks';
 import {historyReader} from '../server/statistics/history.mjs';
-import {calibrationVersion, calibrationWindows} from '../server/statistics/calibrated-discovery.mjs';
+import {correctedCalibrationVersion, calibrationWindows} from '../server/statistics/calibrated-discovery.mjs';
 import {calibrationPeriod, replayCalibration} from '../server/statistics/calibration-history.mjs';
 import {DAY} from '../server/statistics/policy.mjs';
 
@@ -70,7 +70,7 @@ try {
   const elapsedMs = performance.now() - started, usage = process.cpuUsage(cpu);
   const integrity = db.prepare('PRAGMA quick_check').get().quick_check;
   if (integrity !== 'ok') throw new Error('Isolated SQLite quick_check failed');
-  console.log(JSON.stringify({version: calibrationVersion, mode:'offline-replay', asOf, statuses, pairs: ordinal,
+  console.log(JSON.stringify({version: correctedCalibrationVersion, mode:'offline-replay', asOf, statuses, pairs: ordinal,
     covered: covered.size, reasons, examples, elapsedMs, cpuMicros: usage.user + usage.system,
     maxRssMiB: process.resourceUsage().maxRSS / 1024, sqliteBytes: stat.size,
     sqliteBytesAdded: statSync(path).size - stat.size, integrity}, null, 2));
