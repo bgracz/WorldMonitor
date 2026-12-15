@@ -19,3 +19,9 @@ Schemat dostawcy i walidator korzystają ze wspólnych granic tablic i długośc
 ## A3/A4 · pomiary zasobów
 
 Pełny rozkład dowodów grafu odświeża się co 30 minut tylko przy pustej kolejce i zgodzie Guard na pracę w tle. Liczniki lekkie nadal aktualizują się normalnie. Jeden odczyt agregatów SQLite zastępuje dwa skany dbstat. Podział stron według kategorii jest zapisywany w dotychczasowych metrykach maksymalnie co sześć godzin, po zgodzie Guard. GUI pokazuje czas pomiaru. Migawki odróżniają wielkość indeksów od tabel. Nie przypisujemy bajtów kursorom backfillu bez pomiaru. Dane grafu, harmonogram retencji i limity bez zmian. Testy aplikacji 218/218 i build TypeScript/Vite przechodzą. Pomiar produkcyjny po aktualizacji nie został wykonany. Kolejny krok: A5.
+
+## A5 · diagnostyka jakości
+
+Mikrus: rejestr bazowy EU FSF miał 1850 pozycji, OFAC 10146, a dx_changes zero rekordów. Integracja świadomie indeksuje udokumentowane zmiany po bazowym imporcie, więc nie wygenerowano sztucznych zdarzeń ani krawędzi Sankcje. Sześć zadań AGSI ma ręczny hold tylko dla historii, 24 ENTSO-E pozostają w pauzie. Stary wpis statusu `fred` miał jedną porażkę i żadnego sukcesu, bieżące źródła mają ID poszczególnych szeregów. Nie usuwano historycznego statusu ani nie zmieniano poprawnych adapterów na podstawie wpisu bez zachowanej odpowiedzi.
+
+Jedno zadanie cluster nadal miało started 08:00:15 UTC przy kolejnych udanych zadaniach. Agent odzyskuje wygasłe wykonania cluster pod własną blokadą tick, ponawia spod zachowanego kursora i po trzech wykonaniach oznacza błąd. Inne rodzaje zadań pozostają poza tym odzyskiem. Nowe rewizje pomiarów otrzymują REVISES do starszego odczytu, zachowane historyczne krawędzie zostają w bazie. Etykieta nowego węzła zawiera serię, okres i wartość. Testy aplikacji 218/218 i build. Następny krok: B1–B4, trwały katalog z kursorem i kolejką dirty.

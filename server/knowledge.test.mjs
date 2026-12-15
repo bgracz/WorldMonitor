@@ -49,8 +49,8 @@ test('incremental observations, replay and source revisions',()=>{
   knowledge.live(20,sampleTime+1000);
   assert.equal(db.prepare('SELECT count(*) n FROM kg_observations').get().n,3);
   assert.equal(db.prepare('SELECT count(*) n FROM kg_observations WHERE current=0').get().n,1);
-  assert.equal(db.prepare("SELECT count(*) n FROM kg_relations WHERE type='CONTRADICTS'").get().n,1);
-  assert.equal(db.prepare("SELECT count(*) n FROM kg_relations WHERE status='sporna'").get().n,1);
+  assert.equal(db.prepare("SELECT count(*) n FROM kg_relations WHERE type='REVISES'").get().n,1);
+  assert.equal(db.prepare("SELECT count(*) n FROM kg_relations WHERE status='sporna'").get().n,0);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
   close();
 });

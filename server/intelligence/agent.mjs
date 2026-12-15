@@ -511,6 +511,12 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     running=true;
     try {
       const t=now();
+      // This tick holds the exclusive local agent lock. A cluster lease this old
+      // cannot belong to another active tick, and clustering uses a durable cursor.
+      db.prepare(`UPDATE intel_jobs SET state=CASE WHEN attempts<3 THEN 'waiting' ELSE 'failed' END,
+        due=?,finished=CASE WHEN attempts<3 THEN NULL ELSE ? END,
+        started=NULL,error='wygasłe wykonanie grupowania'
+        WHERE kind='cluster' AND state='running' AND started<=?`).run(t,t,t-5*60_000);
       if(t-lastPrune>6*HOUR){memory.prune(t,retention);router.prune(t);lastPrune=t;}
       await router.reconcile();
       if(scheduler)plan(t);

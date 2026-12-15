@@ -18,7 +18,7 @@ export function knowledgeFromHash(hash:string) {
 }
 const relationNames:Record<string,string>={LOCATED_IN:'Lokalizacja',PART_OF:'Część',MENTIONED_IN:'Wzmianka',OBSERVED_FOR:'Dotyczy pomiaru',
   RELATED_TO:'Powiązanie tematyczne',PRECEDES:'Następstwo w czasie',SAME_TOPIC:'Wspólny temat',EXPOSED_TO:'Ekspozycja',DEPENDS_ON:'Zależność definicyjna',
-  SUPPORTS:'Wsparcie dowodowe',CONTRADICTS:'Rozbieżność dowodów'};
+  SUPPORTS:'Wsparcie dowodowe',CONTRADICTS:'Rozbieżność dowodów',REVISES:'Rewizja pomiaru'};
 const entityNames:Record<string,string>={COUNTRY:'Państwo',REGION:'Region',CITY:'Miasto',LOCATION:'Lokalizacja',ORGANIZATION:'Organizacja',
   COMPANY:'Spółka',SECTOR:'Sektor',COMMODITY:'Surowiec',MARKET_INSTRUMENT:'Instrument',ECONOMIC_INDICATOR:'Wskaźnik',PORT:'Port',
   TRANSPORT_ROUTE:'Trasa',INFRASTRUCTURE:'Infrastruktura',EVENT_GROUP:'Grupa zdarzeń',EVENT:'Zdarzenie',TOPIC:'Temat',OBSERVATION:'Odczyt',CLAIM:'Twierdzenie'};

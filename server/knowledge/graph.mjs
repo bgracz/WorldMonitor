@@ -149,21 +149,15 @@ export function buildGraph(db,{windows=graphLimits.windows}={}) {
     const newer=get(findPrevious+' AND period_start>? ORDER BY period_start ASC LIMIT 1',...series,item.ts);
     const current=!same||item.fetched!==null&&(same.fetched_at===null||item.fetched>=same.fetched_at);
     if(same&&current)run('UPDATE kg_observations SET current=0 WHERE id=?',same.id);
-    entity(node('OBSERVATION',id,item.value+' '+item.unit,{country:item.entity.country}),now);
+    entity(node('OBSERVATION',id,item.entity.name+' · '+new Date(item.ts).toISOString().slice(0,10)+' · '+item.value+' '+item.unit,{country:item.entity.country}),now);
     run('INSERT INTO kg_observations VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,target,item.source,item.metric,item.value,item.unit,
       item.currency,item.frequency,item.ts,item.end,item.fetched,item.fetched,now,ev,item.quality,VERSION,Number(current),same?.id??null);
     relation(id,target,'OBSERVED_FOR',[ev],now,{from:item.ts,to:item.end,units:true,reason:'Odczyt źródłowy przypisany do zdefiniowanego szeregu.'});
+    if(same&&current)relation(id,same.id,'REVISES',[ev,same.evidence],now,{from:item.ts,to:item.end,units:true,
+      reason:'Nowsza wersja odczytu tego samego źródła, szeregu i okresu.',mechanism:'revised-source-reading'});
     if(!item.domain){
     const claim=entity(node('CLAIM',key('claim',id),'Odczyt · '+item.entity.name+' · '+item.value+' '+item.unit),now);
     relation(id,claim,'SUPPORTS',[ev],now,{from:item.ts,to:item.end,units:true,reason:'Opublikowana wartość źródłowa wspiera to twierdzenie o odczycie.'});
-    if(same&&current) {
-      const oldClaim=key('claim',same.id);
-      if(get('SELECT id FROM kg_entities WHERE id=?',oldClaim)) {
-        relation(id,oldClaim,'CONTRADICTS',[ev,same.evidence],now,{from:item.ts,to:item.end,units:true,
-          reason:'Źródło zrewidowało odczyt tego samego szeregu i okresu.',mechanism:'revised-source-reading'});
-        relation(same.id,oldClaim,'SUPPORTS',[ev],now,{polarity:'oppose',units:true,reason:'Nowszy odczyt tego samego szeregu podważa poprzedni.'});
-      }
-    }
     const before=(first,second)=>relation(first.id,second.id,'PRECEDES',[first.evidence,second.evidence],now,{
       origin:'deterministic',temporal:true,units:true,from:first.period_start,to:second.period_end,
       reason:'Wcześniejszy rozłączny okres pomiaru tego samego szeregu.'});
