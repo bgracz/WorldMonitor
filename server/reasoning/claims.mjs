@@ -38,6 +38,14 @@ export function renderClaim(operation,facts,cutoff){
     return 'Materiały „'+a.label+'” i „'+b.label+'” różnią się w przypisanym fakcie. Rozbieżność wymaga sprawdzenia u wydawców.';
   }
   if(facts.length!==1)return null;
+  if(operation==='zależność-statystyczna'&&a.kind==='statistical-association'){
+    if(!knownPeriod(a)||a.periodEnd>cutoff||!['pearson','spearman'].includes(a.method)||
+      !Number.isFinite(a.coefficient)||Math.abs(a.coefficient)>1||!Number.isSafeInteger(a.lag)||
+      !Number.isSafeInteger(a.sample)||a.sample<2||!Number.isFinite(a.adjusted)||a.adjusted<0||a.adjusted>.05)return null;
+    return a.label+' · korelacja '+a.method+' dla pierwszych różnic. Współczynnik poza próbą odkrywania '+
+      number(a.coefficient)+' · liczba par '+number(a.sample)+' · przesunięcie '+number(a.lag)+' okresów · '+interval(a)+
+      '. Wynik opisuje współzmienność w badanym okresie.';
+  }
   if(operation==='materiał'&&a.kind==='source-report'){
     return 'Źródło '+a.source+' podaje materiał „'+a.label+'”'+(a.published?' z datą publikacji '+date(a.published):'')+'.';
   }

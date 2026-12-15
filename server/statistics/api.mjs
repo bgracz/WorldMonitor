@@ -101,7 +101,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
   if(!def)return null;
   if(path==='stat-context'){
     if(!flags.reasoning)return {enabled:false,flags};
-    return {enabled:true,...reasoningPacket(db,{entity:def.target,cutoff:now})};
+    return {enabled:true,...reasoningPacket(db,{entity:def.target,cutoff:now,statisticalEvidence:flags.statisticalEvidence})};
   }
   if(path==='stat-profile'){
     if(!row)return null;

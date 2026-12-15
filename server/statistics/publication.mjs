@@ -49,17 +49,26 @@ export function publishRelationships(db,graph,{family,a,b,result,now}){
   }
 }
 
-export function publishedAssociations(db,cutoff){
-  const rows=db.prepare(`SELECT p.*,t.result FROM si_publication p JOIN si_trial t USING(family,a,b)
+export function publishedAssociations(db,cutoff,scope=()=>true){
+  const rows=db.prepare(`SELECT p.*,t.result,n.name,
+    x.configuration configurationA,y.configuration configurationB
+    FROM si_publication p JOIN si_trial t USING(family,a,b)
+    JOIN kg_entities n ON n.id=p.id
     JOIN kg_relations ra ON ra.id=p.edge_a JOIN kg_relations rb ON rb.id=p.edge_b
-    WHERE p.created BETWEEN ? AND ? ORDER BY p.created DESC,p.id LIMIT 8`).all(cutoff-30*DAY,cutoff);
-  return rows.flatMap(row=>{
+    JOIN si_catalog x ON x.series=p.a JOIN si_catalog y ON y.series=p.b
+    WHERE p.created BETWEEN ? AND ? ORDER BY p.created DESC,p.id LIMIT 24`).all(cutoff-30*DAY,cutoff);
+  const findings=[];
+  for(const row of rows){
+    if(findings.length>=2)break;
+    if(!scope([row.configurationA,row.configurationB].map(x=>JSON.parse(x))))continue;
     const proof=JSON.parse(row.proof);
     const result=JSON.parse(row.result);
     const test=result.tests.find(t=>t.method===row.method&&t.lag===row.lag);
+    const maxAge={daily:30,weekly:90,monthly:180}[result.frequency];
+    if(test?.status!=='VALIDATED'||test.admission?.reason!=='passed'||!maxAge||
+      test.validation.last<cutoff-maxAge*DAY)continue;
     const evidence=verifiedProof(db,proof,cutoff);
-    if(evidence.length!==proof.length||test?.status!=='VALIDATED'||test.admission?.reason!=='passed')return [];
-    return [{...row,result,test,evidence}];
-  });
+    if(evidence.length===proof.length)findings.push({...row,result,test,evidence});
+  }
+  return findings;
 }
-

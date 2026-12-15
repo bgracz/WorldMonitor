@@ -7,7 +7,9 @@ import { SmartSchedule,type Scheduler,type Selection,type BatchStats } from './s
 type NumericSource={value:string;unit:string;scale:number;context:string};
 type Reliability={days:number;full:number;normalized:number;partial:number;rejected:number;firstFull:number;first:number;retry:number;recovered:number;
   valid:number;sections:number;briefOk:number;briefs:number;usefulCost:number;lostCost:number;unknownCost:number;input:number;output:number;reasoning:number;elapsed:number;timed:number;
-  timeline:{at:number;total:number;full:number;normalized:number;partial:number}[];errors:Record<string,number>};
+  timeline:{at:number;total:number;full:number;normalized:number;partial:number}[];errors:Record<string,number>;
+  withStatisticalEvidence:number;withAssociation:number;evidencedFindings:number;hypotheses:number;measuredCalls:number;
+  skips:{reason:string|null;n:number}[]};
 type Diagnostic={contract?:string;step?:string;issue?:string;path?:string;expected?:string;actual?:number|string;pack?:string;normalizations?:string[];issues?:Diagnostic[];phase?:string;http?:number;code?:string;limitSource?:string;providerName?:string;
   providerCode?:string;description?:string;retryAfter?:number;finish?:string;section?:string;refs?:string;group?:string;number?:string;unit?:string;scale?:number;context?:string;validator?:string;cause?:string;
   contextBytes?:number;wireBytes?:number;maxTokens?:number;evidenceCount?:number;graphFacts?:number;
@@ -190,6 +192,12 @@ function ReliabilityPanel({items}:{items:Reliability[]}){
         ['Całe poprawne sekcje',percent(x.valid,x.sections)],['Briefingi · użyteczne',x.briefOk+' / '+x.briefs],
         ['Koszt użytecznych',usd(x.usefulCost)],['Koszt odrzuconych',usd(x.lostCost)],['Śr. czas',x.timed?ms(Math.round(x.elapsed/x.timed)):'—'],
         ['Tokeny wej. / wyj. / w tym reasoning',[x.input,x.output,x.reasoning].map(v=>number.format(v)).join(' / ')]]}/>
+      <h4>Dowody w zaakceptowanych sekcjach</h4>
+      <Metrics rows={[['Wywołania z telemetrią',x.measuredCalls],['Odczyt lub wynik statystyczny',x.withStatisticalEvidence],
+        ['Zwalidowane powiązanie',x.withAssociation],['Ustalenia z odwołaniem',x.evidencedFindings],['Hipotezy',x.hypotheses]]}/>
+      <h4>Zachowane przyczyny pominięcia zadań</h4>
+      {x.skips.length?<ul>{x.skips.map(s=><li key={s.reason}>{s.reason??'Nieokreślona'} · {s.n}</li>)}</ul>:<p>Brak zachowanych pominięć.</p>}
+      <p className="intel-note">Historia pominięć obejmuje okres retencji zadań. Odwołania mierzą wykorzystanie dowodów w odpowiedzi.</p>
       <h4>Użyteczne odpowiedzi w czasie · pełne i częściowe</h4>
       <div className="br-trend">{x.timeline.map(d=><div key={d.at} title={when(d.at)}>
         <span>{when(d.at)}</span><meter min={0} max={d.total||1} value={d.full+d.normalized+d.partial}/><b>{d.total? (d.full+d.normalized+d.partial)+' / '+d.total:'—'}</b>

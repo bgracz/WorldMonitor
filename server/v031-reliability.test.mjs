@@ -69,3 +69,16 @@ for(const output of ['Termin wyborów został ustalony na maj 2029 r.','Kandydac
     assert.throws(()=>send([point(output,[id2])],[{id:id2,fact:official}]),{code:'brak-podstawy'});
   });
 }
+
+test('Structured statistical claims use only the independent validation result and its dates',()=>{
+  const cutoff=Date.UTC(2026,11,15);
+  const evidence={id:'F'+'a'.repeat(20),entity:'economic:a',source:'GlobalPulse Statistical Intelligence',
+    indexed:cutoff,label:'Seria A ↔ Seria B',kind:'statistical-association',method:'pearson',coefficient:.57,
+    sample:84,lag:-1,period:Date.UTC(2026,8,1),periodEnd:Date.UTC(2026,11,1),adjusted:.003};
+  const rendered=renderClaim('zależność-statystyczna',[evidence],cutoff);
+  assert.match(rendered,/0,57/);
+  assert.match(rendered,/poza próbą/);
+  assert.equal(renderClaim('zależność-statystyczna',[{...evidence,adjusted:.051}],cutoff),null);
+  assert.equal(renderClaim('zależność-statystyczna',[{...evidence,periodEnd:cutoff+1}],cutoff),null);
+  assert.equal(renderClaim('pomiar',[evidence],cutoff),null);
+});

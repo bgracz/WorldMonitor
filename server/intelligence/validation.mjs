@@ -1,7 +1,7 @@
 import {unsupported} from './quality.mjs';
 import {unsupportedQuantity} from './numbers.mjs';
 import {contract} from './contracts.mjs';
-import {claimOptions,factRef,renderClaim} from '../reasoning/claims.mjs';
+import {factRef,renderClaim} from '../reasoning/claims.mjs';
 export const redact=value=>String(value??'').replace(
   /\b(?:sk-[a-z0-9_-]{10,}|gsk_[a-z0-9_-]{10,}|AIza[a-z0-9_-]{16,}|Bearer\s+[^\s,;]+|(?:api[_ -]?key|token|password|hasło)\s*[:=]\s*[^\s,;]+)/giu,'[ukryte]'
 );
@@ -174,7 +174,7 @@ export function validatePoints(value,evidence,spec,at,normalizations,partial=tru
         if(spec.structured){
           const facts=row.refs.map(id=>evidence.find(e=>e.id===id)?.fact);
           if(facts.some((f,i)=>!f||f.id!==row.refs[i]||!factRef.test(f.id)))throw fail('błędne-odwołania',{section});
-          const text=claimOptions[section].includes(row.text)?renderClaim(row.text,facts,at):null;
+          const text=spec.options[section].includes(row.text)?renderClaim(row.text,facts,at):null;
           if(!text)throw fail('brak-podstawy',{section,cause:'zakres-faktu-lub-operacji'});
           output[section].push({text,refs:row.refs,operation:row.text});
         }else{

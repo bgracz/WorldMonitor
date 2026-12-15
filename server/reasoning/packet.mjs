@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {publishedAssociations} from '../statistics/publication.mjs';
 import {DAY} from '../statistics/policy.mjs';
 
 export const PACK_VERSION='reasoning-v1';
@@ -70,7 +71,7 @@ const mentionsName=(question,config)=>{
     config.target==='fred:DCOILWTICO'&&/\bwti\b/i.test(question);
 };
 
-export function reasoningPacket(db,{scope,entity,groups=[],question='',cutoff=Date.now(),overview=false,weekly=false}={}){
+export function reasoningPacket(db,{scope,entity,groups=[],question='',cutoff=Date.now(),overview=false,weekly=false,statisticalEvidence=false}={}){
   const subjects=[...new Set([scope,...groups.map(g=>g.id)].filter(safeId))].slice(0,5).map(x=>'group:'+x);
   const related=db.prepare(`SELECT e.*,e.id AS proof,n.id,n.name FROM kg_mentions m
     JOIN kg_entities n ON n.id=m.entity JOIN kg_evidence e ON e.id=m.evidence
@@ -140,9 +141,22 @@ export function reasoningPacket(db,{scope,entity,groups=[],question='',cutoff=Da
       }
     }
   }
+  const associations=statisticalEvidence?publishedAssociations(db,cutoff,configs=>overview||configs.some(cfg=>
+    anchors.has(cfg.target)||mentionsName(question,cfg))).flatMap(item=>{
+    const {test,result}=item;
+    const link=url(item.evidence.at(-1)?.url);
+    if(!link)return [];
+    return [{id:factId(item.id,item.target_a,'statistical-association'),evidence:item.id,entity:item.target_a,
+      predicate:'statistical-association',kind:'statistical-association',label:item.name,detail:'Zwalidowane powiązanie statystyczne',
+      source:'GlobalPulse Statistical Intelligence',url:link,indexed:item.created,scope:'wynik statystyczny',
+      period:test.validation.first,periodEnd:test.validation.last,method:test.method,lag:test.lag,
+      frequency:result.frequency,transformation:result.transformation,coefficient:test.validation.r,
+      sample:test.validation.n,adjusted:test.admission.adjusted,knowledgeId:item.id,proofs:item.evidence.length,
+      limits:result.limitations}];
+  }):[];
   const unique=new Map();
   const materials=new Set();
-  for(const f of [...statistics,...opposing,...reports,...historical]){
+  for(const f of [...associations,...statistics,...opposing,...reports,...historical]){
     const signature=f.fingerprint||f.evidence;
     if(unique.size>=14)break;
     if(unique.has(f.id)||materials.has(signature))continue;
@@ -152,11 +166,11 @@ export function reasoningPacket(db,{scope,entity,groups=[],question='',cutoff=Da
   const facts=[...unique.values()];
   const assessment=assessEvidence(facts);
   const aligned=links.filter(link=>link.supports.every(id=>unique.has(id))).slice(0,5);
-  const useful=facts.some(f=>f.comparison?.previous)||aligned.length>0||assessment.issues.length>0;
+  const useful=facts.some(f=>f.comparison?.previous||f.kind==='statistical-association')||aligned.length>0||assessment.issues.length>0;
   return {version:PACK_VERSION,cutoff,question,facts,entities:[...anchors].map(([id,name])=>({id,name})),
     changes:statistics.filter(f=>f.comparison.change!==null&&unique.has(f.id)).map(f=>f.id),
     historical:historical.filter(f=>unique.has(f.id)).map(f=>f.id),
-    ...assessment,links:aligned,useful,opposing:opposing.filter(f=>unique.has(f.id)).map(f=>f.id),
+    ...assessment,links:aligned,useful,associations,statisticalEvidence,opposing:opposing.filter(f=>unique.has(f.id)).map(f=>f.id),
     alternatives:aligned.length?['Wspólna encja może występować w niezależnych kontekstach.']:[],
     gaps:[...(!useful?['Brak zweryfikowanego odniesienia, odchylenia lub nowego powiązania.']:[]),
       ...(assessment.knownOrigins.length<2?['Brak dwóch potwierdzonych niezależnych źródeł.']:[])],

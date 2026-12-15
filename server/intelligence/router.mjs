@@ -134,7 +134,8 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
     }
   }
   function build(task,question,evidence,recent,groups,compact=false,retryReason=null,structured=false) {
-    const spec=contract(groups?'batch':task,{structured,retryReason});
+    const statistics=structured&&(groups?.flatMap(g=>g.evidence)??evidence).some(e=>e.fact?.kind==='statistical-association');
+    const spec=contract(groups?'batch':task,{structured,retryReason,statistics});
     const repair={
       'błędny-json':'Zwróć dokładnie jeden obiekt JSON bez otoczki i komentarzy.',
       'błędny-schemat':'Uwzględnij wszystkie wymagane klucze i minima tablic.',
@@ -285,9 +286,21 @@ export function makeRouter(db,{env=process.env,fetcher=fetch,now=Date.now,jitter
       if(cost>payload.amount||usage.output>payload.prepared.maxTokens)throw fail('koszt-lub-tokeny-poza-rezerwacją');
       const elapsed=now()-t, status=rejected.length||issues.length?'częściowa':'ok';
       const quality=status==='częściowa'?'partial':normalizations.length?'normalized':'full';
+      const accepted=payload.batch?results:[{result,evidence:payload.evidence}];
+      const findings={evidenced:0,hypotheses:0,measurements:0,associations:0};
+      for(const doc of accepted){
+        const byId=new Map(doc.evidence.map(e=>[e.id,e.fact?.kind]));
+        for(const [section,points] of Object.entries(doc.result))for(const point of points){
+          const kinds=point.refs.map(ref=>byId.get(ref));
+          findings.evidenced+=Number(point.refs.length>0);
+          findings.hypotheses+=Number(section==='hypotheses');
+          findings.measurements+=Number(kinds.includes('measurement'));
+          findings.associations+=Number(kinds.includes('statistical-association'));
+        }
+      }
       budget.settle(id,{status,cost,usage,stage,elapsed,acceptedGroups:payload.batch?results.length:kind==='event'?1:null,
         quality,retryOf,sectionsOk,sectionsTotal,
-        diagnostic:{...diag(),step:'accepted',issues:issues.slice(0,6),sectionsOk,sectionsTotal,phase:'generacja',http,providerName:safe(body.provider,80),finish:'stop',groups:rejected.length?rejected:undefined}},now());
+        diagnostic:{...diag(),findings,step:'accepted',issues:issues.slice(0,6),sectionsOk,sectionsTotal,phase:'generacja',http,providerName:safe(body.provider,80),finish:'stop',groups:rejected.length?rejected:undefined}},now());
       budget.set('backoff',null);
       if(kind==='test')budget.set('tested',fingerprint);
       return {id,result,quality,contract:payload.spec.version,omitted:issues.map(i=>i.path),results,batchIds,rejected,model:MODEL,provider:PROVIDER,elapsed,cost,usage,stage,evidenceCount:payload.prepared.evidenceCount};

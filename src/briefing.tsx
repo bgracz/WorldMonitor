@@ -13,6 +13,7 @@ type Report={
   comparison?:{end:number;id:string;title:string};updates:string[];changes:string[];retrospective:boolean;
   reasoning?:{statistical:{ref:string;label:string;unit:string;value:number;period:number;change:number|null;
     previous?:{period:number};baseline:number;anomaly:string|null;qualification:string}[];
+    associations?:{id:string;label:string;knowledgeId:string;coefficient:number;method:string;sample:number;lag:number}[]|null;
     links:{supports:string[]}[];issues:{kind:string;facts:string[]}[];gaps:string[]}
 };
 export const labels={rules:'Raport deterministyczny',partial:'Częściowa analiza AI',full:'Pełna analiza AI',normalized:'Analiza AI po normalizacji'};
@@ -62,7 +63,9 @@ export function Briefing({doc,sources}:{doc:IntelDocument;sources:ReactNode}){
       <small>Mediana {fmt.format(x.baseline)} {x.unit} · {x.qualification}
         {x.change!=null&&x.previous&&<> · Zmiana {fmt.format(x.change)} {/^(%|percent)$/.test(x.unit)?'p.p.':x.unit} względem {date(x.previous.period)}</>}
         {x.anomaly&&' · Odchylenie statystyczne'}</small>
-    </p>)}{s.reasoning.links.map(x=><p key={x.supports.join(' ')}>Wspólna encja w materiałach {x.supports.map(cite)}. Wpływ nieustalony.</p>)}
+    </p>)}{s.reasoning.associations?.length?s.reasoning.associations.map(x=><p key={x.id}>
+      <a href={knowledgeHref(x.knowledgeId)}>{x.label}</a> · {x.method} · r {fmt.format(x.coefficient)} · {x.sample} par · przesunięcie {x.lag} okresów
+    </p>):s.reasoning.associations&&<p>Brak dostępnych zwalidowanych powiązań statystycznych w materiale raportu.</p>}{s.reasoning.links.map(x=><p key={x.supports.join(' ')}>Wspólna encja w materiałach {x.supports.map(cite)}. Wpływ nieustalony.</p>)}
       {s.reasoning.issues.map(x=><p key={x.facts.join(' ')}>Rozbieżność do sprawdzenia {x.facts.map(cite)}</p>)}
       {s.reasoning.gaps.map(gap=><p key={gap}>{gap}</p>)}</>] as [string,ReactNode]]:[]),
     ['Powiązania między domenami',s.connections.length?s.connections.map(c=><p key={c.name}><strong>{c.name}</strong> · {c.type} · jakość dowodów {c.status}<br/>

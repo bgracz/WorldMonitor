@@ -142,7 +142,7 @@ test('Publication is transactional, versioned and gated by retained point-in-tim
     const proofs=[1,2,3].map(i=>graph.evidence({source:'official',url:'https://example.com/data',title:'Odczyt '+i,
       kind:'measurement',quality:90,indexed:i===3?asOf+1:split,precision:'day'}));
     const family=openDiscovery(db).schedule([[a,b]],split,asOf);
-    const result={status:'VALIDATED',asOf,transformation:'first-difference',tests:[{
+    const result={status:'VALIDATED',asOf,frequency:'daily',transformation:'first-difference',tests:[{
       status:'VALIDATED',method:'pearson',lag:0,admission:{reason:'passed'},
       discovery:{first:start,evidence:[proofs[0]]},validation:{last:asOf,r:.9,evidence:[proofs[1]]}
     }]};

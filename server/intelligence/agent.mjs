@@ -91,13 +91,13 @@ export function createAgent(store,{now=Date.now,fetcher,env=process.env,auto=tru
     if(!flags.reasoning||spec.packet)return spec;
     if(spec.kind==='brief'){
       if(!flags.briefing)return spec;
-      try{return briefingPacket(db,spec);}
+      try{return briefingPacket(db,spec,flags.statisticalEvidence);}
       catch{return {...spec,packet:{useful:false,error:true,gaps:['Brak gotowego materiału analitycznego.']}};}
     }
     let packet;
     try {
       packet=reasoningPacket(db,{scope:spec.scope,groups:spec.sections?.group,
-        question:spec.job.payload.question??spec.title,cutoff:at});
+        question:spec.job.payload.question??spec.title,cutoff:at,statisticalEvidence:flags.statisticalEvidence});
     }catch{
       packet={version:'reasoning-v1',cutoff:at,facts:[],useful:false,error:true,gaps:['Brak gotowego materiału analitycznego.']};
     }
