@@ -3,7 +3,7 @@ import {DAY} from './policy.mjs';
 export const dependenceVersion='paired-differences-block-permutation-v2';
 const minSample=48, blockSize=8, permutations=999;
 export const minimumPairedPeriods=2*(minSample+2)+blockSize;
-const holdoutGap={daily:blockSize*DAY,weekly:blockSize*7*DAY,monthly:blockSize*28*DAY};
+export const holdoutGap={daily:blockSize*DAY,weekly:blockSize*7*DAY,monthly:blockSize*28*DAY};
 const supported=new Set(['daily','weekly','monthly']);
 const methods=['pearson','spearman'];
 const offsets=[0,-1,1];

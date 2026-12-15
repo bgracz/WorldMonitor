@@ -93,3 +93,9 @@ Playwright/Chromium w 1440×900 i 390×844, izolowany serwer Express i dane test
 ## D7 · historia pracy Statistical Discovery
 
 Zamknięcie rodziny zatwierdza w tej samej transakcji dzienny agregat par, rzeczywiście obliczonych testów i wyników, w tym niedostatecznej historii i rozdzielczości. GUI pokazuje ostatnie 30 zachowanych dni. Rodziny bez wcześniejszego pomiaru nie otrzymują wstecznie zer. 20/20 testów katalogu/zależności. Następny krok: odbiór limitów API, odtworzenia i wycofania po pełnym zestawie zmian.
+
+## F · odbiór ponownego odtworzenia i HTTP
+
+O 18:37 CET potwierdzono produkcję `9414fd2`, 305,9 MiB cgroup, CPUQuota 70%, MemoryHigh/Max 448/512 MiB, 0 restartów i OOM kill. SQLite 803,9 MiB, wal 1,10 MiB, wolne 2030 MiB z kopią roboczą. Powtórna próba rejestru zakończyła się błędem braku referencji w pakiecie testowym. Wznowiono z istniejącym plikiem referencyjnym i tymi samymi limitami. Podłączono kolejny test HTTP i rollbacku w `gp-v0311-http-review` po zaliczeniu `gp-v0311-final-retry`. Nie użyto produkcyjnych poświadczeń i nie uruchomiono źródeł. Test HTTP ma oddzielny limit 256 MiB i CPU 25%.
+
+W zbiorze referencyjnym porównano Pearson i Spearman z SciPy, w tym remisy rang. Test kontraktu `facts-v3` przechodzi pełne lokalne renderowanie i walidację cytatu odwołującego się do okresu walidacji. Świeża kopia dla rollout potrzebuje ok. 804 MiB plus WAL i zapas. Przy 2030 MiB wolnych nowa pełna kopia naruszyłaby próg rezerwy 1500 MiB. Żadnej kopii nie usuwano. Następny krok: zebrać wyniki obu jednostek, wyjaśnić ewentualne regresje oraz zapisać osobne decyzje dla rollout A/B, odkrywania i publikacji.

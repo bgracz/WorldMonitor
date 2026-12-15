@@ -76,6 +76,13 @@ test('Structured statistical claims use only the independent validation result a
     indexed:cutoff,label:'Seria A ↔ Seria B',kind:'statistical-association',method:'pearson',coefficient:.57,
     sample:84,lag:-1,period:Date.UTC(2026,8,1),periodEnd:Date.UTC(2026,11,1),adjusted:.003};
   const rendered=renderClaim('zależność-statystyczna',[evidence],cutoff);
+  const spec=contract('analyst',{structured:true,statistics:true});
+  assert.equal(spec.version,'analyst-facts-v3');
+  const response={interpretation:[{text:'zależność-statystyczna',refs:[evidence.id]}],hypotheses:[],
+    uncertainties:[{text:'ograniczenie',refs:[evidence.id]}]};
+  const validated=validatePoints(response,[{id:evidence.id,fact:evidence}],spec,cutoff,[]);
+  assert.equal(validated.result.interpretation[0].text,rendered);
+  assert.ok(!contract('analyst',{structured:true}).options.interpretation.includes('zależność-statystyczna'));
   assert.match(rendered,/0,57/);
   assert.match(rendered,/poza próbą/);
   assert.equal(renderClaim('zależność-statystyczna',[{...evidence,adjusted:.051}],cutoff),null);

@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {adjustFamily,assessPair,dependenceVersion,minimumPairedPeriods} from './dependence.mjs';
+import {adjustFamily,assessPair,dependenceVersion,minimumPairedPeriods,holdoutGap} from './dependence.mjs';
 import {DAY} from './policy.mjs';
 import {historyReader} from './history.mjs';
 import {buildGraph} from '../knowledge/graph.mjs';
@@ -152,14 +152,15 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false,publicatio
     const chosen=[exploration,contextual].filter(Boolean);
     const from=Math.max(profile.first,...chosen.map(b=>b.profile.first));
     const end=Math.min(profile.last,...chosen.map(b=>b.profile.last));
-    const split=Math.floor(from+(end-from)*.50),asOf=Math.floor(now/DAY)*DAY;
-    if(chosen.length&&end>from) schedule(chosen.map(b=>[row.series,b.id]),split,asOf);
+    const split=Math.floor(from+(end-from-holdoutGap[a.frequency])/2),asOf=Math.floor(now/DAY)*DAY;
+    const enough=split>from&&split<asOf;
+    if(chosen.length&&enough)schedule(chosen.map(b=>[row.series,b.id]),split,asOf);
     // Schedule stores frozen inputs first. Retrying after a crash is idempotent.
     transaction(db,()=>{
       if(exploration)advancePeer.run(row.series,exploration.id);
       advance.run(row.series,cursor.round,now+window);
     });
-    return Number(chosen.length>0&&end>from);
+    return Number(chosen.length>0&&enough);
   }
   let next=0;
   function tick(now){

@@ -23,6 +23,10 @@ test('Correlation matches reference values and handles ties and zero variance',(
   assert.equal(pearson([1,1,1],[1,2,3]),null);
   assert.equal(spearman([1,1,3,4],[4,4,2,0]),-1);
   assert.ok(Math.abs(spearman([1,2,3,4],[4,1,3,2])+.4)<1e-12);
+  // Independently calculated with scipy.stats.pearsonr and spearmanr, including ties.
+  const a=[1,1,3,7,9,10],b=[2,4,1,6,6,4];
+  assert.ok(Math.abs(pearson(a,b)-.6376373917039128)<1e-12);
+  assert.ok(Math.abs(spearman(a,b)-.49259218307188896)<1e-12);
   const adjusted=adjustFamily([0,.01,undefined]);
   assert.equal(adjusted[0],0);
   assert.ok(Math.abs(adjusted[1]-.0275)<1e-12);

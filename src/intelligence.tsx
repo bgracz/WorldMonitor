@@ -19,7 +19,7 @@ const sourceKind:Record<string,string>={official:'Dane urzędowe',multiple:'Wiel
 const jobName:Record<string,string>={cluster:'Przetwarzanie źródeł',rank:'Selekcja wydarzeń',event:'Analiza wydarzenia',brief:'Briefing',
   country:'Analiza obszaru',connections:'Szukanie powiązań',pair:'Analiza powiązania',analyst:'Pytanie użytkownika',region:'Aktualizacja regionów'};
 const jobState:Record<string,string>={done:'Zakończone',failed:'Błąd',running:'W toku',waiting:'W kolejce',skipped:'Pominięte'};
-export type Evidence={id:string;key?:string;title:string;url:string;source:string;detail:string;ts:number;verification:string;lat?:number|null;lon?:number|null;origins?:{source:string;url:string}[]};
+export type Evidence={id:string;key?:string;title:string;url:string;source:string;detail:string;ts:number;verification:string;fact?:{kind:string;knowledgeId?:string};lat?:number|null;lon?:number|null;origins?:{source:string;url:string}[]};
 type Statement={text:string;refs:string[]};
 export type Group={id:string;title:string;cat:Category;country:string;region:string;first:number;last:number;updated:number;score:number;level:number;
   rationale:string;verification:string;evidence:Evidence[];revision:string;articles:number;independent:number;event_key:string;lat:number|null;lon:number|null};
@@ -65,6 +65,8 @@ function ListSources({rows,showMap}:{rows:Evidence[];showMap?:(key:string)=>void
     <span className="intel-evidence-id">{x.id||'E'+(i+1)}</span><div><SafeLink url={x.url}>{x.title} <ArrowRight size={12}/></SafeLink>
       <small>{sourceKind[x.verification]||x.verification} · {x.source} · {stamp.format(x.ts)}</small>
       {x.detail&&<p>{x.detail}</p>}
+      {x.fact?.kind==='statistical-association'&&x.fact.knowledgeId&&
+        <a href={knowledgeHref(x.fact.knowledgeId)}>Wynik statystyczny i dowody w grafie</a>}
       {!!x.origins?.length&&<div className="intel-origin-links">{x.origins.map((o,i)=><SafeLink key={i} url={o.url}>{o.source}</SafeLink>)}</div>}
     </div>{x.key&&x.lat!=null&&showMap&&<button className="outline" aria-label="Pokaż źródło na mapie" onClick={()=>showMap(x.key!)}><Crosshair size={13}/></button>}
   </li>)}</ul>;
