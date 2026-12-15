@@ -1,4 +1,4 @@
-import {openCatalog} from './catalog.mjs';
+import {catalogProfileFacets,openCatalog} from './catalog.mjs';
 import {createHash} from 'node:crypto';
 import {catalog,DAY,dimensions,STAT_VERSION} from './policy.mjs';
 import {historyReader,HISTORY_DAYS,qualify,methodQualifications} from './history.mjs';
@@ -26,6 +26,7 @@ export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
   const trim=db.prepare(`DELETE FROM si_signals WHERE id IN (SELECT id FROM si_signals WHERE observed<? ORDER BY observed LIMIT 64)`);
   let cursor=0,next=0,lane=0,profileLane=0;
   const registry=dynamic?openCatalog(db):null;
+  const updateFacets=dynamic?catalogProfileFacets(db):null;
   const previousProfile=dynamic?db.prepare('SELECT payload FROM si_profile_history WHERE series=? ORDER BY day DESC LIMIT 1'):null;
   const saveProfile=dynamic?db.prepare(`INSERT INTO si_profile_history VALUES(?,?,?,?)
     ON CONFLICT(series,day) DO UPDATE SET stamp=excluded.stamp,payload=excluded.payload`):null;
@@ -44,7 +45,7 @@ export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
     if(!def)return 0;
     const existing=state.get(def.id);
     const input=revisions.get(...dimensions.map(k=>def[k]??null),now-HISTORY_DAYS*DAY,now,now,now,now,now);
-    const revision=[STAT_VERSION,registry?'dynamic-v5':'legacy',input.n,input.ordinal,input.time].join(':');
+    const revision=[STAT_VERSION,registry?'dynamic-v6':'legacy',input.n,input.ordinal,input.time].join(':');
     const profileBefore=existing?JSON.parse(existing.profile):null;
     const freshUntil=profileBefore?.lastEnd==null?Infinity:profileBefore.lastEnd+def.freshDays*DAY;
     const freshnessChanged=existing&&existing.stamp<=freshUntil&&now>freshUntil;
@@ -61,8 +62,9 @@ export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
       save.run(def.id,def.target,now,revision,JSON.stringify({...def,name}),JSON.stringify(registry?{...profile,qualification}:profile),result?JSON.stringify(result):null);
       if(registry){
         registry.defer(def.id,now+6*3600000);
-        const summary=JSON.stringify({status:profile.status,periods:profile.count,coverage:profile.completeness??null,
-          methods:Object.fromEntries(Object.entries(qualification.methods).map(([m,v])=>[m,v.status]))});
+        const methods=Object.fromEntries(Object.entries(qualification.methods).map(([m,v])=>[m,v.status]));
+        updateFacets(def.id,methods);
+        const summary=JSON.stringify({status:profile.status,periods:profile.count,coverage:profile.completeness??null,methods});
         if(previousProfile.get(def.id)?.payload!==summary)
           saveProfile.run(def.id,Math.floor(now/DAY),now,summary);
       }

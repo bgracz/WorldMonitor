@@ -15,18 +15,17 @@ const catalogSnapshots=new WeakMap();
 function catalogSummary(db,now){
   const cached=catalogSnapshots.get(db);
   if(cached&&now>=cached.at&&now-cached.at<15_000)return cached;
-  const counts=db.prepare(`SELECT count(*) total,count(s.series) assessed,
-    count(DISTINCT json_extract(c.configuration,'$.source')) sources,
-    count(DISTINCT json_extract(c.configuration,'$.domain')) domains
-    FROM si_catalog c LEFT JOIN si_state s ON s.series=c.series`).get();
+  const counts=db.prepare(`SELECT
+    (SELECT count(*) FROM si_catalog) total,
+    (SELECT count(*) FROM si_catalog_profile_facet) assessed,
+    (SELECT count(*) FROM si_catalog_facets WHERE kind='source' AND label<>'') sources,
+    (SELECT count(*) FROM si_catalog_facets WHERE kind='domain' AND label<>'') domains`).get();
   const queued=db.prepare('SELECT count(*) n FROM si_dirty').get().n;
   const profiling=db.prepare('SELECT count(*) n FROM si_profile_queue').get().n;
   const cursor=db.prepare('SELECT scanned FROM si_catalog_cursor WHERE id=1').get();
-  const decisions=db.prepare(`SELECT j.key method,json_extract(j.value,'$.status') status,count(*) n
-    FROM si_catalog c JOIN si_state s ON c.series=s.series
-    CROSS JOIN json_each(s.profile,'$.qualification.methods') j GROUP BY 1,2`).all();
-  const growth=db.prepare(`SELECT discovered/86400000 day,count(*) n FROM si_catalog
-    GROUP BY 1 ORDER BY 1 DESC LIMIT 30`).all().reverse();
+  const decisions=db.prepare("SELECT label method,status,n FROM si_catalog_facets WHERE kind='method' AND n>0").all();
+  const growth=db.prepare(`SELECT CAST(label AS INTEGER) day,n FROM si_catalog_facets
+    WHERE kind='day' ORDER BY day DESC LIMIT 30`).all().reverse();
   const summary={...counts,queued,profiling,historyComplete:!!cursor.scanned,decisions,growth,at:now};
   catalogSnapshots.set(db,summary);
   return summary;

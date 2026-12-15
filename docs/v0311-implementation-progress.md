@@ -119,3 +119,9 @@ HTTP na Mikrusie przy CPU 25%, RAM 256 MiB i I/O po 4 MiB/s. Worker gotowy i log
 ## F · zamknięcie próby wycofania
 
 15.12.2026 o 18:58 CET jednostka `gp-v0311-http-verified` zakończyła się sukcesem. Obie próby `HTTP AND OLD RELEASE ROLLBACK PASS`, w tym wariant z cache i ponownym uruchomieniem v0.3.1. Bez modyfikacji produkcji i bez dodatkowych połączeń AI. Pełne wdrożenie pozostaje NO GO. Kolejne prace to ocena zimnego katalogu, kalibracja kontroli rodzin przy docelowej przepustowości i zapewnienie zweryfikowanej świeżej kopii przy zachowaniu wymaganej rezerwy miejsca. Szczegóły w raporcie wydania.
+
+## Rollout · kopia i wydajność katalogu
+
+Zgoda administratora obejmuje etapowe wdrożenie po zaliczeniu bramek. Mikrus zwolnił 746 389 504 B po usunięciu wyłącznie zakończonego odtworzenia `v0311-restore-review`. Sprawdzono zamknięte jednostki i uchwyty, brak odwołań oraz SHA zachowanego źródłowego backupu. O 19:58 CET ruszyła spójna kopia SQLite w `pre-v0311-rollout-20261215`. Produkcja miała 448/512 MiB i CPU 70%.
+
+Katalog aktualizuje agregaty źródeł, domen, przyrostów i kwalifikacji w transakcji z odpowiednim zapisem. Standardowe odczyty omijają rozpakowywanie wszystkich profili. GUI ujawnia efektywny status flag. Świeżą kopię zachowujemy jako archiwum zweryfikowane strumieniowo i używamy jej pełnego odtworzenia do odbioru finalnego.

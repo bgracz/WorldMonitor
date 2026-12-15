@@ -182,3 +182,24 @@ test('Authenticated statistics route delegates to bounded worker reads, includin
   assert.equal(reads[2][0],'stat-pair');
   assert.equal(reads[1][1].sort,'coverage');
 });
+
+test('Catalog facets track revised method outcomes and survive migration and restart',async t=>{
+  const {catalogProfileFacets}=await import('./statistics/catalog.mjs');
+  const {statisticalRead}=await import('./statistics/api.mjs');
+  const db=setup(t),put=observations(db);
+  put('facet-example',{value:1,indexed:1});
+  migrateCatalog(db);
+  const at=base+2*DAY;
+  assert.equal(openCatalog(db).discover(at),true);
+  const apply=catalogProfileFacets(db);
+  apply(series.id,{trend:'READY'});
+  apply(series.id,{trend:'READY'});
+  migrateCatalog(db);
+  catalogProfileFacets(db)(series.id,{trend:'STALE'});
+  const data=statisticalRead(db,'stat-catalog',{}, {statistics:true,dynamicCatalog:true},at);
+  assert.equal(data.total,1);
+  assert.equal(data.sources,1);
+  assert.equal(data.assessed,1);
+  assert.deepEqual(data.decisions.map(row=>({...row})),[{method:'trend',status:'STALE',n:1}]);
+  assert.equal(data.growth[0].n,1);
+});

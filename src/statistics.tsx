@@ -11,7 +11,7 @@ type Series={id:string;target:string;name:string;source:string;unit:string;stamp
     baseline:{median:number;mean:number;count:number};trend:{direction:string;slopePerDay:number;rSquared:number|null}}|null};
 type Signal={id:string;series:string;period:number;expires:number;status:string;url:string|null;method:string;
   detail:{direction:string;value:number;unit:string;baseline:number;scale:number;standardized:number}};
-type Overview={enabled:boolean;flags:{reasoning:boolean;dynamicCatalog?:boolean;advanced?:boolean};series:Series[];signals:Signal[];active:number;total:number;version:string;at:number};
+type Overview={enabled:boolean;flags:{reasoning:boolean;dynamicCatalog?:boolean;advanced?:boolean;eventStudy?:boolean;publication?:boolean;statisticalEvidence?:boolean};series:Series[];signals:Signal[];active:number;total:number;version:string;at:number};
 type History={rows:{period:number;end:number;value:number;quality:string;url:string|null}[];baseline:{median:number;from:number;to:number;count:number}|null};
 type Fact={id:string;label:string;entity:string;url:string;source:string;detail:string;value?:number;unit?:string;published?:number;scope:string};
 type Context={enabled:boolean;cutoff:number;facts:Fact[];knownOrigins:string[];links:{entity:string;supports:string[]}[];
@@ -257,6 +257,10 @@ export function StatisticsView(){
     <div className="stat-stack"><section className="panel">
       <div className="panel-title"><h2><ChartNoAxesCombined size={16}/>Kwalifikacja szeregów</h2><small>{stamp.format(data.at)}</small></div>
       <div className="intel-pad">
+        <p>Katalog dynamiczny · {data.flags.dynamicCatalog?'aktywny, kwalifikacja przyrostowa':'wyłączony przez konfigurację'}</p>
+        <p>Statistical Discovery · {data.flags.advanced?(data.flags.publication?'aktywny':'tryb obserwacyjny'):'wyłączony, wymaga kalibracji'}</p>
+        <p>Badania zdarzeń · {data.flags.eventStudy?'pilotaż eksploracyjny':'wyłączone, wymagają walidacji'}</p>
+        <p>Publikacja i dowody AI · {data.flags.publication?(data.flags.statisticalEvidence?'aktywne':'publikacja aktywna, dowody AI wyłączone'):'wyłączone, wymagają walidacji'}</p>
         <p>{data.series.length}/{data.total} sprawdzonych · {qualified.length} gotowych · {data.series.filter(x=>x.profile.status==='LIMITED').length} z ograniczeniami · {data.active} aktywnych sygnałów</p>
         <div className="stat-entries">{data.series.map(series=><button key={series.id} className="outline" aria-pressed={series.id===selection} onClick={()=>setSelection(series.id)}>
           <span>{series.name}<small>{series.source} · {states[series.profile.status]}</small></span>

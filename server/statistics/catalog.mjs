@@ -8,6 +8,7 @@ const targets=new Set(['MARKET_INSTRUMENT','ECONOMIC_INDICATOR','PORT','TRANSPOR
 const identity=prefix=>'json_array('+dimensions.map(k=>prefix+'.'+k).join(',')+')';
 
 export function migrateCatalog(db){
+  const firstFacets=!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_catalog_facets'").get();
   db.exec(`
     CREATE TABLE IF NOT EXISTS si_catalog(
       series TEXT PRIMARY KEY, identity TEXT NOT NULL UNIQUE, configuration TEXT NOT NULL,
@@ -15,6 +16,19 @@ export function migrateCatalog(db){
     );
     CREATE INDEX IF NOT EXISTS si_catalog_due ON si_catalog(due,series);
     CREATE INDEX IF NOT EXISTS si_catalog_recent ON si_catalog(discovered DESC,series);
+    CREATE TABLE IF NOT EXISTS si_catalog_facets(
+      kind TEXT NOT NULL, label TEXT NOT NULL, status TEXT NOT NULL DEFAULT '', n INTEGER NOT NULL,
+      PRIMARY KEY(kind,label,status)
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS si_catalog_profile_facet(
+      series TEXT PRIMARY KEY REFERENCES si_catalog(series), methods TEXT NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS si_catalog_facet_insert AFTER INSERT ON si_catalog BEGIN
+      INSERT INTO si_catalog_facets(kind,label,n) VALUES
+        ('source',coalesce(json_extract(new.configuration,'$.source'),''),1),
+        ('domain',coalesce(json_extract(new.configuration,'$.domain'),''),1),('day',new.discovered/86400000,1)
+      ON CONFLICT(kind,label,status) DO UPDATE SET n=n+1;
+    END;
     CREATE TABLE IF NOT EXISTS si_profile_history(
       series TEXT NOT NULL REFERENCES si_catalog(series), day INTEGER NOT NULL,
       stamp INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(series,day)
@@ -33,6 +47,33 @@ export function migrateCatalog(db){
       INSERT INTO si_dirty VALUES(${identity('old')},CAST(unixepoch('subsec')*1000 AS INTEGER)) ON CONFLICT(identity) DO NOTHING;
     END;
   `);
+  if(firstFacets)db.exec(`
+    INSERT INTO si_catalog_facets(kind,label,n)
+      SELECT 'source',coalesce(json_extract(configuration,'$.source'),''),count(*) FROM si_catalog GROUP BY 2
+      UNION ALL SELECT 'domain',coalesce(json_extract(configuration,'$.domain'),''),count(*) FROM si_catalog GROUP BY 2
+      UNION ALL SELECT 'day',discovered/86400000,count(*) FROM si_catalog GROUP BY 2;
+  `);
+}
+
+// The caller commits facets in the same transaction as the profile.
+export function catalogProfileFacets(db){
+  const current=db.prepare('SELECT methods FROM si_catalog_profile_facet WHERE series=?');
+  const save=db.prepare(`INSERT INTO si_catalog_profile_facet VALUES(?,?)
+    ON CONFLICT(series) DO UPDATE SET methods=excluded.methods`);
+  const count=db.prepare(`INSERT INTO si_catalog_facets VALUES('method',?,?,?)
+    ON CONFLICT(kind,label,status) DO UPDATE SET n=n+excluded.n`);
+  return (series,methods)=>{
+    const row=current.get(series);
+    const previous=row?JSON.parse(row.methods):{};
+    const serialized=JSON.stringify(methods);
+    if(row?.methods===serialized)return;
+    for(const [method,status] of Object.entries(methods)){
+      if(previous[method]===status)continue;
+      if(previous[method])count.run(method,previous[method],-1);
+      count.run(method,status,1);
+    }
+    save.run(series,serialized);
+  };
 }
 
 export function seriesDefinition(values,entity){
