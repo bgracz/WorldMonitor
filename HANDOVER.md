@@ -1,3 +1,7 @@
+## Rollout v0.3.1.1 · 15.12.2026
+
+Administrator zatwierdził etapowe wdrożenie. Pakiet aplikacji `a22f1ba`, poprzedni `9414fd2`. Zwalnianie miejsca i świeża kopia zakończone. Izolowany katalog potwierdził 6055 szeregów, a korekta warunków sezonowych wymaga dalszej kalibracji. Zapis pomiarów, bramek i decyzji jest w [raporcie produkcyjnym](docs/v0311-production-rollout-report.md).
+
 ## v0.3.1.1 · Analytical Quality & Reliability
 
 Prace na `feature/analytical-quality-reliability-v0311`. Produkcja `9414fd2`. Etap A w zakresie ustalonych przyczyn, dynamiczny katalog, kandydaci statystyczni, odizolowane event study oraz częściowe E3/E5. 227 testów Node, 2 Python i build. Brak wdrożenia. [Checkpoint i następny krok](docs/v0311-implementation-progress.md) oraz [raport NO GO](docs/v0311-release-report.md). Najbliżej: odbiór planera i migracji na izolowanej kopii, walidacja rodzin, potem dowody grafu i AI. Wdrożenie wymaga końcowej zgody.

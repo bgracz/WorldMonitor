@@ -336,3 +336,5 @@ Adaptive Learning & Risk Index pozostaje zakresem v0.3.3.
 v0.3.1.1 Analytical Quality & Reliability obejmuje poprawę dostawców i kontraktów, dynamiczny katalog, wznawialne statystyki wieloszeregowe oraz analizy z dowodami. [Stan i kryteria odbioru](v0311-release-report.md). v0.3.2 Causal & Hypothesis Engine pozostaje kolejnym etapem po zweryfikowaniu metod, wiarygodności i stabilności. Compute Lab nie jest zależnością żadnego z tych etapów.
 
 Katalog dynamiczny i Statistical Discovery zapisują profile, rodziny, walidację, agregaty i identyfikatory dowodów oddzielnie od zależności semantycznych. Publikacja do grafu i pakiety AI są niezależnymi etapami rollout. [Limity, metodologia i bramki wydania v0.3.1.1](v0311-release-report.md). Rodziny o niedostatecznej rozdzielczości pozostają w widoku diagnostycznym.
+
+Rollout v0.3.1.1 priorytetyzuje poprawki bieżących operacji i katalog aktualizowany przyrostowo. Zwiększenie limitów RAM i publikacja powiązań wymagają zaliczenia odrębnych bramek. [Raport produkcyjny](v0311-production-rollout-report.md) · [Metodologia i granice aktywacji](v0311-discovery-methodology.md).

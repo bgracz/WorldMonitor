@@ -71,6 +71,8 @@ Pracuj sekwencyjnie od [checkpointu](docs/v031-implementation-progress.md). Zach
 
 ## Analytical Quality & Reliability v0.3.1.1
 
-Kontynuuj według [checkpointu](docs/v0311-implementation-progress.md). Prowadź obliczenia tylko w istniejącym chronionym workerze. Zachowuj point-in-time dla każdej migawki, rodziny testów ustalaj przed obliczeniami i oddzielaj odkrycie od walidacji. Przydatny brak odkryć jest prawidłowym wynikiem. Compute Lab pozostaje opcjonalny. Nie uruchamiaj go w tej wersji. Limity i koszt dostawcy pozostają według ustaleń produkcyjnych. Wdrożenie wymaga końcowej zgody administratora.
+Kontynuuj według [checkpointu](docs/v0311-implementation-progress.md). Prowadź obliczenia tylko w istniejącym chronionym workerze. Zachowuj point-in-time dla każdej migawki, rodziny testów ustalaj przed obliczeniami i oddzielaj odkrycie od walidacji. Przydatny brak odkryć jest prawidłowym wynikiem. Compute Lab pozostaje opcjonalny. Nie uruchamiaj go w tej wersji. Limity i koszt dostawcy pozostają według ustaleń produkcyjnych. Administrator zatwierdził etapowe wdrożenie tej rewizji po pozytywnym odbiorze poszczególnych flag.
 
 Odbiór prowadź na izolowanym odtworzeniu, używając `scripts/v0311-acceptance.mjs` i `scripts/v0311-api-acceptance.mjs`. Zapisuj parametry limitów cgroup, rzeczywiste dane testu i bramki flag z [raportu wydania](docs/v0311-release-report.md). Aktywacja publikacji wiąże się z oceną rozdzielczości i kalibracji metod.
+
+Katalog zapisuje agregaty przyrostowo w transakcji profilu. Odtworzenie rollout ma kompletne archiwum, manifest i rezerwę 1500 MiB powiększoną o przewidywany wzrost. Sprzątanie dotyczy wyłącznie własnego odtworzenia po odbiorze. Limity na Mikrusie to 448/512 MiB z uwagi na zmierzoną rezerwę VPS oraz CPUQuota 70%. Szczegóły w [raporcie wdrożenia](docs/v0311-production-rollout-report.md).
