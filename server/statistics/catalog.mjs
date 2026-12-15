@@ -14,6 +14,7 @@ export function migrateCatalog(db){
       discovered INTEGER NOT NULL, due INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS si_catalog_due ON si_catalog(due,series);
+    CREATE INDEX IF NOT EXISTS si_catalog_recent ON si_catalog(discovered DESC,series);
     CREATE TABLE IF NOT EXISTS si_profile_history(
       series TEXT NOT NULL REFERENCES si_catalog(series), day INTEGER NOT NULL,
       stamp INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(series,day)

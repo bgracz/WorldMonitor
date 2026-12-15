@@ -172,7 +172,8 @@ test('Authenticated statistics route delegates to bounded worker reads, includin
   const catalog=handlers.get('/api/statistics/catalog');
   assert.equal(await catalog({query:{sort:'invalid'}},res),400);
   assert.equal(await catalog({query:{page:'2000'}},res),400);
-  assert.deepEqual(await catalog({query:{sort:'coverage',method:'trend',status:'READY'}},res),{ok:true});
+  const filter={query:{sort:'coverage',method:'trend',status:'READY'}};
+  assert.deepEqual(await Promise.all([catalog(filter,res),catalog(filter,res)]),[{ok:true},{ok:true}]);
   const pair=handlers.get('/api/statistics/pair');
   const a='series:'+'a'.repeat(32),b='series:'+'b'.repeat(32),id='c'.repeat(64);
   assert.equal(await pair({query:{id,a:b,b:a}},res),400);

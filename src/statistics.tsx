@@ -219,7 +219,7 @@ function StatisticalDiscovery(){
         <p>{n(data.eligible)} szeregów spełnia warunki wstępne · {n(data.covered)} z partnerem · {n(data.published)} publikacji historycznych · {n(data.queued)} w rodzinach oczekujących</p>
         {data.plan.next>0&&<p>Runda {data.plan.round+1} · następne planowanie od {stamp.format(data.plan.next)}</p>}
         {data.events&&<p>Badania zdarzeń · {data.events.length?data.events.map(s=>s.status+' '+n(s.n)).join(' · '):'brak zakwalifikowanych zdarzeń'}</p>}
-        <dl>{data.states.map(({status,n:count})=><div key={status}><dt>{status}</dt><dd>{n(count)} par</dd></div>)}</dl>
+        <dl>{data.states.map(({status,n:count})=><div key={status}><dt>{status}</dt><dd>{n(count)}</dd></div>)}</dl>
         {data.states.length===0&&<p>Kolejka nie zarejestrowała par. Sprawdź kwalifikację w katalogu.</p>}
         {data.families.filter(f=>f.finished).map(f=><p key={f.status}>Zakończone rodziny · {n(f.n)} · {stamp.format(f.finished!)}</p>)}
         {!!data.history.length&&<details><summary>Przebieg obliczeń z ostatnich 30 dni</summary>
@@ -231,7 +231,7 @@ function StatisticalDiscovery(){
           </li>)}</ul>
         </details>}
         <div className="stat-entries">{data.recent.map(r=><button type="button" className="outline" key={r.id+r.a+r.b}
-          onClick={()=>select({id:r.id,a:r.a,b:r.b})}>{r.labelA??r.a} ↔ {r.labelB??r.b} · {r.status} · {r.tests} testów</button>)}</div>
+          onClick={()=>select({id:r.id,a:r.a,b:r.b})}>{r.labelA??r.a} ↔ {r.labelB??r.b} · {r.status} · Testy {r.tests}</button>)}</div>
         {pair&&<PairDetails pair={pair}/>}
       </>:<p role="status">{error||(data?'Silnik jest wyłączony.':'Odczyt kolejki…')}</p>}
     </div>
@@ -247,7 +247,7 @@ export function StatisticsView(){
   const qualified=data.series.filter(row=>row.profile.status==='READY');
   const chosen=data.series.find(row=>row.id===selection)??(selectedCatalog?.id===selection?selectedCatalog:undefined);
   return <div className="stat-view">
-    <section className="panel">
+    <div className="stat-stack"><section className="panel">
       <div className="panel-title"><h2><ChartNoAxesCombined size={16}/>Kwalifikacja szeregów</h2><small>{stamp.format(data.at)}</small></div>
       <div className="intel-pad">
         <p>{data.series.length}/{data.total} sprawdzonych · {qualified.length} gotowych · {data.series.filter(x=>x.profile.status==='LIMITED').length} z ograniczeniami · {data.active} aktywnych sygnałów</p>
@@ -257,9 +257,11 @@ export function StatisticsView(){
         </button>)}</div>
       </div>
     </section>
-    {data.flags.advanced&&<StatisticalDiscovery/>}
     {data.flags.dynamicCatalog&&<DynamicCatalog select={s=>{setSelectedCatalog(s);setSelection(s.id)}}/>}
     {chosen&&<SeriesDetails key={chosen.id} series={chosen} context={data.flags.reasoning} dynamic={!!data.flags.dynamicCatalog}/>}
+    </div>
+    <div className="stat-stack">
+    {data.flags.advanced&&<StatisticalDiscovery/>}
     <section className="panel">
       <div className="panel-title"><h2>Historia sygnałów</h2><small>{data.version}</small></div>
       <div className="intel-pad stat-signals">
@@ -272,7 +274,7 @@ export function StatisticsView(){
             <a href={safeLink(signal.url)} target="_blank" rel="noreferrer">Dowód źródłowy</a></div>;
         })}
       </div>
-    </section>
+    </section></div>
   </div>;
 }
 

@@ -112,6 +112,7 @@ body { background:var(--gp-bg); }
 .terminal .tabs button.active,.work-panel-target{border-color:var(--gp-accent)}
 .terminal .positive{color:var(--gp-green)}.terminal .negative,.terminal .error{color:var(--gp-red)}
 .stat-view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat-stack{display:grid;align-content:start;gap:8px;min-width:0}
 .stat-view section,.stat-view p,.stat-quality{min-width:0;overflow-wrap:anywhere}
 .stat-view p,.stat-view small,.stat-quality p{line-height:1.55}
 .stat-view .stat-details a,.stat-context a,.stat-signals a{color:var(--gp-chart)}

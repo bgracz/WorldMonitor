@@ -11,6 +11,27 @@ const sorts=new Map([
 const methodNames=new Set(['trend','momentum','ewma','anomaly','seasonality','correlation','laggedCorrelation','eventStudy']);
 const statuses=new Set(['READY','LIMITED','INSUFFICIENT_HISTORY','LOW_COVERAGE','STALE','INVALID_DATA','INCOMPATIBLE','PENDING']);
 const known=new Map(catalog.map(s=>[s.id,s]));
+const catalogSnapshots=new WeakMap();
+function catalogSummary(db,now){
+  const cached=catalogSnapshots.get(db);
+  if(cached&&now>=cached.at&&now-cached.at<15_000)return cached;
+  const counts=db.prepare(`SELECT count(*) total,count(s.series) assessed,
+    count(DISTINCT json_extract(c.configuration,'$.source')) sources,
+    count(DISTINCT json_extract(c.configuration,'$.domain')) domains
+    FROM si_catalog c LEFT JOIN si_state s ON s.series=c.series`).get();
+  const queued=db.prepare('SELECT count(*) n FROM si_dirty').get().n;
+  const profiling=db.prepare('SELECT count(*) n FROM si_profile_queue').get().n;
+  const cursor=db.prepare('SELECT scanned FROM si_catalog_cursor WHERE id=1').get();
+  const decisions=db.prepare(`SELECT j.key method,json_extract(j.value,'$.status') status,count(*) n
+    FROM si_catalog c JOIN si_state s ON c.series=s.series
+    CROSS JOIN json_each(s.profile,'$.qualification.methods') j GROUP BY 1,2`).all();
+  const growth=db.prepare(`SELECT discovered/86400000 day,count(*) n FROM si_catalog
+    GROUP BY 1 ORDER BY 1 DESC LIMIT 30`).all().reverse();
+  const summary={...counts,queued,profiling,historyComplete:!!cursor.scanned,decisions,growth,at:now};
+  catalogSnapshots.set(db,summary);
+  return summary;
+}
+
 export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",status="",a,b}={},flags=intelligenceFlags(),now=Date.now()){
   const enabled=flags.statistics&&!!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_state'").get();
   if(!enabled)return {enabled:false,flags};
@@ -75,20 +96,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
       AND (?='' OR coalesce(json_extract(s.profile,?), 'PENDING')=?)
       ORDER BY ${sorts.get(sort)??sorts.get('recent')},c.series LIMIT 26 OFFSET ?`)
       .all(q,q,status,'$.qualification.methods.'+method+'.status',status,25*page);
-    const counts=db.prepare(`SELECT count(*) total,count(s.series) assessed,
-      count(DISTINCT json_extract(c.configuration,'$.source')) sources,
-      count(DISTINCT json_extract(c.configuration,'$.domain')) domains
-      FROM si_catalog c LEFT JOIN si_state s ON s.series=c.series`).get();
-    const queued=db.prepare('SELECT count(*) n FROM si_dirty').get().n;
-    const profiling=db.prepare('SELECT count(*) n FROM si_profile_queue').get().n;
-    const cursor=db.prepare('SELECT scanned FROM si_catalog_cursor WHERE id=1').get();
-    const decisions=db.prepare(`SELECT j.key method,json_extract(j.value,'$.status') status,count(*) n
-      FROM si_catalog c JOIN si_state s ON c.series=s.series
-      CROSS JOIN json_each(s.profile,'$.qualification.methods') j GROUP BY 1,2`).all();
-    const growth=db.prepare(`SELECT discovered/86400000 day,count(*) n FROM si_catalog
-      GROUP BY 1 ORDER BY 1 DESC LIMIT 30`).all().reverse();
-    return {enabled:true,series:series.slice(0,25).map(entry),more:series.length>25,decisions,growth,
-      ...counts,queued,profiling,historyComplete:!!cursor.scanned,at:now};
+    return {enabled:true,series:series.slice(0,25).map(entry),more:series.length>25,...catalogSummary(db,now)};
   }
   if(path==='stat-overview'){
     const rows=db.prepare('SELECT series,stamp,configuration,profile,result FROM si_state ORDER BY stamp DESC LIMIT 64').all();
@@ -122,7 +130,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
 }
 
 export function statisticsApi(app,worker,flags){
-  let cached;
+  const cached=new Map();
   const report=async(req,res,path)=>{
     const id=req.query.id;
     const {q='',page='0',sort='recent',method='',status='',a,b}=req.query;
@@ -135,16 +143,26 @@ export function statisticsApi(app,worker,flags){
     if(!['stat-overview','stat-catalog','stat-discovery','stat-pair'].includes(path)&&(typeof id!=='string'||
       !known.has(id)&&(!flags.dynamicCatalog||!/^series:[a-f0-9]{32}$/.test(id))))return res.sendStatus(400);
     if(!flags.statistics||path==='stat-context'&&!flags.reasoning)return res.json({enabled:false,flags});
+    const query={id,q,page:Number(page),sort,method,status,a,b};
+    const cacheable=['stat-overview','stat-catalog','stat-discovery'].includes(path);
+    const key=cacheable?JSON.stringify([path,q,page,sort,method,status]):null;
     try{
-      if(path==='stat-overview'){
-        if(!cached||cached.until<=Date.now())cached={until:Date.now()+10_000,promise:worker.read(path,{})};
-        return res.json(await cached.promise);
-      }else{
-        const result=await worker.read(path,{id,q,page:Number(page),sort,method,status,a,b});
-        if(!result)return res.sendStatus(404);
-        return res.json(result);
+      let cachedRead=key&&cached.get(key);
+      if(!cachedRead||cachedRead.until<=Date.now()){
+        cachedRead={until:Date.now()+10_000,promise:worker.read(path,query)};
+        if(key){
+          cached.delete(key);
+          if(cached.size>=8)cached.delete(cached.keys().next().value);
+          cached.set(key,cachedRead);
+        }
       }
-    }catch{cached=null;res.status(503).json({error:'Odczyt statystyk chwilowo niedostępny.'});}
+      const result=await cachedRead.promise;
+      if(!result)return res.sendStatus(404);
+      return res.json(result);
+    }catch{
+      if(key)cached.delete(key);
+      res.status(503).json({error:'Odczyt statystyk chwilowo niedostępny.'});
+    }
   };
   app.get('/api/statistics',(req,res)=>report(req,res,'stat-overview'));
   app.get('/api/statistics/pair',(req,res)=>report(req,res,'stat-pair'));
