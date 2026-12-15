@@ -1,0 +1,20 @@
+﻿szereg,źródło,częstotliwość,pierwszy okres,ostatni okres,unikalne okresy,braki wg kalendarza,pokrycie %,kwalifikacja,przyczyny,wynik,metoda sygnału,próby sezonowości,rewizje,czas oceny ms,kierunek trendu
+Ropa komercyjna · US,EIA,weekly,2024-12-21,2026-11-28,102,0,100.0,READY,[],1,,,0,1797249389397,up
+Wykorzystanie rafinerii · US,EIA,weekly,2024-12-21,2026-11-28,102,0,100.0,READY,[],1,,,0,1797250034857,down
+HICP r/r · DE,Eurostat,monthly,2025-01-01,2026-11-01,23,0,100.0,LIMITED,"[""za krótka historia na ocenę sezonowości""]",1,,,0,1797251120242,up
+AGSI gasInStorage · EU,GIE AGSI,daily,2026-11-26,2026-12-13,18,0,100.0,INSUFFICIENT_HISTORY,"[""zbyt krótka historia""]",0,,,5,1797295590186,
+ALSI dtmi.lng · EU,GIE ALSI,daily,2024-12-16,2026-12-13,728,0,100.0,READY,[],1,,26,0,1797296738076,flat
+n_tanker · Panama,IMF PortWatch,daily,2024-12-16,2026-12-06,721,0,100.0,READY,[],1,,26,0,1797296909432,up
+n_total · Malakka,IMF PortWatch,daily,2024-12-16,2026-12-06,721,0,100.0,READY,[],1,,26,0,1797296804532,down
+GSCPI · Global,NY Fed,monthly,2025-01-01,2026-11-01,23,0,100.0,LIMITED,"[""za krótka historia na ocenę sezonowości""]",1,,,0,1797251139182,up
+M H6 27 → partner 0 · Japonia,UN Comtrade,monthly,2025-01-01,2026-10-01,22,0,100.0,LIMITED,"[""za krótka historia na ocenę sezonowości""]",1,,,0,1797251164742,up
+Dług federalny USA ogółem · US,US Treasury Fiscal Data,daily,2025-12-22,2026-12-10,244,10,96.1,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797298525657,up
+Dług federalny USA w rękach inwestorów · US,US Treasury Fiscal Data,daily,2025-12-22,2026-12-10,244,10,96.1,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797296992429,up
+WTI USD,f-dcoilwtico,daily,2025-12-11,2026-12-08,249,10,96.1,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797249369918,down
+Dow Jones,f-djia,daily,2025-12-11,2026-12-14,253,10,96.2,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797305799463,down
+Brent USD,fred-brent,daily,2025-12-11,2026-12-08,251,8,96.9,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797249352311,down
+Nasdaq Composite,fred-nasdaq,daily,2025-12-11,2026-12-14,253,10,96.2,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797316650702,down
+S&P 500,fred-sp,daily,2025-12-11,2026-12-11,252,10,96.2,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797249298662,down
+CHF/PLN,nbp-chf,daily,2025-12-11,2026-12-14,254,9,96.6,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797299160688,up
+EUR/PLN,nbp-eur,daily,2025-12-11,2026-12-14,254,9,96.6,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797298543225,up
+USD/PLN,nbp-usd,daily,2025-12-11,2026-12-14,254,9,96.6,LIMITED,"[""brak w dni robocze, w tym możliwe święta i zamknięte sesje""]",1,,,0,1797299141543,up

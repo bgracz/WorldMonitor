@@ -1,3 +1,7 @@
+## Audyt powdrożeniowy v0.3.1 · 15.12.2026
+
+[Kompletny raport i załączniki](docs/audit/v031-post-deployment-2026-12-15.md). Mikrus potwierdził v0.3.1 na `9414fd2`, bez automatycznych restartów i OOM w oknie audytu. Statystyka 19/19, 5 READY, 13 LIMITED, 1 INSUFFICIENT_HISTORY. Priorytety P1 obejmują PortWatch, kontrakty briefingów i presję zasobową. Skuteczność w badanym oknie 1/4 pełnych odpowiedzi AI. Efektywnie 2048 MiB danych, 1792 MiB SQLite, 448/512 MiB RAM i CPU 70%. Stabilność CONDITIONAL GO, v0.3.2 NO GO, Compute Lab INSUFFICIENT EVIDENCE. Audyt był wyłącznie w trybie odczytu.
+
 ## Aktywne prace v0.3.1
 
 Produkcja v0.3.1 od 14.12.2026 12:51:59 CET, commit `9414fd2c1c0174fdd1c64bb77637c884f50408d5`. Gałąź `feature/statistical-analytical-intelligence-v031`. Rollout zakończony o 12:52:37 CET. Wszystkie pięć flag v0.3.1 włączono. Kopia i odtworzenie sprawdzone w `/opt/globalpulse/pre-v031-acceptance`. Poprzedni commit `94878f4`. 215 testów aplikacji, 2 Python, TS, build i dwa rozmiary Chromium. Granica Reliability `2026-12-14T12:52:25+01:00`.
