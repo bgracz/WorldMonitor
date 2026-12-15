@@ -189,7 +189,21 @@ function diagnostics(values, slots) {
   return flags;
 }
 
-export function exploreCalibrated({x, y, factors = [], frequency = 'daily'}) {
+function localSpectrum(values, slots) {
+  for (const width of [36, 72]) {
+    const stride = width / 2;
+    for (let at = 0; at + width <= values.length; at += stride) {
+      const window = slots.slice(at, at + width);
+      const slice = values.slice(at, at + width);
+      const residual = nuisance(design(window, [], width)).residual(slice);
+      if (Math.abs(lagCorrelation(residual) ?? 0) > .70 ||
+        peak(residual, window).explained > Math.max(.39, 3.9 * Math.log(width) / width)) return true;
+    }
+  }
+  return false;
+}
+
+export function exploreCalibrated({x, y, factors = [], frequency = 'daily', localGuard = false}) {
   const policy = calibrationWindows[frequency];
   const valid = Array.isArray(x) && Array.isArray(y) && x.length === y.length && factors.length <= 4 &&
     [x, y, ...factors].every(values => Array.isArray(values) && values.length === x.length && values.every(Number.isFinite));
@@ -205,7 +219,8 @@ export function exploreCalibrated({x, y, factors = [], frequency = 'daily'}) {
     if (match < 0) cycles.push(frequency);
     else cycles[match] = (cycles[match] + frequency) / 2;
   }
-  const model = {version: calibrationVersion, x: a, y: b, cycles, frequency, training: x.length, factorCount: factors.length};
+  const model = {version: localGuard ? calibrationVersion + '-local-spectrum' : calibrationVersion,
+    x: a, y: b, cycles, frequency, training: x.length, factorCount: factors.length, localGuard};
   const candidates = lags.map(lag => {
     const {r, n, df} = partial({x, y, slots, factors}, model, lag);
     return {lag, r, n, df};
@@ -231,6 +246,8 @@ export function confirmCalibrated(exploration, {x, y, factors = [], ordinal}) {
   if (r === null || df < 24) return {...base, status: 'INCONCLUSIVE', reason: 'zero-variance-or-degrees-of-freedom'};
   const flags = [...new Set([a, b, residual].flatMap(values => diagnostics(values, aligned)))];
   if (flags.length) return {...base, status: 'INCONCLUSIVE', reason: 'model-assumptions', flags};
+  if (model.localGuard && [a, b, residual].some(values => localSpectrum(values, aligned)))
+    return {...base, status: 'INCONCLUSIVE', reason: 'local-spectral-structure'};
   const p = twoSidedCorrelationP(r, df);
   const half = Math.floor(n / 2);
   const stable = [pearson(a.slice(0, half), b.slice(0, half)), pearson(a.slice(half), b.slice(half))]

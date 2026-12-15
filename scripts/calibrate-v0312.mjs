@@ -62,7 +62,7 @@ function create(seed, mode) {
 
 function run(seed, mode, ordinal) {
   const {train, validation} = create(seed, mode);
-  const exploration = exploreCalibrated(train);
+  const exploration = exploreCalibrated({...train, localGuard: suite === 'holdout-2'});
   const confirmation = confirmCalibrated(exploration, {...validation, ordinal});
   return {confirmation, lag: exploration.selected?.lag, sign: Math.sign(exploration.selected?.r ?? 0)};
 }
@@ -98,7 +98,7 @@ for (const [j, [name, mode]] of Object.entries(modes).entries()) {
 // Complete streams, including cheap screening of every pair. A block of true
 // and null cases is interspersed with the early tests and again after test 2048.
 const streams = [];
-const streamRuns = suite === 'design' ? 2 : 64;
+const streamRuns = suite === 'design' ? 2 : suite === 'holdout' ? 64 : 0;
 for (let i = 0; i < streamRuns; i++) {
   let falseNull = 0, falseMixed = 0, trueMixed = 0, lateTrue = 0;
   for (let k = 1; k <= 2056; k++) {
@@ -115,8 +115,8 @@ for (let i = 0; i < streamRuns; i++) {
   streams.push({falseNull, falseMixed, trueMixed, lateTrue});
 }
 const fwer = streams.filter(r => r.falseNull > 0).length;
-const mixedFdr = streams.reduce((sum, r) => sum + r.falseMixed / Math.max(1, r.falseMixed + r.trueMixed), 0) / streamRuns;
+const mixedFdr = streamRuns ? streams.reduce((sum, r) => sum + r.falseMixed / Math.max(1, r.falseMixed + r.trueMixed), 0) / streamRuns : null;
 const elapsed = (performance.now() - started) / 1000, usage = process.cpuUsage(cpu);
 console.log(JSON.stringify({suite, repetitions, scenarios, streams: {count: streamRuns, nulls: 2056, effects: 40,
-  fwer, fwerWilson95: wilson(fwer, streamRuns), mixedFdr, lateTrue: streams.reduce((sum, r) => sum + r.lateTrue, 0)},
+  fwer, fwerWilson95: streamRuns ? wilson(fwer, streamRuns) : null, mixedFdr, lateTrue: streams.reduce((sum, r) => sum + r.lateTrue, 0)},
   elapsed, cpuSeconds: (usage.user + usage.system) / 1e6, maxRssMiB: process.resourceUsage().maxRSS / 1024}, null, 2));
