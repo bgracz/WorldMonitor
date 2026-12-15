@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
@@ -55,12 +56,17 @@ def snapshot(directory):
     return raw
 
 
-def main():
+def rollout_directory():
     directory = Path.cwd().resolve()
     if directory.parent != ROOT or not directory.name.startswith('pre-v0311-rollout-'):
         raise RuntimeError('Expected isolated rollout directory')
     if directory.stat().st_mode & 0o077:
         raise RuntimeError('Rollout directory must be private')
+    return directory
+
+
+def main():
+    directory = rollout_directory()
     os.umask(0o077)
     production = (ROOT / 'current').resolve(strict=True)
     before = space(directory, RESERVE + GROWTH + SOURCE.stat().st_size + 32 * MIB)
@@ -104,5 +110,46 @@ def main():
     print(json.dumps(manifest), flush=True)
 
 
+def cleanup_restore():
+    directory = rollout_directory()
+    manifest = json.loads((directory / 'verified-compressed.json').read_text())
+    archive = directory / 'backup.sqlite.gz'
+    with archive.open('rb') as packed:
+        if manifest.get('decompressionVerified') is not True or digest(packed) != manifest['sha256']:
+            raise RuntimeError('Unverified rollback backup')
+    reports = {'catalog-acceptance.log': 'CATALOG AND RESTORE PASS',
+               'http-acceptance.log': 'HTTP AND OLD RELEASE ROLLBACK PASS'}
+    for name, result in reports.items():
+        if result not in (directory / name).read_text().splitlines():
+            raise RuntimeError('Acceptance is still incomplete')
+    target = directory / 'restore'
+    if target.is_symlink() or not target.is_dir():
+        raise RuntimeError('Expected the owned restore directory')
+    paths = sorted(target.iterdir())
+    allowed = {'globalpulse.sqlite','globalpulse.sqlite-wal','globalpulse.sqlite-shm'}
+    if not paths or any(p.name not in allowed or p.is_symlink() or not p.is_file() or p.stat().st_nlink != 1 for p in paths):
+        raise RuntimeError('Unexpected restore contents')
+    for fd in Path('/proc').glob('[0-9]*/fd/*'):
+        try:
+            if os.readlink(fd).startswith(str(target)+'/'):
+                raise RuntimeError('The restore remains open')
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            continue
+    before = shutil.disk_usage(directory).free
+    for path in paths:
+        path.unlink()
+    target.rmdir()
+    credential = directory / 'test-login.json'
+    if credential.is_file() and not credential.is_symlink():
+        credential.unlink()
+    print('RESTORE CLEANED',shutil.disk_usage(directory).free-before,flush=True)
+
+
 if __name__ == '__main__':
-    main()
+    if sys.argv[1:] == ['--cleanup-restore']:
+        cleanup_restore()
+    elif len(sys.argv) == 1:
+        main()
+    else:
+        raise SystemExit('Use no options or --cleanup-restore')
+
