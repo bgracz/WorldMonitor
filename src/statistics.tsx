@@ -11,7 +11,7 @@ type Series={id:string;target:string;name:string;source:string;unit:string;stamp
     baseline:{median:number;mean:number;count:number};trend:{direction:string;slopePerDay:number;rSquared:number|null}}|null};
 type Signal={id:string;series:string;period:number;expires:number;status:string;url:string|null;method:string;
   detail:{direction:string;value:number;unit:string;baseline:number;scale:number;standardized:number}};
-type Overview={enabled:boolean;flags:{reasoning:boolean;dynamicCatalog?:boolean};series:Series[];signals:Signal[];active:number;total:number;version:string;at:number};
+type Overview={enabled:boolean;flags:{reasoning:boolean;dynamicCatalog?:boolean;advanced?:boolean};series:Series[];signals:Signal[];active:number;total:number;version:string;at:number};
 type History={rows:{period:number;end:number;value:number;quality:string;url:string|null}[];baseline:{median:number;from:number;to:number;count:number}|null};
 type Fact={id:string;label:string;entity:string;url:string;source:string;detail:string;value?:number;unit?:string;published?:number;scope:string};
 type Context={enabled:boolean;cutoff:number;facts:Fact[];knownOrigins:string[];links:{entity:string;supports:string[]}[];
@@ -119,6 +119,21 @@ function DynamicCatalog({select}:{select:(series:Series)=>void}){
   </section>;
 }
 
+function StatisticalDiscovery(){
+  const {data,error}=useRead<{enabled:boolean;publication:boolean;at:number;
+    states:{status:string;n:number}[];families:{status:string;n:number;finished:number|null}[]}>('/discovery',60_000,root);
+  return <section className="panel">
+    <div className="panel-title"><h2>Statistical Discovery</h2></div>
+    <div className="intel-pad">
+      {data?.enabled?<><p>Odczyt · {stamp.format(data.at)}. Publikacja relacji jest wyłączona.</p>
+        <dl>{data.states.map(({status,n:count})=><div key={status}><dt>{status}</dt><dd>{n(count)} par</dd></div>)}</dl>
+        {data.states.length===0&&<p>Kolejka nie zarejestrowała par. Sprawdź kwalifikację w katalogu.</p>}
+        {data.families.filter(f=>f.finished).map(f=><p key={f.status}>Zakończone rodziny · {n(f.n)} · {stamp.format(f.finished!)}</p>)}
+      </>:<p role="status">{error||(data?'Silnik jest wyłączony.':'Odczyt kolejki…')}</p>}
+    </div>
+  </section>;
+}
+
 export function StatisticsView(){
   const {data,error}=useRead<Overview>('?view=overview',30_000,root);
   const [selection,setSelection]=useState('');
@@ -138,6 +153,7 @@ export function StatisticsView(){
         </button>)}</div>
       </div>
     </section>
+    {data.flags.advanced&&<StatisticalDiscovery/>}
     {data.flags.dynamicCatalog&&<DynamicCatalog select={s=>{setSelectedCatalog(s);setSelection(s.id)}}/>}
     {chosen&&<SeriesDetails key={chosen.id} series={chosen} context={data.flags.reasoning}/>}
     <section className="panel">

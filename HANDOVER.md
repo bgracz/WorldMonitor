@@ -1,6 +1,6 @@
 ## v0.3.1.1 · Analytical Quality & Reliability
 
-Prace na `feature/analytical-quality-reliability-v0311`. Produkcja `9414fd2`. Etap A i pierwszy przebieg katalogu B zapisane. 219 testów aplikacji i build, dodatkowo 5 testów odizolowanych metod D1/D2. Dodano klasyfikację pakietów E3 oraz korektę hierarchii briefingów E5. Następny krok kolejka rodzin D3/D4 i uzupełnienie B5. [Checkpoint i następny krok](docs/v0311-implementation-progress.md). Wdrożenie wymaga końcowej zgody.
+Prace na `feature/analytical-quality-reliability-v0311`. Produkcja `9414fd2`. Etap A w zakresie ustalonych przyczyn, dynamiczny katalog, kandydaci statystyczni, odizolowane event study oraz częściowe E3/E5. 227 testów Node, 2 Python i build. Brak wdrożenia. [Checkpoint i następny krok](docs/v0311-implementation-progress.md) oraz [raport NO GO](docs/v0311-release-report.md). Najbliżej: odbiór planera i migracji na izolowanej kopii, walidacja rodzin, potem dowody grafu i AI. Wdrożenie wymaga końcowej zgody.
 
 ## Audyt powdrożeniowy v0.3.1 · 15.12.2026
 

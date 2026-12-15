@@ -63,3 +63,48 @@ test('Autocorrelated and zero-variance differences are not assigned inferential 
   assert.ok(evaluate(trend,trend).tests.every(t=>t.discovery.p==null));
   assert.ok(evaluate(flat,flat).tests.every(t=>t.discovery.p==null));
 });
+
+test('Frozen families survive reopening the runner, count preparation failures and reconcile once',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {migrate}=await import('./knowledge/storage.mjs');
+ const {migrateCatalog}=await import('./statistics/catalog.mjs');
+ const {migrateStatistics}=await import('./statistics/storage.mjs');
+ const {migrateDiscovery,openDiscovery,correctDiscoveryFamily}=await import('./statistics/discovery.mjs');
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec('PRAGMA foreign_keys=ON');
+  migrate(db);
+  migrateStatistics(db);migrateCatalog(db);migrateDiscovery(db);migrateDiscovery(db);
+  const a='series:'+'a'.repeat(32),b='series:'+'b'.repeat(32),c='series:'+'c'.repeat(32);
+  const schedule=openDiscovery(db);
+  const id=schedule.schedule([[a,b],[a,c]],split,asOf);
+  assert.ok(id);
+  assert.equal(schedule.schedule([[c,a],[b,a]],split,asOf),null);
+  assert.equal(openDiscovery(db).tick(asOf),1);
+  assert.equal(db.prepare("SELECT count(*) n FROM si_trial WHERE status='TESTED'").get().n,1);
+  assert.equal(openDiscovery(db).tick(asOf+1),1);
+  assert.equal(openDiscovery(db).tick(asOf+2),1);
+  assert.equal(openDiscovery(db).tick(asOf+3),0);
+  assert.equal(db.prepare('SELECT status FROM si_family').get().status,'COMPLETE');
+  assert.equal(db.prepare("SELECT count(*) n FROM si_trial WHERE status='INVALIDATED'").get().n,2);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  const passes={status:'VALIDATED',tests:[{status:'VALIDATED',discovery:{p:.003},validation:{p:.003}}]};
+  assert.equal(correctDiscoveryFamily([passes])[0].status,'VALIDATED');
+  assert.equal(correctDiscoveryFamily([passes,{status:'INVALIDATED',tests:[]}])[0].status,'REJECTED');
+ }finally{db.close();}
+});
+
+test('Event-study uses a pre-event benchmark and rejects overlapping or premature outcomes',async()=>{
+ const {studyEvent}=await import('./statistics/event-study.mjs');
+ const market=fixture(38009,v=>Math.exp(v/10));
+ const asset=market.map((p,i)=>({...p,value:p.value**1.25*Math.exp(i>=150?.12:0)}));
+ const event={at:start+149*DAY-1,available:start+149*DAY-1,evidence:'event-proof',precision:'exact'};
+ const args={event,overlaps:[],train:[asset,market],outcome:[asset,market],asOf,horizon:3};
+ const result=studyEvent(args);
+ assert.equal(result.status,'DISCOVERED');
+ assert.ok(Math.abs(result.effect-.12)<1e-10);
+ assert.equal(result.p,1/25);
+ assert.equal(studyEvent({...args,overlaps:[start+150*DAY]}).status,'INCONCLUSIVE');
+ assert.equal(studyEvent({...args,asOf:start+150*DAY}).status,'VALIDATION_PENDING');
+ assert.ok(Math.abs(studyEvent({...args,outcome:[market,market],train:[market,market]}).effect)<1e-10);
+});

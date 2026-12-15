@@ -330,3 +330,7 @@ aktywacji, kopii, bezpiecznego wycofania i pomiarów w [raporcie wydania](v031-r
 Kolejny etap roadmapy to ocena jakości działających statystyk i briefingów.
 Causal & Hypothesis Engine v0.3.2 pozostaje następny po tej ocenie.
 Adaptive Learning & Risk Index pozostaje zakresem v0.3.3.
+
+## Roadmapa po audycie v0.3.1
+
+v0.3.1.1 Analytical Quality & Reliability obejmuje poprawę dostawców i kontraktów, dynamiczny katalog, wznawialne statystyki wieloszeregowe oraz analizy z dowodami. [Stan i kryteria odbioru](v0311-release-report.md). v0.3.2 Causal & Hypothesis Engine pozostaje kolejnym etapem po zweryfikowaniu metod, wiarygodności i stabilności. Compute Lab nie jest zależnością żadnego z tych etapów.

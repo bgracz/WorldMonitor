@@ -10,6 +10,15 @@ export function statisticalRead(db,path,{id,page=0,q=""}={},flags=intelligenceFl
   const entry=({series,stamp,configuration,profile,result})=>({id:series,stamp,...JSON.parse(configuration),
     profile:profile?JSON.parse(profile):{status:'PENDING',count:0,missing:null,completeness:null,issues:[],revisions:0,publicationCount:0},
     result:result?JSON.parse(result):null});
+  if(path==='stat-discovery'){
+    if(!flags.advanced||!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_family'").get())return {enabled:false};
+    const states=db.prepare('SELECT status,count(*) n FROM si_trial GROUP BY status').all();
+    const families=db.prepare('SELECT status,count(*) n,max(finished) finished FROM si_family GROUP BY status').all();
+    const recent=db.prepare(`SELECT t.a,t.b,t.status,f.as_of,f.finished
+      FROM si_family f JOIN si_trial t ON t.family=f.id
+      WHERE f.status='COMPLETE' ORDER BY f.as_of DESC,f.id,t.a,t.b LIMIT 12`).all();
+    return {enabled:true,states,families,recent,at:now,publication:false};
+  }
   if(path==='stat-catalog'){
     if(!dynamic)return {enabled:false};
     const series=db.prepare(`SELECT c.series,c.configuration,s.stamp,s.profile,s.result
@@ -57,7 +66,7 @@ export function statisticsApi(app,worker,flags){
     const {q='',page='0'}=req.query;
     if(path==='stat-catalog'&&(typeof q!=='string'||q.length>80||typeof page!=='string'||!/^\d{1,4}$/.test(page)))
       return res.sendStatus(400);
-    if(!['stat-overview','stat-catalog'].includes(path)&&(typeof id!=='string'||
+    if(!['stat-overview','stat-catalog','stat-discovery'].includes(path)&&(typeof id!=='string'||
       !known.has(id)&&(!flags.dynamicCatalog||!/^series:[a-f0-9]{32}$/.test(id))))return res.sendStatus(400);
     if(!flags.statistics||path==='stat-context'&&!flags.reasoning)return res.json({enabled:false,flags});
     try{
@@ -91,6 +100,7 @@ export function statisticsApi(app,worker,flags){
     }catch{cached=null;res.status(503).json({error:'Odczyt statystyk chwilowo niedostępny.'});}
   };
   app.get('/api/statistics',(req,res)=>report(req,res,'stat-overview'));
+  app.get('/api/statistics/discovery',(req,res)=>report(req,res,'stat-discovery'));
   app.get('/api/statistics/catalog',(req,res)=>report(req,res,'stat-catalog'));
   app.get('/api/statistics/history',(req,res)=>report(req,res,'stat-history'));
   app.get('/api/statistics/context',(req,res)=>report(req,res,'stat-context'));

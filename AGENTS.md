@@ -68,3 +68,7 @@ GlobalPulse jest priorytetową aplikacją VPS. Zatwierdzenie priorytetu nie zmie
 ## Statistical & Analytical Intelligence v0.3.1
 
 Pracuj sekwencyjnie od [checkpointu](docs/v031-implementation-progress.md). Zachowuj point-in-time w statystykach i pakietach. Używaj typowanych faktów F, źródła i ograniczeń, z deterministycznym renderowaniem pomiarów. Rozdziel sygnał, powiązanie, rozbieżność i hipotezę. Statystyki współdzielą worker Knowledge, a endpoint odświeżania zwraca gotowy wynik. Flagi aktywuj w kolejności po weryfikacji kopii. Zielony test z atrapą nie dowodzi poprawy kosztów ani analiz na żywo. Cel danych 3072 MiB i CPU 80% wymagają pomiaru zapewniającego bezpieczne działanie. MemoryHigh i MemoryMax pozostają 448/512 MiB.
+
+## Analytical Quality & Reliability v0.3.1.1
+
+Kontynuuj według [checkpointu](docs/v0311-implementation-progress.md). Prowadź obliczenia tylko w istniejącym chronionym workerze. Zachowuj point-in-time dla każdej migawki, rodziny testów ustalaj przed obliczeniami i oddzielaj odkrycie od walidacji. Przydatny brak odkryć jest prawidłowym wynikiem. Compute Lab pozostaje opcjonalny. Nie uruchamiaj go w tej wersji. Limity i koszt dostawcy pozostają według ustaleń produkcyjnych. Wdrożenie wymaga końcowej zgody administratora.

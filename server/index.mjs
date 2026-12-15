@@ -19,6 +19,7 @@ import { startKnowledge } from './knowledge/controller.mjs';
 import { knowledgeApi } from './knowledge/api.mjs';
 import { migrate,registerInputs,transaction } from './knowledge/storage.mjs';
 import { intelligenceFlags } from './statistics/policy.mjs';
+import { migrateDiscovery } from './statistics/discovery.mjs';
 import { migrateCatalog } from './statistics/catalog.mjs';
 import { migrateStatistics } from './statistics/storage.mjs';
 import { statisticsApi } from './statistics/api.mjs';
@@ -47,6 +48,7 @@ if(knowledgeEnabled)transaction(store.db,()=>{
   if(flags.statistics)migrateStatistics(store.db);
   if(flags.dynamicCatalog)migrateCatalog(store.db);
   else store.db.exec('DROP TRIGGER IF EXISTS si_observation_insert; DROP TRIGGER IF EXISTS si_observation_delete');
+  if(flags.advanced)migrateDiscovery(store.db);
 });
 if(knowledgeEnabled)ready(store);
 const expansion=knowledgeEnabled?dataEngine(store,database):null;
@@ -246,7 +248,7 @@ app.get('/api/dashboard',(req,res)=>{
   res.json({...dash,markets:marketRows,liveMarkets:live.rows(),command:{alerts:relevant,
     ai:!as.active?'Pauza':agent.router.status().automatic?'Aktywne':'Tryb reguł',
     knowledge:!ks.enabled?'Pauza':ks.error?'Błąd':ks.latest?.guard?.pause?'Wstrzymany':ks.ready?'Gotowy':'Start'},status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
-    version:process.env.GP_RELEASE||'dev',revision:'Statistical & Analytical Intelligence v0.3.1'});
+    version:process.env.GP_RELEASE||'dev',revision:'GlobalPulse v0.3.1.1 — Analytical Quality & Reliability'});
 });
 let cachedCoverage;
 app.get('/api/coverage',(req,res)=>{
