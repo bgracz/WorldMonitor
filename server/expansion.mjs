@@ -1,3 +1,4 @@
+import {portWatchPage} from './data/portwatch.mjs';
 import {nvdPage,nvdRequest} from './nvd.mjs';
 import { countries, features, weatherPoints } from './reference.mjs';
 import { json2satrec, propagate, gstime, eciToGeodetic, degreesLat, degreesLong } from 'satellite.js';
@@ -252,11 +253,9 @@ async function firms(value) {
 
 async function portWatch(value) {
   const base='https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/';
-  const query=(service,params)=>value(base+service+'/FeatureServer/0/query?'+new URLSearchParams({f:'json',returnGeometry:'false',...params}))();
-  const [chokes,latest]=await Promise.all([
-    query('PortWatch_chokepoints_database',{where:'1=1',outFields:'portid,portname,lat,lon,ISO3,pageid'}),
-    query('Daily_Chokepoints_Data',{where:'1=1',outFields:'date',orderByFields:'date DESC',resultRecordCount:'1'})
-  ]);
+  const query=(service,params)=>value(base+service+'/FeatureServer/0/query?'+new URLSearchParams({f:'json',returnGeometry:'false',...params}))().then(portWatchPage);
+  const latest=await query('Daily_Chokepoints_Data',{where:'1=1',outFields:'date',orderByFields:'date DESC',resultRecordCount:'1'});
+  const chokes=await query('PortWatch_chokepoints_database',{where:'1=1',outFields:'portid,portname,lat,lon,ISO3,pageid'});
   const date=latest.features?.[0]?.attributes?.date;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Brak daty tranzytów IMF PortWatch');
   const flows=await query('Daily_Chokepoints_Data',{where:"date = DATE '"+date+"'",outFields:'date,portid,n_total',resultRecordCount:'500'});

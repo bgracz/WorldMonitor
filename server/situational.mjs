@@ -1,3 +1,4 @@
+import {portWatchPage} from './data/portwatch.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { countries, within, world } from './reference.mjs';
@@ -58,7 +59,7 @@ export function countryArea(code,store) {
 }
 
 function portQuery(value,name,params) {
-  return value(portApi+name+'/FeatureServer/0/query?'+new URLSearchParams({f:'json',returnGeometry:'false',...params}))();
+  return value(portApi+name+'/FeatureServer/0/query?'+new URLSearchParams({f:'json',returnGeometry:'false',...params}))().then(portWatchPage);
 }
 async function pages(value,name,params,size=1_000,max=4) {
   const rows=[];

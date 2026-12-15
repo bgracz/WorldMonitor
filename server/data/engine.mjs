@@ -1,3 +1,4 @@
+import {PortWatchError} from './portwatch.mjs';
 import {readFileSync} from 'node:fs';
 import {publicJobs,iso,day,check} from './public.mjs';
 import {privateJobs,files,ComtradeError} from './licensed.mjs';
@@ -86,7 +87,7 @@ export function dataEngine(store,path){
     selected.add(family(source));
     out.push({provider:source,history,runData:async()=>{
      lock.add(family(source));
-     try{await pull(j,s,history);}finally{lock.delete(family(source));}
+     try{return await pull(j,s,history);}finally{lock.delete(family(source));}
     }});
     if(out.length>=(history||guard.memory.stage>=3?1:2))break;
    }
@@ -160,12 +161,15 @@ export function dataEngine(store,path){
      t+(history?240000:30000),fixed&&!unchanged?res.headers.get('etag'):s.etag,fixed&&!unchanged?res.headers.get('last-modified'):s.modified,unchanged?s.note:note,j.id);
    });
   }catch(e){
-   if(e instanceof ComtradeError)error=e.message;
+   if(e instanceof ComtradeError||e instanceof PortWatchError)error=e.message;
+   if(e instanceof PortWatchError)retry=Math.max(retry,e.retryAfter);
+   if(j.source==='IMF PortWatch'&&error==='HTTP 429')retry=Math.max(retry,60_000);
    if(e.name==='TimeoutError')error='Timeout';
    if(String(e.code).startsWith('ERR_SQLITE'))error='SQLite';
    const delay=Math.max(retry,Math.min(21600000,300000*2**Math.min(6,s.failures)));
    db.prepare('UPDATE dx_jobs SET error=?,errors=errors+1,failures=failures+1,due=? WHERE id=?').run(error,Date.now()+delay,j.id);
    if(retry)db.prepare('UPDATE dx_jobs SET due=max(due,?) WHERE source=?').run(Date.now()+retry,j.source);
+   if(j.source==='IMF PortWatch'&&error==='HTTP 429')return retry;
   }
  }
  return {offer,configured:id=>!!keys.get(id)};

@@ -3,6 +3,7 @@ import { sources } from './sources.mjs';
 
 export function schedule(store,data) {
   const deadlines=new Map();
+  let portWatchUntil=0;
   let active=false,stopped=false,lastManual=0,lastRetention=0;
   let priority=false;
   async function tick(force=false) {
@@ -36,9 +37,13 @@ export function schedule(store,data) {
           if (index===-1) {await new Promise(r=>setTimeout(r,200));continue;}
           const [source]=pending.splice(index,1);
           const host=hostOf(source);
+          if(host==='IMF PortWatch'&&Date.now()<portWatchUntil)continue;
           if(source.runData){
             hosts.add(host);
-            try{await source.runData();}catch{console.error('Data Expansion · zadanie niedostępne');}finally{hosts.delete(host);}
+            try{
+              const retryAfter=await source.runData();
+              if(host==='IMF PortWatch'&&retryAfter)portWatchUntil=Date.now()+retryAfter;
+            }catch{console.error('Data Expansion · zadanie niedostępne');}finally{hosts.delete(host);}
             continue;
           }
           const attempt=Date.now(),state=store.status(source.id);
@@ -52,6 +57,7 @@ export function schedule(store,data) {
             if (source.kind==='rss'&&!count) delay*=1.3;
           } catch (reason) {
             error=publicError(reason);
+            if(host==='IMF PortWatch'&&error==='HTTP 429')portWatchUntil=Date.now()+Math.max(60_000,reason.retryAfter||0);
             delay=Math.max(Math.min(source.interval*2**Math.min((state?.failures??0)+1,4),21_600_000),reason.retryAfter||0);
           } finally {
             hosts.delete(host);

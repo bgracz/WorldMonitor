@@ -1,0 +1,13 @@
+# v0.3.1.1 · Analytical Quality & Reliability
+
+Gałąź `feature/analytical-quality-reliability-v0311`. Punkt wyjścia to produkcja `9414fd2` i dokumentacja audytowa `72a975c`. Wdrożenie wymaga końcowej zgody administratora.
+
+## Punkt odniesienia · 15.12.2026 13:02:40 CET
+
+Mikrus MCP, host d141. Wersja v0.3.1 i pięć flag aktywnych. RAM cgroup 460918784 B (MemoryHigh 448 MiB, MemoryMax 512 MiB), CPU 70% rdzenia, zero automatycznych restartów. Wolny dysk 2767 MiB, SQLite 818745344 B, WAL 1048576 B. Kolejki graf / DX 108 / 0. 120801 obserwacji, ledger 153. Twarde limity 2048 MiB danych / 1792 MiB SQLite. Dane i ustawienia pozostają bez zmian.
+
+## A1 · PortWatch
+
+Dwa pojedyncze zapytania diagnostyczne (po jednym dla tego samego publicznego zapytania portów i cieśnin, bez backfillu) zwróciły HTTP 200 z kopertą ArcGIS `error.code=429`. Dostawca raportował limit 6000 jednostek/min i Retry after 60 sec. Parser odrzucał brak features jako zmianę schematu. Odróżniono 429, błąd ArcGIS, nieprawidłowe rekordy, niepełną stronę i niespójny identyfikator/okres/miarę. Wszystkie ścieżki PortWatch rozpoznają kopertę. Wspólny scheduler respektuje przerwę między adapterami, DX zachowuje trwały backoff i kursory. Próba nie ustala przyczyny wcześniejszych pojedynczych błędów ani zgodności pełnej odpowiedzi w chwili limitu. Brak kolejnych prób dostawcy. Testy `node --test server/data.test.mjs`: 20/20.
+
+Następny krok: A2 kontrakt modelu i ponowienia offline, następnie A3–A5. B, D, E i F pozostają otwarte. Produkcja, Compute Lab, limity i koszt testów AI bez zmian.

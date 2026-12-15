@@ -1,3 +1,4 @@
+import {portWatchPage,PortWatchError} from './portwatch.mjs';
 import {key,node,themes} from '../knowledge/normalization.mjs';
 export const day=86400000, iso=t=>new Date(t).toISOString().slice(0,10);
 export function check(ok){if(!ok)throw Error('schema');}
@@ -64,12 +65,19 @@ export function weatherRows(j,d){
 }
 const ports={port1114:'Rotterdam',port380:'Gdańsk',port381:'Gdynia',port1201:'Singapore',port1188:'Shanghai'};
 const routes={chokepoint1:'Suez',chokepoint2:'Panama',chokepoint5:'Malakka',chokepoint6:'Ormuz'};
-export function maritime(j,d){
- check(!d.exceededTransferLimit&&Array.isArray(d.features));
- return d.features.flatMap(({attributes:r})=>j.keys.map(k=>{
-  check(Object.hasOwn(r,k)&&j.places[r.portid]);
-  return point(j,r.date,k,r[k],['import','export'].includes(k)?'t':j.route?'tranzyty':'zawinięcia',j.places[r.portid],{portid:r.portid},'IMF estimate');
- }));
+export function maritime(j,d,from,to){
+ portWatchPage(d);
+ if(d.exceededTransferLimit)throw new PortWatchError('PortWatch · niepełna strona ArcGIS');
+ const seen=new Set();
+ return d.features.flatMap(({attributes:r})=>{
+  const id=JSON.stringify([r.portid,r.date]);
+  if(!Object.hasOwn(j.places,r.portid)||typeof r.date!=='string'||
+    from&&r.date<from||to&&r.date>to||seen.has(id)||!j.keys.every(k=>Object.hasOwn(r,k)))
+   throw new PortWatchError('PortWatch · niespójny identyfikator, okres lub miara');
+  seen.add(id);
+  return j.keys.map(k=>point(j,r.date,k,r[k],['import','export'].includes(k)?'t':j.route?'tranzyty':'zawinięcia',
+    j.places[r.portid],{portid:r.portid},'IMF estimate'));
+ });
 }
 export const fiscalFields={
  debt_held_public_amt:'Dług federalny USA w rękach inwestorów',

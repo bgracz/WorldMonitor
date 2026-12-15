@@ -241,3 +241,11 @@ test('Treasury nominal debt: official source, exact periods and full graph, stat
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
  }finally{store.close();}
 });
+
+test('ArcGIS HTTP 200 quota envelope is not a schema failure or an empty success',()=>{
+ const job=get('Daily_Ports_Data');
+ const envelope={error:{code:429,message:'Unable to perform query. Too many requests.',
+   details:['API calls quota exceeded (64997 request units)! maximum allowed request units (6000) per Minute. Retry after 60 sec.']}};
+ assert.throws(()=>job.parse(job,envelope),{message:'HTTP 429',retryAfter:60000});
+ assert.throws(()=>job.parse(job,{features:[],exceededTransferLimit:true}),{message:'PortWatch · niepełna strona ArcGIS'});
+});
