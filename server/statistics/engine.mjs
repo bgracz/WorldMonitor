@@ -24,7 +24,7 @@ export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
     VALUES(?,?,?,?,?,?,'active',?,?)
     ON CONFLICT(id) DO UPDATE SET status='active',expires=excluded.expires,detail=excluded.detail`);
   const trim=db.prepare(`DELETE FROM si_signals WHERE id IN (SELECT id FROM si_signals WHERE observed<? ORDER BY observed LIMIT 64)`);
-  let cursor=0,next=0,lane=0;
+  let cursor=0,next=0,lane=0,profileLane=0;
   const registry=dynamic?openCatalog(db):null;
   const previousProfile=dynamic?db.prepare('SELECT payload FROM si_profile_history WHERE series=? ORDER BY day DESC LIMIT 1'):null;
   const saveProfile=dynamic?db.prepare(`INSERT INTO si_profile_history VALUES(?,?,?,?)
@@ -40,11 +40,11 @@ export function statisticsEngine(db,{series=catalog,dynamic=false}={}){
         return 1;
       }
     }
-    const def=registry?registry.next(now):series[cursor];
+    const def=registry?registry.next(now,profileLane++%2===0):series[cursor];
     if(!def)return 0;
     const existing=state.get(def.id);
     const input=revisions.get(...dimensions.map(k=>def[k]??null),now-HISTORY_DAYS*DAY,now,now,now,now,now);
-    const revision=[STAT_VERSION,registry?'dynamic-v2':'legacy',input.n,input.ordinal,input.time].join(':');
+    const revision=[STAT_VERSION,registry?'dynamic-v3':'legacy',input.n,input.ordinal,input.time].join(':');
     const profileBefore=existing?JSON.parse(existing.profile):null;
     const freshUntil=profileBefore?.lastEnd==null?Infinity:profileBefore.lastEnd+def.freshDays*DAY;
     const freshnessChanged=existing&&existing.stamp<=freshUntil&&now>freshUntil;

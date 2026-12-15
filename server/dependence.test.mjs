@@ -190,3 +190,42 @@ test('The event worker resumes confirmed candidates and records insufficient dat
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
   }finally{db.close();}
 });
+
+test('The planner rotates every eligible anchor and advances peers beyond the first page after restart',async()=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {migrate}=await import('./knowledge/storage.mjs');
+  const {migrateStatistics}=await import('./statistics/storage.mjs');
+  const {migrateCatalog}=await import('./statistics/catalog.mjs');
+  const {migrateDiscovery,openDiscovery}=await import('./statistics/discovery.mjs');
+  const db=new DatabaseSync(':memory:');
+  try{
+    db.exec('PRAGMA foreign_keys=ON');migrate(db);migrateStatistics(db);migrateCatalog(db);migrateDiscovery(db);
+    const count=26;
+    for(let i=0;i<count;i++){
+      const id='series:'+i.toString(16).padStart(32,'0');
+      const config=JSON.stringify({id,target:'target:'+i,domain:'domain:'+i%3,country:'PL',calendar:'daily',frequency:'daily'});
+      const profile=JSON.stringify({qualification:{methods:{correlation:{status:'PENDING'}}},count:120,first:start,last:asOf-DAY});
+      db.prepare('INSERT INTO si_catalog VALUES(?,?,?,?,?)').run(id,id,config,start,start);
+      db.prepare('INSERT INTO si_state VALUES(?,?,?,?,?,?,?)').run(id,'target:'+i,start,null,config,profile,null);
+    }
+    const profile={automatic:true,evaluate:()=>({status:'INCONCLUSIVE',tests:[]})};
+    const first='series:'+'0'.repeat(32);
+    const peer=()=>db.prepare('SELECT peer FROM si_peer_cursor WHERE anchor=?').get(first)?.peer;
+    let t=asOf;
+    const visited=new Set();
+    let runner;
+    for(let round=0;round<count;round++){
+      runner=openDiscovery(db,profile);
+      for(let i=0;i<=count;i++){
+        runner.tick(t);
+        for(let j=1;j<=3;j++)runner.tick(t+j*60_000);
+        t+=15*60_000;
+      }
+      visited.add(peer());
+      assert.equal(db.prepare('SELECT count(*) n FROM si_peer_cursor').get().n,count);
+    }
+    assert.equal(visited.size,count-1);
+    assert.ok(visited.has('series:'+(count-1).toString(16).padStart(32,'0')));
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{db.close();}
+});

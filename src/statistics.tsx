@@ -102,7 +102,7 @@ const qualificationLabels:Record<string,string>={...states,LOW_COVERAGE:'Niskie 
   INVALID_DATA:'Niespójne dane',INCOMPATIBLE:'Nieobsługiwana metoda'};
 const methods:Record<string,string>={trend:'Trend',momentum:'Momentum',ewma:'EWMA',anomaly:'Anomalie',
   seasonality:'Sezonowość',correlation:'Korelacja',laggedCorrelation:'Korelacja opóźniona',eventStudy:'Badanie zdarzeń'};
-type CatalogPage={series:Series[];more:boolean;total:number;assessed:number;sources:number;domains:number;queued:number;historyComplete:boolean;
+type CatalogPage={series:Series[];more:boolean;total:number;assessed:number;sources:number;domains:number;queued:number;profiling:number;historyComplete:boolean;
   decisions:{method:string;status:string;n:number}[];growth:{day:number;n:number}[]};
 function DynamicCatalog({select}:{select:(series:Series)=>void}){
   const [term,setTerm]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(0);
@@ -131,7 +131,7 @@ function DynamicCatalog({select}:{select:(series:Series)=>void}){
             .map(id=><option key={id} value={id}>{qualificationLabels[id]}</option>)}
         </select>
       </form>
-      {data?<><p>{data.assessed}/{data.total} ocenionych · {data.queued} tożsamości w kolejce · {data.sources} źródeł · {data.domains} domen</p>
+      {data?<><p>{data.assessed}/{data.total} ocenionych · {data.queued} nowych tożsamości · {data.profiling} do aktualizacji · {data.sources} źródeł · {data.domains} domen</p>
         {!data.historyComplete&&<p>Trwa odkrywanie historii.</p>}
         {!!shown?.length&&<p>{methods[method||'trend']} · {shown.map(x=>qualificationLabels[x.status]+' '+n(x.n)).join(' · ')}</p>}
         <details><summary>Przyrost odkrytych szeregów</summary><ul className="stat-records">
@@ -160,7 +160,7 @@ type PairIdentity={id:string;a:string;b:string};
 type PairResult={enabled:boolean;series:({id:string;name:string;unit:string;source:string;rows:{period:number;value:number}[]}|null)[];
   split:number;asOf:number;status:string;version?:string;frequency?:string;reason?:string;transformation?:string;limitations?:string[];
   tests:{method:string;lag:number;status:string;discovery:Trial;validation:Trial|null;stability?:number;
-    admission?:{ordinal:number;alpha:number;adjusted:number;reason:string};proofs:number;availableProofs:number;
+    admission?:{ordinal:number;alpha:number;adjusted:number;reason:string};proofs:number;availableProofs:number;archivedEvidence?:boolean;
     witnesses:{id:string;title:string;url:string|null;source:string}[]}[];
   publications:{id:string;method:string;lag:number}[]};
 type Trial={n:number;r?:number;p?:number;q?:number;first?:number;last?:number;reason?:string};
@@ -196,7 +196,7 @@ function PairDetails({pair}:{pair:PairIdentity}){
       {t.validation&&showTrial('Próba poza próbą odkrywania',t.validation)}
       {t.stability!=null&&<p>Okna z zgodnym kierunkiem · {pValue(t.stability*100)}%</p>}
       {t.admission&&<p>Budżet rodziny {t.admission.ordinal} · α {pValue(t.admission.alpha)} · skorygowane p {pValue(t.admission.adjusted)}</p>}
-      <p>Dowody dostępne {n(t.availableProofs)}/{n(t.proofs)}</p>
+      <p>{t.archivedEvidence?'Zachowana próbka dowodów':'Dowody dostępne'} {n(t.availableProofs)}/{n(t.proofs)}</p>
       <ul className="stat-records">{t.witnesses.map(e=><li key={e.id}>
         <a href={safeLink(e.url)} target="_blank" rel="noreferrer">{e.title} · {e.source}</a></li>)}</ul>
       {data.publications.filter(p=>p.method===t.method&&p.lag===t.lag).map(p=>

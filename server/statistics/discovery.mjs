@@ -68,6 +68,15 @@ export function applyFamilyAdmission(results,ordinal){
   });
 }
 
+// Keep compact diagnostics for rejected trials. Exact evidence is retained for
+// admitted findings, where it is necessary for verification and publication.
+function compactTrial(result){
+  const sample=trial=>trial&&Array.isArray(trial.evidence)?
+    {...trial,evidenceCount:trial.evidence.length,evidence:trial.evidence.slice(-4)}:trial;
+  return {...result,tests:result.tests.map(t=>t.status==='VALIDATED'?t:
+    {...t,discovery:sample(t.discovery),validation:sample(t.validation)})};
+}
+
 /** A frozen family is committed before testing any of its pairs. */
 export function openDiscovery(db,{evaluate=assessPair,automatic=false,publication=false}={}){
   const read=historyReader(db);
@@ -162,7 +171,7 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false,publicatio
       transaction(db,()=>{
         rows.forEach((row,i)=>{
           const result=corrected[i];
-          finish.run(result.status,JSON.stringify(result),family.id,row.a,row.b);
+          finish.run(result.status,JSON.stringify(compactTrial(result)),family.id,row.a,row.b);
           if(graph&&result.status==='VALIDATED')publishRelationships(db,graph,{family:family.id,a:row.a,b:row.b,result,now});
         });
         close.run(now,family.id);

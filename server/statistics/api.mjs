@@ -60,6 +60,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
       const {evidence:unused,...inSample}=discovery;
       const {evidence:alsoUnused,...outOfSample}=validation??{};
       return {...test,discovery:inSample,validation:validation?outOfSample:null,proofs:ids.length,
+        archivedEvidence:discovery.evidenceCount!=null||validation?.evidenceCount!=null,
         availableProofs:data.length,witnesses};
     });
     return {enabled:true,series,split:row.split,asOf:row.as_of,status:row.status,version:result.version,
@@ -78,6 +79,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
       count(DISTINCT json_extract(c.configuration,'$.domain')) domains
       FROM si_catalog c LEFT JOIN si_state s ON s.series=c.series`).get();
     const queued=db.prepare('SELECT count(*) n FROM si_dirty').get().n;
+    const profiling=db.prepare('SELECT count(*) n FROM si_profile_queue').get().n;
     const cursor=db.prepare('SELECT scanned FROM si_catalog_cursor WHERE id=1').get();
     const decisions=db.prepare(`SELECT j.key method,json_extract(j.value,'$.status') status,count(*) n
       FROM si_catalog c JOIN si_state s ON c.series=s.series
@@ -85,7 +87,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
     const growth=db.prepare(`SELECT discovered/86400000 day,count(*) n FROM si_catalog
       GROUP BY 1 ORDER BY 1 DESC LIMIT 30`).all().reverse();
     return {enabled:true,series:series.slice(0,25).map(entry),more:series.length>25,decisions,growth,
-      ...counts,queued,historyComplete:!!cursor.scanned,at:now};
+      ...counts,queued,profiling,historyComplete:!!cursor.scanned,at:now};
   }
   if(path==='stat-overview'){
     const rows=db.prepare('SELECT series,stamp,configuration,profile,result FROM si_state ORDER BY stamp DESC LIMIT 64').all();

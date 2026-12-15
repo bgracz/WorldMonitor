@@ -21,6 +21,8 @@ export function migrateCatalog(db){
     CREATE INDEX IF NOT EXISTS si_profile_history_day ON si_profile_history(day);
     CREATE TABLE IF NOT EXISTS si_dirty(identity TEXT PRIMARY KEY, queued INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS si_dirty_queue ON si_dirty(queued,identity);
+    CREATE TABLE IF NOT EXISTS si_profile_queue(series TEXT PRIMARY KEY REFERENCES si_catalog(series), queued INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS si_profile_queue_age ON si_profile_queue(queued,series);
     CREATE TABLE IF NOT EXISTS si_catalog_cursor(id INTEGER PRIMARY KEY CHECK(id=1), row_number INTEGER NOT NULL, scanned INTEGER NOT NULL);
     INSERT OR IGNORE INTO si_catalog_cursor VALUES(1,0,0);
     CREATE TRIGGER IF NOT EXISTS si_observation_insert AFTER INSERT ON kg_observations BEGIN
@@ -50,17 +52,21 @@ export function openCatalog(db){
   const load=db.prepare('SELECT row_number,scanned FROM si_catalog_cursor WHERE id=1');
   const cursor=db.prepare('UPDATE si_catalog_cursor SET row_number=?,scanned=? WHERE id=1');
   const scan=db.prepare(`SELECT rowid, ${identity('o')} identity FROM kg_observations o WHERE rowid>? ORDER BY rowid LIMIT 96`);
-  const take=db.prepare('SELECT identity FROM si_dirty ORDER BY queued,identity LIMIT 32');
+  const take=db.prepare('SELECT identity,queued FROM si_dirty ORDER BY queued,identity LIMIT 32');
   const drop=db.prepare('DELETE FROM si_dirty WHERE identity=?');
   const entity=db.prepare('SELECT type,name,namespace,country,region FROM kg_entities WHERE id=?');
   const insert=db.prepare('INSERT INTO si_catalog VALUES(?,?,?,?,?) ON CONFLICT(identity) DO NOTHING');
-  const renew=db.prepare('UPDATE si_catalog SET due=min(due,?) WHERE identity=?');
+  const renew=db.prepare('UPDATE si_catalog SET due=min(due,?) WHERE series=?');
+  const enqueue=db.prepare('INSERT OR IGNORE INTO si_profile_queue VALUES(?,?)');
+  const dequeue=db.prepare('DELETE FROM si_profile_queue WHERE series=?');
+  const priority=db.prepare('SELECT c.configuration FROM si_profile_queue q JOIN si_catalog c USING(series) ORDER BY q.queued,q.series LIMIT 1');
   const next=db.prepare('SELECT configuration FROM si_catalog WHERE due<=? ORDER BY due,series LIMIT 1');
   const later=db.prepare('UPDATE si_catalog SET due=? WHERE series=?');
   function add(row,t){
     const values=JSON.parse(row.identity);
     const def=seriesDefinition(values,entity.get(values[0]));
     insert.run(def.id,row.identity,JSON.stringify(def),t,t);
+    return def.id;
   }
   function discover(t){
     const state=load.get(),page=scan.all(state.row_number);
@@ -76,13 +82,16 @@ export function openCatalog(db){
     if(!page.length)return false;
     transaction(db,()=>{
       for(const row of page){
-        add(row,t);
-        renew.run(t,row.identity);
+        const id=add(row,t);
+        renew.run(t,id);
+        enqueue.run(id,row.queued);
         drop.run(row.identity);
       }
     });
     return true;
   }
-  return {discover,refresh,next:t=>{const row=next.get(t);return row?JSON.parse(row.configuration):null;},
-    defer:(id,t)=>later.run(t,id)};
+  return {discover,refresh,next:(t,preferRecent=false)=>{
+    const row=(preferRecent&&priority.get())||next.get(t);
+    return row?JSON.parse(row.configuration):null;
+  },defer:(id,t)=>{later.run(t,id);dequeue.run(id);}};
 }

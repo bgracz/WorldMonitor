@@ -8,7 +8,8 @@ import {migrate} from '../server/knowledge/storage.mjs';
 import {enforcePageBudget} from '../server/knowledge/resources.mjs';
 import {migrateStatistics} from '../server/statistics/storage.mjs';
 import {migrateCatalog,openCatalog} from '../server/statistics/catalog.mjs';
-import {migrateDiscovery} from '../server/statistics/discovery.mjs';
+import {migrateEventStudies} from '../server/statistics/event-jobs.mjs';
+import {migrateDiscovery,openDiscovery} from '../server/statistics/discovery.mjs';
 import {statisticsEngine} from '../server/statistics/engine.mjs';
 import {statisticalRead} from '../server/statistics/api.mjs';
 import {dimensions} from '../server/statistics/policy.mjs';
@@ -22,7 +23,7 @@ const db=new DatabaseSync(path);
 db.exec('PRAGMA foreign_keys=ON; PRAGMA cache_size=-8192; PRAGMA busy_timeout=1000');
 enforcePageBudget(db);
 const protectedTables=['events','kg_entities','kg_observations','kg_evidence','kg_inbox','dx_jobs','dx_pending',
-  'kg_state','kg_relation_evidence','intel_jobs','intel_document','intel_premium_calls'];
+  'kg_state','kg_relation_evidence','intel_jobs','intel_document','intel_premium_calls','kg_relations','kg_mentions','intel_messages'];
 function snapshot(){
   return Object.fromEntries(protectedTables.map(table=>{
     const hash=createHash('sha256');
@@ -40,7 +41,7 @@ function check(){
 }
 const before=snapshot(),size=statSync(path).size;
 console.log('protected before',JSON.stringify(Object.fromEntries(Object.entries(before).map(([k,v])=>[k,v.count]))));
-for(let i=0;i<2;i++){migrate(db);migrateStatistics(db);migrateCatalog(db);migrateDiscovery(db);}
+for(let i=0;i<2;i++){migrate(db);migrateStatistics(db);migrateCatalog(db);migrateDiscovery(db);migrateEventStudies(db);}
 assert.deepEqual(snapshot(),before);
 const started=performance.now(),cpu=process.cpuUsage();
 const registry=openCatalog(db);
@@ -54,7 +55,14 @@ for(let i=0;i<=distinct;i++)engine.tick(cutoff+i*16_000);
 const profiles=db.prepare(`SELECT json_extract(s.profile,'$.status') status,count(*) n
   FROM si_catalog c LEFT JOIN si_state s USING(series) GROUP BY 1 ORDER BY 1`).all();
 assert.equal(profiles.some(x=>x.status===null),false);
-const flags={statistics:true,dynamicCatalog:true,advanced:true,reasoning:true};
+const flags={statistics:true,dynamicCatalog:true,advanced:true,reasoning:true,eventStudy:true};
+const planner=openDiscovery(db,{automatic:true});
+const elapsedStart=performance.now(),planningCpu=process.cpuUsage();
+const planningStart=cutoff+(distinct+1)*16_000;
+for(let i=0;i<48*60;i++)planner.tick(planningStart+i*60_000);
+const progress=statisticalRead(db,'stat-discovery',{},flags,planningStart+48*3600_000);
+console.log('planner',JSON.stringify({eligible:progress.eligible,covered:progress.covered,plan:progress.plan,
+  families:progress.families,states:progress.states,cpu:process.cpuUsage(planningCpu),wallMs:performance.now()-elapsedStart}));
 const latency=[];
 for(let i=0;i<16;i++){
   const t=performance.now();
