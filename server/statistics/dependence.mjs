@@ -1,7 +1,9 @@
 import {DAY} from './policy.mjs';
 
-export const dependenceVersion='paired-differences-block-permutation-v1';
+export const dependenceVersion='paired-differences-block-permutation-v2';
 const minSample=48, blockSize=8, permutations=999;
+export const minimumPairedPeriods=2*(minSample+2)+blockSize;
+const holdoutGap={daily:blockSize*DAY,weekly:blockSize*7*DAY,monthly:blockSize*28*DAY};
 const supported=new Set(['daily','weekly','monthly']);
 const methods=['pearson','spearman'];
 const offsets=[0,-1,1];
@@ -147,8 +149,10 @@ export function adjustFamily(values){
 export function assessPair({train,holdout,frequency,holdoutFrequency=frequency,split,asOf}){
   if(!supported.has(frequency)||holdoutFrequency!==frequency||!Number.isSafeInteger(split)||
     !Number.isSafeInteger(asOf)||split>=asOf)return {status:'INCOMPATIBLE',tests:[]};
+  const validationStart=split+holdoutGap[frequency];
+  if(validationStart>=asOf)return {status:'INSUFFICIENT_HISTORY',tests:[]};
   const resolve=(batch,start,end)=>batch.map(rows=>differences(rows,frequency,start,end,end));
-  const training=resolve(train,-Infinity,split),testing=resolve(holdout,split,asOf);
+  const training=resolve(train,-Infinity,split),testing=resolve(holdout,validationStart,asOf);
   if(training.includes(null)||testing.includes(null))return {status:'INVALIDATED',reason:'zdublowany lub niekanoniczny okres',tests:[]};
   const tests=methods.flatMap((method,m)=>offsets.map((lag,j)=>({
     method,lag,discovery:blockTest(sharedRun(...training,lag),method,0x53712f01+m*17+j)
@@ -168,6 +172,6 @@ export function assessPair({train,holdout,frequency,holdoutFrequency=frequency,s
     test.status=valid.q<=.05&&Math.sign(valid.r)===Math.sign(test.discovery.r)&&Math.abs(valid.r)>=.35&&test.stability>=.75?'VALIDATED':'REJECTED';
   }
   return {status:tests.some(t=>t.status==='VALIDATED')?'VALIDATED':'INCONCLUSIVE',version:dependenceVersion,
-    split,asOf,frequency,transformation:'first-difference',blockSize,permutations,tests,
+    split,validationStart,asOf,frequency,transformation:'first-difference',blockSize,permutations,tests,
     limitations:['Brak wniosku przyczynowego','Istotność zależy od przybliżonej wymienności bloków','Brak skalibrowanego przedziału ufności']};
 }

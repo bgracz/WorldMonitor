@@ -44,7 +44,7 @@ test('Positive, negative and exactly shifted relationships validate on separated
     assert.equal(match.status,'VALIDATED');
     assert.ok(Math.abs(match.discovery.r-sign)<1e-12);
     assert.ok(match.discovery.last<=split);
-    assert.ok(match.validation.first>=split);
+    assert.ok(match.validation.first>=split+8*DAY);
   }
 });
 

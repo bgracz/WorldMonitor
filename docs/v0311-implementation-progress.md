@@ -83,3 +83,9 @@ AI Operations liczy odwołania w zaakceptowanych sekcjach, rozróżnia pomiary i
 ## B/D · wydajność i trwała rotacja
 
 Priorytet aktualizacji świeżo zmienionych szeregów naprzemiennie z profilowaniem historycznym. Osobna, trwała kolejka agreguje zmiany dla tej samej serii. Diagnostyka odrzuconych testów zachowuje próbkę dowodów i pierwotne liczebności. Pełne identyfikatory pozostają przy wynikach, które przeszły walidację. Test 26 szeregów po kolejnych symulowanych restartach sprawdził przetworzenie wszystkich kotwic i 25 partnerów pierwszej kotwicy, w tym spoza pierwszej strony. 20/20 testów statystyki. Pierwsza próba odtworzenia zakończyła się `CATALOG AND RESTORE PASS` z zachowaniem skrótów chronionych rekordów i pełną kontrolą SQLite. Następny krok: odbiór finalnych migracji i planera na tej samej izolowanej kopii oraz GUI i HTTP na kontrolowanej instancji.
+
+## D · oddzielenie próby i jawny limit rozdzielczości
+
+Wersja `paired-differences-block-permutation-v2` zostawia odstęp jednego bloku między historią odkrywania a walidacją i pokazuje jego granice w szczegółach. Katalog sprawdza jeszcze przed planowaniem minimalną długość okna i zgodność częstości. Przy 730 dniach historia miesięczna i tygodniowa zasadniczo nie daje 108 okresów potrzebnych w tym wariancie. Przy małym budżecie alfa wynik otrzymuje osobne `permutation-resolution`. Włączanie publikacji zależy od oceny metodologicznej tej rozdzielczości i kalibracji na wymagających przykładach. 20/20 testów katalogu i zależności.
+
+Playwright/Chromium w 1440×900 i 390×844, izolowany serwer Express i dane testowe. Sprawdzono rzeczywiste logowanie, 401 bez sesji, HTTP 400 dla złego parametru, filtr katalogu, historię profilu, wykres oraz szczegóły próby walidacyjnej. Bez przepełnienia w poziomie i bez błędów JS. W każdej szerokości osiem odczytów HTTP, mediana 7,38 / 5,01 ms, maksimum 12,16 / 6,70 ms. To próba funkcjonalna, z której nie wnioskujemy o p95 Mikrusa.

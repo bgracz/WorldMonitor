@@ -1,4 +1,5 @@
 import {catalog,intelligenceFlags,STAT_VERSION} from './policy.mjs';
+import {eligibleSeries} from './discovery.mjs';
 import {verifiedProof} from './publication.mjs';
 import {historyReader} from './history.mjs';
 import {reasoningPacket} from '../reasoning/packet.mjs';
@@ -28,9 +29,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
       LEFT JOIN si_catalog x ON x.series=t.a LEFT JOIN si_catalog y ON y.series=t.b
       WHERE f.status='COMPLETE' ORDER BY f.as_of DESC,f.id,t.a,t.b LIMIT 12`).all();
     const eligible=db.prepare(`SELECT count(*) n FROM si_catalog c JOIN si_state s USING(series)
-      WHERE json_extract(s.profile,'$.qualification.methods.correlation.status')='PENDING'
-        AND json_extract(s.profile,'$.count')>=100
-        AND json_extract(c.configuration,'$.calendar') IN ('daily','weekly','monthly')`).get().n;
+      WHERE ${eligibleSeries} AND json_extract(c.configuration,'$.calendar') IN ('daily','weekly','monthly')`).get().n;
     const plan=db.prepare('SELECT last,round,next FROM si_discovery_plan WHERE id=1').get();
     const covered=db.prepare('SELECT count(*) n FROM si_peer_cursor').get().n;
     const published=db.prepare('SELECT count(*) n FROM si_publication').get().n;
@@ -63,7 +62,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
         archivedEvidence:discovery.evidenceCount!=null||validation?.evidenceCount!=null,
         availableProofs:data.length,witnesses};
     });
-    return {enabled:true,series,split:row.split,asOf:row.as_of,status:row.status,version:result.version,
+    return {enabled:true,series,split:row.split,validationStart:result.validationStart,asOf:row.as_of,status:row.status,version:result.version,
       frequency:result.frequency,reason:result.reason,transformation:result.transformation,limitations:result.limitations,tests,publications};
   }
   if(path==='stat-catalog'){

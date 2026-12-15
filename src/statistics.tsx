@@ -158,7 +158,7 @@ function QualificationHistory({id}:{id:string}){
 
 type PairIdentity={id:string;a:string;b:string};
 type PairResult={enabled:boolean;series:({id:string;name:string;unit:string;source:string;rows:{period:number;value:number}[]}|null)[];
-  split:number;asOf:number;status:string;version?:string;frequency?:string;reason?:string;transformation?:string;limitations?:string[];
+  split:number;validationStart?:number;asOf:number;status:string;version?:string;frequency?:string;reason?:string;transformation?:string;limitations?:string[];
   tests:{method:string;lag:number;status:string;discovery:Trial;validation:Trial|null;stability?:number;
     admission?:{ordinal:number;alpha:number;adjusted:number;reason:string};proofs:number;availableProofs:number;archivedEvidence?:boolean;
     witnesses:{id:string;title:string;url:string|null;source:string}[]}[];
@@ -174,7 +174,7 @@ function PairDetails({pair}:{pair:PairIdentity}){
     {t.first!=null&&t.last!=null&&' · '+day.format(t.first)+' – '+day.format(t.last)}{t.reason&&' · '+t.reason}</p>;
   return <section className="stat-details" aria-label="Szczegóły pary">
     <h3>{data.series.map(s=>s?.name??'Szereg niedostępny').join(' ↔ ')}</h3>
-    <p>{data.status} · odcięcie odkrywania {day.format(data.split)} · walidacja do {day.format(data.asOf)}</p>
+    <p>{data.status} · odcięcie odkrywania {day.format(data.split)} · walidacja {data.validationStart&&day.format(data.validationStart)+' – '}{day.format(data.asOf)}</p>
     <p>{data.version} · {data.frequency} · {data.transformation} {data.reason}</p>
     {data.series.map(series=>{
       if(!series||series.rows.length<2)return null;
@@ -195,7 +195,7 @@ function PairDetails({pair}:{pair:PairIdentity}){
       {showTrial('Próba odkrywania',t.discovery)}
       {t.validation&&showTrial('Próba poza próbą odkrywania',t.validation)}
       {t.stability!=null&&<p>Okna z zgodnym kierunkiem · {pValue(t.stability*100)}%</p>}
-      {t.admission&&<p>Budżet rodziny {t.admission.ordinal} · α {pValue(t.admission.alpha)} · skorygowane p {pValue(t.admission.adjusted)}</p>}
+      {t.admission&&<p>Budżet rodziny {t.admission.ordinal} · α {pValue(t.admission.alpha)} · skorygowane p {pValue(t.admission.adjusted)}{t.admission.reason==='permutation-resolution'&&' · za mała rozdzielczość testu'}</p>}
       <p>{t.archivedEvidence?'Zachowana próbka dowodów':'Dowody dostępne'} {n(t.availableProofs)}/{n(t.proofs)}</p>
       <ul className="stat-records">{t.witnesses.map(e=><li key={e.id}>
         <a href={safeLink(e.url)} target="_blank" rel="noreferrer">{e.title} · {e.source}</a></li>)}</ul>

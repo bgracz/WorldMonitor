@@ -1,3 +1,4 @@
+import {minimumPairedPeriods} from './dependence.mjs';
 import {nysePublicationDay} from '../freshness.mjs';
 import {DAY,dimensions,frequency} from './policy.mjs';
 
@@ -108,14 +109,21 @@ export function methodQualifications(series,profile,rows,now){
   const eligible=['READY','LIMITED'].includes(base.status);
   const dependent=(condition,yes,no)=>eligible?(condition?yes:no):base;
   const variation=range[0]<range[1];
+  const continuous=['daily','weekly','monthly'].includes(series.calendar);
+  const pair=variation&&continuous?rows.length>=minimumPairedPeriods?
+    decision('PENDING','Wymagana kwalifikacja wspólnych okresów'):
+    decision('INSUFFICIENT_HISTORY','Minimum '+minimumPairedPeriods+' porównywalnych okresów przed dopasowaniem pary'):
+    decision('INCOMPATIBLE',variation?'Brak obsługi tego kalendarza w teście zależności':'Brak zmienności');
+  const event=/^coinbase:(ETH|SOL|XRP|ADA)\/USD$/.test(series.target)&&series.calendar==='daily'&&variation?
+    (rows.length>=136?decision('PENDING','Wymagane udokumentowane zdarzenie i benchmark'):
+      decision('INSUFFICIENT_HISTORY','Okno estymacji, placebo i pomiar skutku wymagają 136 odczytów')):
+    decision('INCOMPATIBLE','Obecne badanie obsługuje dzienne instrumenty USD z dedykowanym benchmarkiem');
   return {methods:{
     trend:base,momentum:base,ewma:base,
     anomaly:dependent(profile.methods.includes('anomaly')&&variation,base,decision('INCOMPATIBLE','Wymagany zgodny kalendarz i zmienność')),
     seasonality:dependent(series.calendar==='daily'&&rows.length>=366&&variation,base,
       decision(series.calendar==='daily'?'INSUFFICIENT_HISTORY':'INCOMPATIBLE','Wymagana dobowa historia i próby tego samego dnia tygodnia')),
-    correlation:dependent(variation,decision('PENDING','Wymagana kwalifikacja wspólnych okresów'),decision('INCOMPATIBLE','Brak zmienności')),
-    laggedCorrelation:dependent(variation,decision('PENDING','Wymagana kwalifikacja wspólnych okresów'),decision('INCOMPATIBLE','Brak zmienności')),
-    eventStudy:dependent(variation,decision('PENDING','Wymagane udokumentowane zdarzenie i benchmark'),decision('INCOMPATIBLE','Brak zmienności'))
+    correlation:eligible?pair:base,laggedCorrelation:eligible?pair:base,eventStudy:eligible?event:base
   },spanDays:first&&last?(last.period_end-first.period_start)/DAY:0,uniquePeriods:rows.length,
     historyRows:rows.reduce((n,r)=>n+(r.versions??1),0),range:first?range:null,proofs:rows.filter(r=>r.evidence).length};
 }

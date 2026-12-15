@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {adjustFamily,assessPair,dependenceVersion} from './dependence.mjs';
+import {adjustFamily,assessPair,dependenceVersion,minimumPairedPeriods} from './dependence.mjs';
 import {DAY} from './policy.mjs';
 import {historyReader} from './history.mjs';
 import {buildGraph} from '../knowledge/graph.mjs';
@@ -59,9 +59,10 @@ export function applyFamilyAdmission(results,ordinal){
       if(t.status!=='VALIDATED')return t;
       const p=Math.max(t.discovery?.p??1,t.validation?.p??1),adjusted=Math.min(1,p*size);
       const accepted=valid&&adjusted<=alpha;
+      const resolution=r.permutations?size/(r.permutations+1):null;
       return {...t,localStatus:t.status,status:accepted?'VALIDATED':'INCONCLUSIVE',
         admission:{ordinal:ordinal??null,alpha,adjusted,
-          reason:accepted?'passed':'lifetime-budget',method:'fwer-alpha-spending-v1'}};
+          reason:accepted?'passed':valid&&resolution!=null&&resolution>alpha?'permutation-resolution':'lifetime-budget',resolution,method:'fwer-alpha-spending-v1'}};
     });
     const status=r.status==='VALIDATED'&&!tests.some(t=>t.status==='VALIDATED')?'INCONCLUSIVE':r.status;
     return {...r,status,tests};
@@ -78,6 +79,9 @@ function compactTrial(result){
 }
 
 /** A frozen family is committed before testing any of its pairs. */
+export const eligibleSeries="json_extract(s.profile,'$.qualification.methods.correlation.status')='PENDING'"+
+  ` AND json_extract(s.profile,'$.count')>=${minimumPairedPeriods}`;
+
 export function openDiscovery(db,{evaluate=assessPair,automatic=false,publication=false}={}){
   const read=historyReader(db);
   const graph=publication?buildGraph(db):null;
@@ -110,9 +114,7 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false,publicatio
   const position=db.prepare('SELECT last,round,next FROM si_discovery_plan WHERE id=1');
   const advance=db.prepare('UPDATE si_discovery_plan SET last=?,round=?,next=? WHERE id=1');
   const eligible=`SELECT c.series,c.configuration,s.profile FROM si_catalog c JOIN si_state s USING(series)
-    WHERE json_extract(s.profile,'$.qualification.methods.correlation.status')='PENDING'
-      AND json_extract(s.profile,'$.count')>=100
-      AND json_extract(c.configuration,'$.calendar') IN ('daily','weekly','monthly')`;
+    WHERE ${eligibleSeries} AND json_extract(c.configuration,'$.calendar') IN ('daily','weekly','monthly')`;
   const anchors=db.prepare(eligible+' AND c.series>? ORDER BY c.series LIMIT 1');
   const peerPosition=db.prepare('SELECT peer FROM si_peer_cursor WHERE anchor=?');
   const advancePeer=db.prepare('INSERT INTO si_peer_cursor VALUES(?,?) ON CONFLICT(anchor) DO UPDATE SET peer=excluded.peer');
@@ -141,7 +143,7 @@ export function openDiscovery(db,{evaluate=assessPair,automatic=false,publicatio
     const chosen=[exploration,contextual].filter(Boolean);
     const from=Math.max(profile.first,...chosen.map(b=>b.profile.first));
     const end=Math.min(profile.last,...chosen.map(b=>b.profile.last));
-    const split=Math.floor(from+(end-from)*.55),asOf=Math.floor(now/DAY)*DAY;
+    const split=Math.floor(from+(end-from)*.50),asOf=Math.floor(now/DAY)*DAY;
     if(chosen.length&&end>from) schedule(chosen.map(b=>[row.series,b.id]),split,asOf);
     // Schedule stores frozen inputs first. Retrying after a crash is idempotent.
     transaction(db,()=>{
