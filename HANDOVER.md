@@ -1,6 +1,6 @@
-## v0.3.1.2 · Completion
+## v0.3.1.2 · Final Completion
 
-Zachowany punkt awaryjny `e103494`. Rejestr dodaje wielokrotne badania pary z trwałą historią i wspólną sekwencją alfa, testowany ponad cztery lata w symulacji. STANDARD (113 dni) zaliczył syntetyczny odbiór zadeklarowanego zakresu, SHORT-TERM (73 dni) pozostaje eksperymentem ze względu na moc przy dwóch cyklach. Na kopii STANDARD przesiał 45 par, w tym 12 kandydatów. Dodano eksplorację kalendarzy, obserwacyjne Event Studies oraz bramki grafu i AI. Dalszy krok to odbiór finalnego pakietu oraz rollback. Szczegóły w [checkpointach](docs/v0312-implementation-progress.md). Produkcja bez zmian.
+Kod i manifest pakietu `435b5fe95587eb6af63a235e20563a0bb68cfc07`. Punkty powrotu `e103494` i działający na Mikrusie `a22f1ba`. **CONDITIONAL GO** dla pakietu podstawowego i oddzielnie dla STANDARD w trybie obserwacyjnym. Na kopii 10 gotowych treningów, 45 par i 12 rzeczywistych rezerwacji STANDARD oczekujących na przyszłe dane. W dwóch migracjach zachowano ledger, pełny test integralności i FK na kopii poprawny. Nie przełączano produkcji. Po decyzji administratora ponowić preflight, stworzyć świeżą kopię i uruchomić najpierw podstawę z rozszerzonymi flagami w stanie 0. STANDARD rozważyć po pomiarze rozgrzanego workera. Event Studies, graf i AI pozostają poza zakresem aktywacji. [Raport Completion i procedura](docs/v0312-final-completion-report.md).
 
 ## v0.3.1.2 · Odbiór 16.12.2026
 

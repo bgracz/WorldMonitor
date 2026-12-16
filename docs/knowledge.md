@@ -345,3 +345,6 @@ Kolejny etap kontroli jakości statystycznej po produkcyjnym v0.3.1.1. Odbiór o
 
 
 W odbiorze 16.12.2026 zintegrowano prospektywny dzienny rejestr PIT. Pakiet podstawowy i zakres obserwacyjny mają osobne bramki. Event Studies, tygodniowe potwierdzanie oraz nowe dowody grafu i AI pozostają odroczone. Nie rozpoczynać fazy przyczynowej przed niezależną oceną realnej pracy systemu. [Raport odbioru](v0312-final-acceptance-report.md).
+
+
+Odbiór Completion dodał STANDARD, wersjonowaną ponowną walidację, opisową eksplorację kalendarzy i niezależne bramki grafu, AI oraz Event Studies. Kolejne kroki to etapowa obserwacja dzienna i ponowna ocena zasobów. Metod przyczynowych nie aktywujemy na podstawie współzmienności. [Final Completion](v0312-final-completion-report.md).

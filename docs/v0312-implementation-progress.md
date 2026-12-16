@@ -50,3 +50,8 @@ W niezależnej kalibracji STANDARD zaliczył bramkę silnych efektów, także z 
 Odtworzenie tej samej kopii zweryfikowało 11 szeregów i 55 par dla SHORT-TERM oraz 10 szeregów i 45 par dla STANDARD i LONG-TERM. Każdy profil wskazał 12 kandydatów przed walidacją. Dla 100 par retrospektywnych oba szeregi zawierały okresy w dzisiejszym przekroju archiwum, ale dane nie były dostępne przy faktycznym historycznym odcięciu. Zachowano dawne zegary. EIA WPSR wnosi odrębną datę wydania z precyzją dnia, gdy dostawca ją jawnie podał.
 
 EXPLORATORY pokazuje dopasowane zmiany, Pearsona i Spearmana dla tych samych okresów, także sesji, tygodni i miesięcy. Nie daje p ani potwierdzenia. Oddzielny pilot Event Studies obsługuje trzy zamrożone horyzonty, kontroluje nakładanie i pokazuje rangę placebo. Publikacja i AI mają osobne flagi. Łańcuch testowy obejmuje utrzymany kierunek, dowody, graf, pakiet rozumowania, briefing i odebranie faktu z AI po rewizji, przed przeliczeniem grafu. Nowe flagi publikacji, AI i Event Studies pozostają wyłączone w rekomendacji. Następny krok to odbiór finalnego pakietu, wydajność i rollback do obu wersji.
+
+
+## Completion · checkpoint pakietu 435b5fe
+
+252 testy Node, 2 Python, TS i build. Odczyt i rejestr na realnej kopii, pełne integrity_check i FK poprawne przy zachowaniu ledgera. Fizyczne sprzątanie odzyskało około 810 MiB. Plan po zgodzie obejmuje tylko podstawę, potem niezależny etap obserwacji STANDARD. Utrzymać `e103494` oraz `a22f1ba` jako punkty powrotu i nie usuwać rejestru. [Raport](v0312-final-completion-report.md).
