@@ -15,7 +15,8 @@ poziomów. Zachowano twarde progi, histerezę i priorytet danych bieżących.
 Aktywne `GP_ADVANCED_STATISTICS=1`, `GP_STATISTICAL_PROFILE=LONG-TERM`
 i `GP_EVENT_STUDIES=1`, oba tryby obserwacyjne. Planer odrzucił pierwszą
 parę na przesiewie. Event Studies ma aktywną flagę, lecz do 20:15:20
-nie przesunęło kursora podczas spowolnienia Guard. `GP_STATISTICAL_PUBLICATION=0` i
+nie przesunęło kursora podczas spowolnienia Guard. O 20:15:38
+kursor przeszedł do rekordu 96. Brak zakwalifikowanych badań zdarzeń. `GP_STATISTICAL_PUBLICATION=0` i
 `GP_AI_STATISTICAL_EVIDENCE=0` do rzeczywistej walidacji. Alerty o
 publikacjach dziedziczą bramkę grafu. Opisowe alerty/anomalie, EXPLORATORY,
 katalog, dotychczasowe Reasoning i briefingi działają. STANDARD miał
@@ -28,7 +29,8 @@ SQLite 995 430 400 B i wolne 1923 MiB. O 20:14:35 RAM usługi 126 MiB,
 RAM dostępny 581 MiB, KG/DX 0/0, SQLite 995 385 344 B, wolne 1920 MiB.
 PSI RAM some avg300 host/kontener/usługa 19,95/0,83/0,31% przed
 i 20,64/0,84/0,00% po. Próba po starcie ma krótsze okno cgroup.
-Brak restartów awaryjnych i OOM. Utrzymać obserwację kolejek oraz PSI.
+O 20:15:38 RAM usługi 213 MiB, KG/DX 10/0. Brak
+restartów awaryjnych, memory.high, max i OOM w ostatnim etapie.
 
 `/opt/globalpulse/pre-guard-20261216` zawiera pakiet z manifestem,
 działające kopie ustawień i symlinków `base`, `discovery`, `events`.
