@@ -1,12 +1,24 @@
-## v0.3.1.2 · Feature Freeze
+## v0.3.1.2 · Statistical Closure & Feature Freeze
 
-Brak zmian działającego workera, flag i produkcji. W próbie rzeczywistego
-planera SQLite rejestr doszedł od zera do 2304 ordinali, z dwoma profilami
-i 2151 ponownymi badaniami. Suma wykorzystanego alfa 0,0458735539363.
-Wykryto 27/27 silnych efektów przydzielonych po ordinalu 2048. To pojedyncza
-trajektoria rejestru. Formalne bramki nowych metod pozostają niezależne.
-Sprawdzać finalne metryki w istniejącym raporcie i zachować pakiet 435b5fe.
-[Protokół](docs/v0312-blocker-protocol.md) · [Raport](docs/v0312-final-completion-report.md).
+Sprawdzony kod `d079ac7c7d3654fcdab257b1c1f8d1b31389e661`,
+pakiet `/workspace/globalpulse-v0312-statistical-closure`.
+262 Node, 2 Python, TS i build. Działające ścieżki są identyczne
+bajtowo z pakietem `a219092`. Produkcja `a22f1ba`, punkt
+powrotu `435b5fe`.
+
+GO dla trwałego alokatora po 2304 rzeczywistych rezerwacjach i
+dla testu jednoczesnych jednodniowych zwrotów NYSE/NBP przy IID
+gaussowskim błędzie warunkowym. Dla automatycznej sesyjnej
+kwalifikacji potrzebny jest rzeczywisty odbiór PIT i uzasadnienie
+założeń. Nie podłączono metod odbiorowych do workera. SHORT-TERM,
+tygodniowy, test odporny i Event Studies nie zaliczyły odpowiednich
+bramek. STANDARD ma dodatkowo niejednoznaczny wynik przy zmianie
+wspólnych cykli. Start podstawy z rozszerzonymi flagami w stanie 0.
+Dzienny LONG-TERM w trybie obserwacyjnym można rozważyć oddzielnie
+po zgodzie i pomiarze rozgrzanego workera. Następna czynność
+operacyjna to preflight i potwierdzenie odtwarzalności kopii
+przy zachowaniu rezerwy miejsca.
+[Raport, manifest i statusy](docs/v0312-final-completion-report.md) · [Protokół](docs/v0312-blocker-protocol.md).
 
 ## v0.3.1.2 · Final Blocker Resolution
 

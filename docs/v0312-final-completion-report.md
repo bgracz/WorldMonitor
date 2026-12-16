@@ -1,5 +1,48 @@
 # GlobalPulse v0.3.1.2 · domknięcie wydania 16.12.2026
 
+## Statistical Closure & Feature Freeze
+
+**GO dla alokacji alfa i wąskiej metody sesyjnej w jej zdefiniowanym modelu. Produkcyjna kwalifikacja sesji pozostaje w stanie WAITING FOR DATA.** Podstawa wydania jest na etapie OPERATIONAL PREFLIGHT. Commit pakietu `d079ac7c7d3654fcdab257b1c1f8d1b31389e661`. Produkcja `a22f1ba`, punkt powrotu `435b5fe`. Profile działającego workera i wdrożona konfiguracja pozostały bez zmian.
+
+| Moduł | Wynik przed | Wynik po | Fałszywe akceptacje | Moc | Status | Pozostały warunek |
+| --- | --- | --- | --- | --- | --- | --- |
+| Alokacja FWER | Do 4 ordinali w poprzednim dużym odbiorze | 2304 rzeczywiste rezerwacje od zera, w tym 2151 ponownych badań 153 par. STANDARD i LONG-TERM na przemian. Suma alfa 0,0458735539363 | 0/2277 w jednej trajektorii, bez estymacji FWER | 27/27 silnych efektów po 2048 | **GO** dla alokatora | Gwarancja całego testu wymaga warunkowo poprawnych p |
+| Sesje NYSE i NBP | Odbiór opisowy, szok na przerwie dawał 55/96 i 27/96 po samym skalowaniu czasu | Jednoczesny zwrot jednodniowy, pominięcie zwrotów przez zamknięte dni, rygor PIT | NYSE 1/384, Wilson do 1,46%. NBP 5/384, do 3,01%. Poza modelem AR odpowiednio 113/384 i 116/384 | 384/384 dla każdego znaku i kalendarza do ordinalu 100 001. Dolna 95% 99,01% | **GO** matematycznie w zadeklarowanym modelu. **WAITING FOR DATA** dla aktywacji | Próbka z kwalifikowanymi oknami PIT i niezależnym uzasadnieniem założeń o innowacjach. Brak podłączenia do automatycznego planera |
+| Tygodniowy | 188/256 niezależnie, 76/96 w ostatnim przesiewie | 44 tygodnie treningu i 56 potwierdzenia, bez interpolacji i zmian veto | 4/384 dla białego szumu. 74/384 i 79/384 w dwóch reżimach wspólnych cykli | Dodatni efekt 309/384, dolna 76,21% przy 2049. Dwa cykle 227/384 | **NO GO** | Weto widmowe i niestabilność wariancji dominują nad odrzuceniami przez alfa. Sama zmiana podziału okien nie wystarcza |
+| SHORT-TERM | 204/256 przy dwóch sezonowościach w oknie ok. 73 dni | Kandydat 120/80 i 93 dni od rezerwacji | 2/384 dla białego szumu. Zmiana wspólnych cykli 25/384 i 22/384, z górną 95% odpowiednio 9,43% i 8,52% | 323/384 przy dwóch stabilnych cyklach, dolna 80,12%. Grube ogony 235/384 | **NO GO** | Moc w stabilnym zakresie przeszła, zmiana reżimu nie przeszła testu błędu |
+| Odporna korelacja | Winsoryzacja 79/96 w przesiewie, nieustalony rozkład t | Zamrożone wagi i dokładny rozkład permutacji etykiet | 13/384 dla białego szumu, Wilson do 5,71%. 19/384 dla t3, do 7,60%. AR 140/384. Wspólne cykle 384/384 | t3 380/384 przy 2049, dolna 97,35% | **NO GO** | Wymienność nie jest potwierdzona dla danych czasowych, dodatkowo górna granica nie zaliczyła odbioru IID |
+| Zmienna sezonowość | 0/128 w poprzednim pełnym teście planera | SHORT 31/384. Dodatkowe veto transferu cyklu nie wyeliminowało 4 i 1 fałszywych akceptacji w dwóch przesiewach | W przesiewie z niedokładnym czynnikiem 77/96 akceptacji przy zerowej zależności innowacji | Dokładny obserwowany czynnik dał 78/96. Bez niego w tym przesiewie 0/96 | **NO GO** | Bez wiarygodnego czynnika weto poprawnie odmawia części wyników i nadal przepuszcza część mylących |
+| Event Studies | Wspólne placebo 1/49, test F wrażliwy na szok zmienności | Wariant odporny na wspólną zmianę skali w oknie traci stopnie swobody. Zachowano horyzonty 1, 3 i 5 dni | Przesiew nie wykazał akceptacji po zmianie skali w 96 próbach przy pierwszym ordinalu, ale znalazł 8/96 dla AR | 14/96 silnych efektów przy pierwszym ordinalu, 0/96 przy 2049 i 10 001 | **NO GO** formalnie | Wysoki koszt niepewności w pięciodniowym oknie. Brak nowych kwalifikowanych wydarzeń według poprzedniego odbioru |
+| Podstawa i profile produkcyjne | CONDITIONAL GO dla podstawy i obserwacji | Aktywne ścieżki pakietu identyczne bajtowo. Dodatkowa próba zmiany cyklu dla profili dziennych | STANDARD 6/128, Wilson do 9,85%. LONG-TERM 0/128, do 2,91% w tej próbie | Bez zmian profili i wcześniejszej mocy | **OPERATIONAL PREFLIGHT** | Pierwszy start podstawy z nowymi flagami na 0. Po pomiarze można rozważyć LONG-TERM wyłącznie obserwacyjnie |
+
+W strumieniach cyklicznych wartość `fixedCycles` oznacza stałe
+częstotliwości wewnątrz walidacji, lecz z innymi parametrami niż w
+treningu. `movingCycles` dodaje dryf w walidacji. Podane frakcje
+strumieni uwzględniają wszystkie zapisane testy po silnym treningu.
+Próba 2304 rezerwacji wykazuje poprawne zachowanie trwałej sekwencji
+i nie daje przedziału błędu z tysiąca niezależnych strumieni.
+[Zamrożone kryteria](v0312-blocker-protocol.md)
+
+**Weryfikacja pakietu.** 262 testy Node, 2 Python, TypeScript i build.
+Porównanie SHA każdego członu obu archiwów wykazało zmianę wyłącznie
+w metadanych rewizji, testach i dwóch modułach kalibracyjnych.
+Produkcja nie otrzymała nowej konfiguracji ani płatnego wywołania.
+Odbiór Chromium i rollbacku z poprzedniego pakietu opisano poniżej.
+
+**Flagi.** Dla podstawy pozostawić `GP_ADVANCED_STATISTICS=0`,
+`GP_EVENT_STUDIES=0`, `GP_STATISTICAL_PUBLICATION=0` i
+`GP_AI_STATISTICAL_EVIDENCE=0`. Opcjonalny pomiar rozgrzanej
+produkcji może uzasadnić oddzielne włączenie `GP_ADVANCED_STATISTICS=1`
+z `GP_STATISTICAL_PROFILE=LONG-TERM` w trybie obserwacyjnym.
+Tryb obserwacyjny nie jest zgodą na publikację. Obowiązuje wcześniejszy
+preflight dysku i rollback przy zachowaniu aktualnej bazy.
+
+**Manifest.** `globalpulse-d079ac7c7d3654fcdab257b1c1f8d1b31389e661.tgz`,
+610 992 B, SHA-256 `00f308da5be4c9a5c9f59347d3b1f628ed03d3e207603584a39a001cf0d9bcac`,
+katalog `/workspace/globalpulse-v0312-statistical-closure`.
+Pakiet wskazuje sprawdzoną rewizję kodu. Późniejszy commit obejmuje
+wyłącznie dokumentację odbioru.
+
 ## Final Blocker Resolution · 16.12.2026
 
 **CONDITIONAL GO dla podstawy, EXPLORATORY i osobno dla dziennego STANDARD/LONG-TERM w trybie obserwacyjnym.** Nowy pakiet `a2190927bc822ca4855a8187eac965e1dcc7ea71`. Punkt powrotu z poprzedniego odbioru `435b5fe95587eb6af63a235e20563a0bb68cfc07` pozostaje odtwarzalny. Produkcja nadal na `a22f1ba939b3d6c9af095da3085e78ecc09864d7`. Wdrożenie wymaga decyzji administratora. Poniżej zakres nowego odbioru, a dalej pomiary checkpointu z wcześniejszej sesji.

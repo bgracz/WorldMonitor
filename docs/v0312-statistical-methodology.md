@@ -78,3 +78,25 @@ latach 2025–2027. Poza zakresem zwraca nieznany stan. Szeregi dopasowuje
 się po identycznych sesjach, bez interpolacji brakującego fixingu.
 Formalna procedura utrzymuje odrębny zakres ciągłych dób UTC.
 [Dokumentacja API NBP](https://api.nbp.pl/en.html)
+
+## Feature freeze · gwarancja sekwencji i wąski test sesyjny
+
+Blok ordinali $2^j$ do $2^{j+1}-1$ zawiera $2^j$ prób o
+łącznym budżecie $0{,}05/((j+1)(j+2))$. Budżety teleskopują do
+0,05. Z nierówności sumy zdarzeń wynika kontrola FWER, jeśli przy
+rezerwacji każda prawdziwa hipoteza zerowa ma warunkowo poprawne
+p. Zależność par sama nie znosi tej implikacji. Selekcja i
+zmiana reżimu mogą natomiast naruszyć jej przesłankę. Empiryczny
+test rejestru z 2304 ordinalami uzupełnia test formuły do górnej
+granicy bezpiecznych liczb całkowitych.
+
+Sesyjny test formalny `same-calendar-one-day-log-returns-v1`
+używa z góry ustalonych jednodniowych zwrotów bez opóźnienia,
+w tym samym zweryfikowanym kalendarzu. Dwa rozłączne okna
+wymagają kompletu zapisanych sesji i dowodów dostępnych przy
+odcięciu. Estymator warunkuje na X, a test t z n–2 stopniami
+swobody wymaga niezależnego homoskedastycznego błędu gaussowskiego
+Y w potwierdzeniu. Efekt zmieniający się na przerwie rynkowej
+pozostaje poza tą hipotezą. Metoda ma odbiór wyłącznie w tym modelu
+i nadal wymaga uzasadnienia kwalifikacji rzeczywistych danych.
+[Raport](v0312-final-completion-report.md)
