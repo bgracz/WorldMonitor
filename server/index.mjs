@@ -252,7 +252,7 @@ app.get('/api/dashboard',(req,res)=>{
   res.json({...dash,markets:marketRows,liveMarkets:live.rows(),command:{alerts:relevant,
     ai:!as.active?'Pauza':agent.router.status().automatic?'Aktywne':'Tryb reguł',
     knowledge:!ks.enabled?'Pauza':ks.error?'Błąd':ks.latest?.guard?.pause?'Wstrzymany':ks.ready?'Gotowy':'Start'},status,busy:scheduler?.active()??false,lastManual:scheduler?.lastManual()??0,
-    version:process.env.GP_RELEASE||'dev',revision:'GlobalPulse v0.3.1.2 — Statistical Calibration & Discovery'});
+    version:process.env.GP_RELEASE||'dev',revision:'GlobalPulse v0.3.1.1 — Statistical Foundation'});
 });
 let cachedCoverage;
 app.get('/api/coverage',(req,res)=>{

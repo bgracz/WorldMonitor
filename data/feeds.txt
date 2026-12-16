@@ -8,33 +8,20 @@ bbcasia|BBC Asia|GB|world|en|https://feeds.bbci.co.uk/news/world/asia/rss.xml
 bbcmideast|BBC Middle East|GB|geo|en|https://feeds.bbci.co.uk/news/world/middle_east/rss.xml
 bbclatam|BBC Latin America|GB|world|en|https://feeds.bbci.co.uk/news/world/latin_america/rss.xml
 bbcna|BBC US & Canada|GB|world|en|https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml
-bbces|BBC Mundo|GB|world|es|https://feeds.bbci.co.uk/mundo/rss.xml
-bbcpt|BBC Brasil|GB|world|pt|https://feeds.bbci.co.uk/portuguese/rss.xml
-bbcar|BBC Arabic|GB|world|ar|https://feeds.bbci.co.uk/arabic/rss.xml
-bbchi|BBC Hindi|GB|world|hi|https://feeds.bbci.co.uk/hindi/rss.xml
 bbcua|BBC Україна|GB|europe|uk|https://feeds.bbci.co.uk/ukrainian/rss.xml
-bbcafrique|BBC Afrique|GB|world|fr|https://feeds.bbci.co.uk/afrique/rss.xml
 guardianworld|Guardian World|GB|world|en|https://www.theguardian.com/world/rss
 guardianeurope|Guardian Europe|GB|europe|en|https://www.theguardian.com/world/europe-news/rss
-guardianusa|Guardian US|GB|world|en|https://www.theguardian.com/us-news/rss
 guardianaus|Guardian Australia|GB|world|en|https://www.theguardian.com/australia-news/rss
 guardianclimate|Guardian Environment|GB|climate|en|https://www.theguardian.com/environment/rss
 guardianbiz|Guardian Business|GB|economy|en|https://www.theguardian.com/business/rss
 guardiantech|Guardian Technology|GB|tech|en|https://www.theguardian.com/technology/rss
 guardianscience|Guardian Science|GB|science|en|https://www.theguardian.com/science/rss
-guardiantrade|Guardian Trade|GB|trade|en|https://www.theguardian.com/business/internationaltrade/rss
 guardianenergy|Guardian Energy|GB|energy|en|https://www.theguardian.com/environment/energy/rss
 aljazeera|Al Jazeera|QA|world|en|https://www.aljazeera.com/xml/rss/all.xml
 france24en|France 24 English|FR|world|en|https://www.france24.com/en/rss
-france24fr|France 24 Français|FR|europe|fr|https://www.france24.com/fr/rss
-france24es|France 24 Español|FR|world|es|https://www.france24.com/es/rss
-france24ar|France 24 عربي|FR|world|ar|https://www.france24.com/ar/rss
 rfi|RFI Afrique|FR|world|fr|https://www.rfi.fr/fr/afrique/rss
 rfiuk|RFI Українською|FR|europe|uk|https://www.rfi.fr/uk/rss
 dw|DW English|DE|world|en|https://rss.dw.com/rdf/rss-en-all
-dwde|DW Deutsch|DE|europe|de|https://rss.dw.com/rdf/rss-de-all
-dwar|DW عربي|DE|world|ar|https://rss.dw.com/rdf/rss-ar-all
-dwes|DW Español|DE|world|es|https://rss.dw.com/rdf/rss-sp-all
 tagesschau|Tagesschau|DE|europe|de|https://www.tagesschau.de/xml/rss2/
 lemonde|Le Monde|FR|europe|fr|https://www.lemonde.fr/rss/une.xml
 lemondemond|Le Monde International|FR|world|fr|https://www.lemonde.fr/international/rss_full.xml
@@ -89,11 +76,9 @@ thediplomat|The Diplomat|US|geo|en|https://thediplomat.com/feed/
 timescentral|Times of Central Asia|KZ|world|en|https://timesca.com/feed/
 hindustan|Hindustan Times|IN|world|en|https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml
 indianexpress|Indian Express|IN|world|en|https://indianexpress.com/feed/
-timesindia|Times of India|IN|world|en|https://timesofindia.indiatimes.com/rssfeedstopstories.cms
 ndtv|NDTV India|IN|world|en|https://feeds.feedburner.com/ndtvnews-india-news
 dawn|Dawn|PK|world|en|https://www.dawn.com/feeds/home
 japantimes|Japan Times|JP|world|en|https://www.japantimes.co.jp/feed/
-nhk|NHK World|JP|world|en|https://www3.nhk.or.jp/rss/news/cat0.xml
 yonhap|Yonhap|KR|world|en|https://en.yna.co.kr/RSS/news.xml
 scmp|South China Morning Post|HK|world|en|https://www.scmp.com/rss/91/feed
 channelnewsasia|CNA|SG|world|en|https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml
@@ -109,7 +94,6 @@ carbonbrief|Carbon Brief|GB|climate|en|https://www.carbonbrief.org/feed/
 climatehome|Climate Home News|GB|climate|en|https://www.climatechangenews.com/feed/
 mongabay|Mongabay|US|climate|en|https://news.mongabay.com/feed/
 eia|EIA Today in Energy|US|energy|en|https://www.eia.gov/rss/todayinenergy.xml
-energymonitor|Energy Monitor|GB|energy|en|https://www.energymonitor.ai/feed/
 pv-magazine|PV Magazine|DE|energy|en|https://www.pv-magazine.com/feed/
 gcaptain|gCaptain|US|maritime|en|https://gcaptain.com/feed/
 splash247|Splash247|SG|maritime|en|https://splash247.com/feed/
@@ -146,3 +130,5 @@ reutersinst|Reuters Institute|GB|world|en|https://reutersinstitute.politics.ox.a
 oecdb|OECD Blog|FR|economy|en|https://oecdecoscope.blog/feed/
 globalvoices|Global Voices|US|world|en|https://globalvoices.org/feed/
 restworld|Rest of World|US|tech|en|https://restofworld.org/feed/latest/
+baherald|Buenos Aires Herald|AR|world|en|https://buenosairesherald.com/feed
+conversation|The Conversation Global|AU|science|en|https://theconversation.com/global/articles.atom

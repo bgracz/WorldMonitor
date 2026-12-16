@@ -354,3 +354,14 @@ kalendarza publikacji. Dzienny Statistical Discovery ma osobną bramkę
 obserwacyjną. Formalne Event Studies, formalne korelacje tygodniowe oraz
 publikacja nowych wyników dla AI wymagają odrębnego odbioru. v0.3.2
 pozostaje etapem po ocenie wiarygodności i stabilności. [Raport](v0312-final-completion-report.md).
+
+## Zatwierdzona roadmapa
+
+1. v0.3.1.1 — Statistical Foundation.
+2. v0.3.2 — Discovery & Reasoning.
+3. v0.3.3 — Adaptive Intelligence.
+4. v0.3.4 — Global Risk Intelligence.
+5. Kompleksowy audyt przed v0.4 — Autonomous Research Platform.
+
+Zakres Statistical Foundation wykorzystuje potwierdzone funkcje
+kandydata d079ac7. Odkrywanie obserwacyjne ma oddzielną bramkę zasobową.

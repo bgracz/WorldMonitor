@@ -447,7 +447,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
     <header className="top"><div className="top-inner"><Brand/><nav aria-label="Sekcje dashboardu"><a href="#mapa" onClick={()=>setIntelView(null)}>Mapa</a><a href="#rynki" onClick={()=>setIntelView(null)}>Rynki</a><a href="#os" onClick={()=>setIntelView(null)}>Oś czasu</a><button onClick={()=>explore('')}>Dane</button><a href="#zrodla">Źródła</a><button onClick={()=>navigateIntel('intelligence')}>AI</button></nav>
       <div className="header-controls"><time>{clock.format(now)} <b>{new Date(now).toISOString().slice(11,16)} UTC</b></time><button aria-label="Ustawienia dashboardu" title="Ustawienia" aria-expanded={settings} onClick={()=>setSettings(!settings)}><Settings2 size={16}/></button><button aria-label="Wyloguj" title="Wyloguj" onClick={logout}><LogOut size={16}/></button></div>
     </div><div className="command-strip">
-      <span title={data?.version}>v0.3.1.2 {data?.version?.slice(0,7)}</span>
+      <span title={data?.version}>v0.3.1.1 {data?.version?.slice(0,7)}</span>
       <span className={data?.diskLow?'command-warn':'command-ok'}>{data?.diskLow?'Ograniczone zapisy':data?.busy?'Synchronizacja':data?'System aktywny':'Odczyt stanu'}</span>
       <button onClick={()=>{setIntelView(null);setTimeout(()=>document.getElementById('zrodla')?.scrollIntoView(),50)}}>{good??'—'} aktywnych · {data?.status.filter(s=>s.state==='error').length??'—'} błędów</button>
       <button onClick={()=>navigateIntel('alerts')}>Alerty {data?.command?.alerts??'—'}</button>

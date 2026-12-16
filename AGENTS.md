@@ -94,3 +94,16 @@ Ranga zdarzeń v3 i wartość F są diagnostyczne. Raportuj liczbę rzeczywistyc
 rezerwacji po przesiewie i zakres ordinali, a nie licz przesiewów jako
 wykonanych testów. Datę NBP A zachowuj w precyzji dnia razem z
 rzeczywistym czasem pobrania i indeksacji. [Odbiór i procedura](docs/v0312-final-completion-report.md).
+
+## Zatwierdzona roadmapa GlobalPulse
+
+GlobalPulse to hobbystyczny projekt badawczy. Wybieraj użyteczne dane,
+sprawdzalne wnioski i rozwój wiedzy proporcjonalny do skali projektu.
+News preferuje niezależne, bezpłatne kanały anglojęzyczne z różnych regionów.
+Interfejs i analizy pozostają po polsku.
+
+- v0.3.1.1 — Statistical Foundation
+- v0.3.2 — Discovery & Reasoning
+- v0.3.3 — Adaptive Intelligence
+- v0.3.4 — Global Risk Intelligence
+- Kompleksowy audyt przed v0.4 — Autonomous Research Platform
