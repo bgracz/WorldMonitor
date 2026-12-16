@@ -18,7 +18,7 @@ const stat = statSync(path);
 const started = performance.now(), cpu = process.cpuUsage(), db = new DatabaseSync(path, {readOnly: true});
 try {
   db.exec('PRAGMA query_only=ON; PRAGMA cache_size=-8192; PRAGMA busy_timeout=1000');
-  const read = historyReader(db);
+  const read = historyReader(db,{strictEvidence:true});
   const statuses = {};
   const buckets = Object.fromEntries(Object.keys(calibrationWindows).map(frequency => [frequency, []]));
   const count = (object, key) => { object[key] = (object[key] ?? 0) + 1; };

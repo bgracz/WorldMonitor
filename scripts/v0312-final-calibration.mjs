@@ -13,7 +13,7 @@ function sample(seed,n,options={},offset=0){
     const draw=()=>options.tail?normal()/Math.sqrt((normal()**2+normal()**2+normal()**2)/3):normal();
     const u=draw(),v=draw(),f=normal();
     const time=offset+i,scale=options.variance&&i>n/2?2.3:1;
-    const phase=2*Math.PI*(time/(options.period??11.67)+(options.drift?.000013*time*time:0));
+    const phase=2*Math.PI*(time/(options.period??11.67)+(options.drift ? .000013*time*time : 0));
     const cycle=options.cycles?4*Math.sin(phase)+2*Math.cos(time/24.4*2*Math.PI):0;
     innovations.push(u);
     const signal=options.lag?(innovations[i-options.lag]??0):u;

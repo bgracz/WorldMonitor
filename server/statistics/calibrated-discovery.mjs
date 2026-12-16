@@ -171,7 +171,7 @@ function partial({x, y, factors, slots}, model, lag) {
   const variable = (raw, residual) => sumSquares(residual) > 1e-12 * sumSquares(raw);
   const r = variable(ax, a) && variable(ay, b) ? pearson(a, b) : null;
   const residual = r === null ? b : nuisance([a]).residual(b);
-  return {r, df, n: a.length, a, b, residual, slots: at};
+  return {r, df, n: a.length, a, b, residual, slots: at, predictorSlots:ix.map(i=>slots[i])};
 }
 
 function diagnostics(values, slots) {
@@ -287,4 +287,13 @@ export function confirmCalibrated(exploration, {x, y, factors = [], ordinal}) {
   if (!(base.alpha > 0) || p === null) return {...base, p, status: 'INCONCLUSIVE', reason: 'invalid-test-reservation'};
   return {...base, p, status: p <= base.alpha ? 'VALIDATED' : 'REJECTED',
     reason: p <= base.alpha ? 'passed' : 'lifetime-correction'};
+}
+
+
+// Rebuild diagnostic traces on demand from exactly the frozen PIT windows.
+export function calibrationTrace(exploration,input,offset=0){
+  const slots=input.x.map((_,i)=>offset+i);
+  const {a,b,predictorSlots,slots:responseSlots}=partial({...input,slots},exploration.model,exploration.selected.lag);
+  return [a.map((value,i)=>({slot:predictorSlots[i]-offset,value})),
+    b.map((value,i)=>({slot:responseSlots[i]-offset,value}))];
 }

@@ -164,7 +164,16 @@ function QualificationHistory({id}:{id:string}){
 }
 
 type PairIdentity={id:string;a:string;b:string};
-type PairResult={enabled:boolean;series:({id:string;name:string;unit:string;source:string;rows:{period:number;value:number}[]}|null)[];
+type ProspectivePair={enabled:true;prospective:true;version:string;status:string;freshness:string|null;ordinal:number;alpha:number;
+  trainingStart:number;trainingEnd:number;split:number;validationStart:number;validationEnd:number;asOf:number;
+  model:{model:{cycles:number[]};selected:{lag:number;r:number}};outcome:{reason:string;r?:number;p?:number;proofs:number}|null;
+  series:{id:string;name:string;unit:string;rows:{period:number;value:number}[];residuals:{period:number;value:number}[]}[];
+  history:{status:string;at:number}[];monitor?:{from:number;to:number;effect:number|null;n:number}|null;limitations:string[]};
+type ProspectiveDiscovery={enabled:true;prospective:true;version:string;frequency:string;publication:false;eligible:number;
+  states:{status:string;n:number}[];guard:string|null;at:number;plan:{next:number;examined:number;reason:string|null};
+  limits:{pending:number;total:number};recent:(PairIdentity&{status:string;freshness:string|null;labelA:string;labelB:string;due:number})[];
+  history:{day:number;status:string;n:number;ms:number}[]};
+type PairResult={enabled:boolean;prospective?:false;series:({id:string;name:string;unit:string;source:string;rows:{period:number;value:number}[]}|null)[];
   split:number;validationStart?:number;asOf:number;status:string;version?:string;frequency?:string;reason?:string;transformation?:string;limitations?:string[];
   tests:{method:string;lag:number;status:string;discovery:Trial;validation:Trial|null;stability?:number;
     admission?:{ordinal:number;alpha:number;adjusted:number;reason:string};proofs:number;availableProofs:number;archivedEvidence?:boolean;
@@ -173,10 +182,59 @@ type PairResult={enabled:boolean;series:({id:string;name:string;unit:string;sour
 type DiscoveryDay={day:number;families:number;pairs:number;tests:number;accepted:number;rejected:number;inconclusive:number;insufficient:number;resolution:number};
 type Trial={n:number;r?:number;p?:number;q?:number;first?:number;last?:number;reason?:string};
 const pValue=(value:number)=>value.toLocaleString('pl-PL',{maximumSignificantDigits:4});
+const discoveryStatus:Record<string,string>={
+  WAITING:'Oczekuje na przyszłe dane',HOLDOUT_SUPPORTED:'Współzmienność wsparta próbą poza treningiem',
+  INCONCLUSIVE:'Nierozstrzygnięte',REJECTED:'Nie przeszło potwierdzenia',CURRENT:'Dowody aktualne',
+  EVIDENCE_REVISED:'Późniejsze rewizje dowodów',EVIDENCE_UNAVAILABLE:'Dowody niedostępne',
+  REVALIDATION_NEEDED:'Wymaga ponownej walidacji',DIRECTION_RETAINED:'Kierunek zachowany w monitoringu opisowym',
+  DIRECTION_CHANGED:'Kierunek nie utrzymał się w monitoringu opisowym','registry-capacity':'Osiągnięty limit rejestru',
+  'no-eligible-series':'Brak kwalifikujących się szeregów','catalog-round-complete':'Runda katalogu zakończona',
+  'no-available-peer':'Brak partnera','training-period-gap-or-late-data':'Luka lub spóźnione dane treningowe',
+  'weak-exploratory-effect':'Słaby efekt w treningu',registered:'Zarejestrowano hipotezę',
+  'local-spectral-structure':'Pozostała struktura widmowa', 'model-assumptions':'Niespełnione założenia modelu',
+  'lifetime-correction':'Próg kontroli wielu testów','effect-not-replicated':'Efekt nie utrzymał się poza treningiem',
+  'validation-period-gap-or-late-data':'Luka lub spóźnione dane walidacji',passed:'Potwierdzenie statystyczne'
+};
+const label=(status:string)=>discoveryStatus[status]??status;
+
+function ProspectiveTrace({values,name,validationStart}:{values:{period:number;value:number}[];name:string;validationStart:number}){
+  if(values.length<2)return <p>Za mało zachowanych pomiarów do wykresu.</p>;
+  const first=values[0].period,last=values.at(-1)!.period, min=Math.min(...values.map(v=>v.value)),max=Math.max(...values.map(v=>v.value));
+  const path=values.map((p,i)=>(i&&p.period-values[i-1].period<=86400000?'L':'M')+
+    (6+588*(p.period-first)/(last-first||1)).toFixed(2)+' '+(101-95*(p.value-min)/(max-min||1)).toFixed(2)).join(' ');
+  const boundary=6+588*(validationStart-first)/(last-first||1);
+  return <figure className="stat-chart"><svg viewBox="0 0 600 108" role="img" aria-label={name}>
+    <path d={path} fill="none" stroke="var(--gp-chart)" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+    {boundary>6&&boundary<594&&<line x1={boundary} x2={boundary} y1="4" y2="104" stroke="var(--gp-accent)" strokeDasharray="4 4"/>}
+  </svg><figcaption>{name} · {day.format(first)} – {day.format(last)}</figcaption></figure>;
+}
+
+function ProspectiveDetails({data}:{data:ProspectivePair}){
+  return <section className="stat-details" aria-label="Szczegóły pary">
+    <h3>{data.series.map(s=>s.name).join(' ↔ ')}</h3>
+    <p>{label(data.status)}{data.freshness&&' · '+label(data.freshness)}</p>
+    <p>Trening {day.format(data.trainingStart)} – {day.format(data.trainingEnd)} · odcięcie {day.format(data.split)}</p>
+    <p>Walidacja {day.format(data.validationStart)} – {day.format(data.validationEnd)} · decyzja od {day.format(data.asOf)}</p>
+    <p>Indeks {n(data.ordinal)} · α {pValue(data.alpha)} · opóźnienie {data.model.selected.lag} dni · {data.version}</p>
+    <p>Cykle treningowe {data.model.model.cycles.length?data.model.model.cycles.map(f=>pValue(1/f)+' d').join(', '):'bez rozpoznanych cykli'}</p>
+    {data.outcome&&<p>{label(data.outcome.reason)} · {n(data.outcome.proofs)} odwołań do dowodów
+      {data.outcome.r!=null&&' · r '+pValue(data.outcome.r)}{data.outcome.p!=null&&' · p '+pValue(data.outcome.p)}</p>}
+    {data.monitor&&<p>Monitoring opisowy · {day.format(data.monitor.from)} – {day.format(data.monitor.to)} · {n(data.monitor.n)} pomiarów
+      {data.monitor.effect!=null&&' · r '+pValue(data.monitor.effect)}</p>}
+    {data.series.map(s=><details key={s.id}><summary>{s.name} · pomiary i reszty</summary>
+      <ProspectiveTrace values={s.rows} name={s.name+' · odczyty oryginalne · '+s.unit} validationStart={data.validationStart}/>
+      <ProspectiveTrace values={s.residuals} name={s.name+' · reszty po preprocessingu'} validationStart={data.validationStart}/>
+    </details>)}
+    <ul className="stat-records">{data.history.map(h=><li key={h.at+':'+h.status}>{stamp.format(h.at)} · {label(h.status)}</li>)}</ul>
+    {data.limitations.map(l=><p className="muted" key={l}>{l}</p>)}
+  </section>;
+}
+
 function PairDetails({pair}:{pair:PairIdentity}){
-  const {data,error}=useRead<PairResult>('/pair?'+new URLSearchParams(pair),0,root);
+  const {data,error}=useRead<PairResult|ProspectivePair>('/pair?'+new URLSearchParams(pair),0,root);
   if(!data)return <p role="status">{error||'Odczyt rodziny testów…'}</p>;
   if(!data.enabled)return <p>Silnik jest wyłączony.</p>;
+  if(data.prospective)return <ProspectiveDetails data={data}/>;
   const showTrial=(label:string,t:Trial)=> <p>{label} · {n(t.n)} obserwacji{t.r!=null&&' · r '+pValue(t.r)}
     {t.p!=null&&' · p '+pValue(t.p)}{t.q!=null&&' · q '+pValue(t.q)}
     {t.first!=null&&t.last!=null&&' · '+day.format(t.first)+' – '+day.format(t.last)}{t.reason&&' · '+t.reason}</p>;
@@ -214,15 +272,35 @@ function PairDetails({pair}:{pair:PairIdentity}){
   </section>;
 }
 
+function ProspectivePanel({data,selected,select}:{data:ProspectiveDiscovery;selected?:PairIdentity;select:(p:PairIdentity)=>void}){
+  return <>
+    <p>Tryb obserwacyjny · ciągłe doby UTC · publikacja wyłączona</p>
+    <small>{data.version} · {stamp.format(data.at)}</small>
+    <p>{n(data.eligible)} szeregów wstępnie kwalifikowanych · {n(data.plan.examined)} sprawdzonych par
+      · {n(data.states.reduce((sum,s)=>sum+s.n,0))}/{n(data.limits.total)} rezerwacji</p>
+    {data.guard&&data.guard!=='normal'&&<p>Ograniczenie zasobowe · {data.guard}</p>}
+    {data.plan.reason&&<p>Ostatni wynik planera · {label(data.plan.reason)}</p>}
+    {data.plan.next>0&&<p>Następne planowanie od {stamp.format(data.plan.next)}</p>}
+    <dl>{data.states.map(s=><div key={s.status}><dt>{label(s.status)}</dt><dd>{n(s.n)}</dd></div>)}</dl>
+    {!!data.history.length&&<details><summary>Przebieg obliczeń z ostatnich 30 dni</summary>
+      <ul className="stat-records">{data.history.map(h=><li key={h.day+':'+h.status}>
+        {day.format(h.day*86400000)} UTC · {label(h.status)} · {n(h.n)} · {n(h.ms)} ms
+      </li>)}</ul></details>}
+    <div className="stat-entries">{data.recent.map(r=><button type="button" className="outline" key={r.id}
+      onClick={()=>select(r)}>{r.labelA} ↔ {r.labelB} · {label(r.status)}{r.status==='WAITING'?' · od '+day.format(r.due):''}</button>)}</div>
+    {selected&&<PairDetails pair={selected}/>}
+  </>;
+}
+
 function StatisticalDiscovery(){
   const [pair,select]=useState<PairIdentity>();
-  const {data,error}=useRead<{enabled:boolean;publication:boolean;at:number;
+  const {data,error}=useRead<ProspectiveDiscovery|{enabled:boolean;prospective?:false;publication:boolean;at:number;
     states:{status:string;n:number}[];families:{status:string;n:number;finished:number|null}[];eligible:number;covered:number;published:number;
     events:{status:string;n:number}[]|null;history:DiscoveryDay[];queued:number;plan:{round:number;next:number};recent:(PairIdentity&{status:string;labelA:string|null;labelB:string|null;tests:number})[]}>('/discovery',60_000,root);
   return <section className="panel">
     <div className="panel-title"><h2>Statistical Discovery</h2></div>
     <div className="intel-pad">
-      {data?.enabled?<><p>Odczyt · {stamp.format(data.at)} · Publikacja {data.publication?'włączona':'wyłączona'}</p>
+      {data?.enabled?(data.prospective?<ProspectivePanel data={data} selected={pair} select={select}/>:<><p>Odczyt · {stamp.format(data.at)} · Publikacja {data.publication?'włączona':'wyłączona'}</p>
         <p>{n(data.eligible)} szeregów spełnia warunki wstępne · {n(data.covered)} z partnerem · {n(data.published)} publikacji historycznych · {n(data.queued)} w rodzinach oczekujących</p>
         {data.plan.next>0&&<p>Runda {data.plan.round+1} · następne planowanie od {stamp.format(data.plan.next)}</p>}
         {data.events&&<p>Badania zdarzeń · {data.events.length?data.events.map(s=>s.status+' '+n(s.n)).join(' · '):'brak zakwalifikowanych zdarzeń'}</p>}
@@ -240,7 +318,7 @@ function StatisticalDiscovery(){
         <div className="stat-entries">{data.recent.map(r=><button type="button" className="outline" key={r.id+r.a+r.b}
           onClick={()=>select({id:r.id,a:r.a,b:r.b})}>{r.labelA??r.a} ↔ {r.labelB??r.b} · {r.status} · Testy {r.tests}</button>)}</div>
         {pair&&<PairDetails pair={pair}/>}
-      </>:<p role="status">{error||(data?'Silnik jest wyłączony.':'Odczyt kolejki…')}</p>}
+      </>):<p role="status">{error||(data?'Silnik jest wyłączony.':'Odczyt kolejki…')}</p>}
     </div>
   </section>;
 }

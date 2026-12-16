@@ -23,7 +23,7 @@ function setup(t){
 }
 
 test('Feature activation is opt-in and gated by prerequisites',()=>{
-  assert.deepEqual(intelligenceFlags({GP_BRIEFING_V031:'1',GP_STATISTICS:'1'}),{statistics:true,reasoning:false,evidence:false,dynamicCatalog:false,advanced:false,publication:false,statisticalEvidence:false,eventStudy:false,briefing:false});
+  assert.deepEqual(intelligenceFlags({GP_BRIEFING_V031:'1',GP_STATISTICS:'1'}),{statistics:true,reasoning:false,evidence:false,dynamicCatalog:false,advanced:false,prospective:false,publication:false,statisticalEvidence:false,eventStudy:false,briefing:false});
   assert.equal(new Set(catalog.map(s=>s.id)).size,catalog.length);
   assert.notEqual(series.id,seriesId({...series,unit:'m³'}));
 });

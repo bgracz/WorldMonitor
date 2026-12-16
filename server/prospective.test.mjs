@@ -1,0 +1,142 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {Worker} from 'node:worker_threads';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {migrate,transaction} from './knowledge/storage.mjs';
+import {migrateStatistics} from './statistics/storage.mjs';
+import {migrateCatalog} from './statistics/catalog.mjs';
+import {migrateDiscovery} from './statistics/discovery.mjs';
+import {statisticalRead} from './statistics/api.mjs';
+import {dailyProtocol,migrateProspective,openProspective} from './statistics/prospective.mjs';
+import {DAY,intelligenceFlags,seriesId} from './statistics/policy.mjs';
+
+const from=20_000*DAY;
+const cutoff=from+(dailyProtocol.training+dailyProtocol.trainingDelay)*DAY;
+const flagEnv={GP_STATISTICS:'1', GP_DYNAMIC_STATISTICS:'1',GP_ADVANCED_STATISTICS:'1',
+  GP_STATISTICAL_PUBLICATION:'1',GP_AI_STATISTICAL_EVIDENCE:'1',GP_REASONING:'1',GP_STRUCTURED_EVIDENCE:'1'};
+function fixture(db){
+  db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000');
+  migrate(db);migrateStatistics(db);migrateCatalog(db);migrateDiscovery(db);
+  transaction(db,()=>{migrateProspective(db);migrateProspective(db);});
+  const entity=db.prepare(`INSERT INTO kg_entities(id,type,name,norm,first_seen,last_seen,confidence) VALUES(?,'ECONOMIC_INDICATOR',?,?,0,0,100)`);
+  const evidence=db.prepare(`INSERT INTO kg_evidence(id,source,origin,fingerprint,title,excerpt,kind,quality,published_at,indexed_at,precision,version)
+     VALUES(?,'source','source',?,'Pomiar','', 'official',100,?,?,'day','1')`);
+  const observe=db.prepare(`INSERT INTO kg_observations(id,target,source,metric,value,unit,frequency,period_start,period_end,fetched_at,available_at,indexed_at,evidence,quality,version)
+     VALUES(?,?,'source','index',?,'point','daily',?,?,?,?,?,?,'official','1')`);
+  let seed=0x5a89bd12;
+  const uniform=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return ((seed>>>0)+.5)/2**32;};
+  const normal=()=>Math.sqrt(-2*Math.log(uniform()))*Math.cos(2*Math.PI*uniform());
+  const defs=['a','b'].map((target,i)=>{
+    const def={target,source:'source',metric:'index',unit:'point',calendar:'daily',frequency:'daily',semantic:true,name:target,
+      domain:i?'transport':'economy',freshDays:8};
+    return {...def,id:seriesId(def)};
+  });
+  const put=(target,i,value,delay=0,suffix='')=>{
+    const start=from+i*DAY,end=start+DAY,available=end+delay;
+    const id=target+':observation:'+i+suffix,proof='evidence:'+id;
+    entity.run(id,id,id);
+    evidence.run(proof,proof,available,available);
+    observe.run(id,target,value,start,end,available,available,available,proof);
+  };
+  transaction(db,()=>{
+    db.exec("INSERT INTO kg_sources VALUES('source','Evidence','https://example.test','official',0);");
+    for(const d of defs){
+      entity.run(d.target,d.target,d.target);
+      db.prepare('INSERT INTO si_catalog VALUES(?,?,?,?,?)').run(d.id,d.id,JSON.stringify(d),cutoff,cutoff);
+      db.prepare('INSERT INTO si_state VALUES(?,?,?,NULL,?,?,NULL)').run(d.id,d.target,cutoff,JSON.stringify(d),
+        JSON.stringify({status:'READY',count:190,lastEnd:cutoff-2*DAY}));
+    }
+    for(let i=0;i<420;i++){
+      const x=normal(),y=x*.93+.36*normal();
+      put('a',i,x);
+      put('b',i,y);
+    }
+  });
+  return {ids:defs.map(d=>d.id).sort(),put};
+}
+
+test('no new publication or AI evidence from observation mode, and event flag is independent',()=>{
+  const flags=intelligenceFlags(flagEnv);
+  assert.equal(flags.advanced,true);
+  assert.equal(flags.prospective,true);
+  assert.equal(flags.publication,false);
+  assert.equal(flags.statisticalEvidence,false);
+  assert.equal(intelligenceFlags({...flagEnv,GP_ADVANCED_STATISTICS:'0',GP_EVENT_STUDIES:'1'}).eventStudy,true);
+  assert.equal(intelligenceFlags({...flagEnv,GP_DYNAMIC_STATISTICS:'0'}).advanced,false);
+});
+
+test('planner, future holdout, persisted alpha, availability and later revision across opens',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const {ids,put}=fixture(db);
+    const [a,b]=ids;
+    const flags=intelligenceFlags(flagEnv);
+    assert.equal(openProspective(db).tick(cutoff),1);
+    const before=db.prepare('SELECT * FROM si_prospective').get();
+    assert.equal(before.cutoff,cutoff);
+    assert.equal(before.validation_start,from+198*DAY);
+    assert.equal(before.validation_end,from+420*DAY);
+    assert.equal(before.alpha,.025);
+    assert.equal(openProspective(db).register(b,a,cutoff+DAY),'already-registered');
+    assert.equal(openProspective(db).tick(before.due-1),0);
+    assert.equal(db.prepare('SELECT status FROM si_prospective').get().status,'WAITING');
+    const pending=statisticalRead(db,'stat-pair',{id:before.id,a,b},flags,cutoff);
+    assert.equal(pending.series[0].rows.length,190);
+    assert.equal(pending.outcome,null);
+    assert.equal(openProspective(db).tick(before.due),1);
+    const done=db.prepare('SELECT * FROM si_prospective').get();
+    assert.equal(done.ordinal,before.ordinal);
+    assert.equal(done.status,'HOLDOUT_SUPPORTED');
+    assert.equal(done.training_evidence,before.training_evidence);
+    const detail=statisticalRead(db,'stat-pair',{id:before.id,a,b},flags,before.due);
+    assert.equal(detail.outcome.proofs,444);
+    assert.equal(detail.series[0].rows.length,412);
+    assert.ok(detail.series[0].residuals.length>400);
+    assert.equal(statisticalRead(db,'stat-discovery',{},flags,before.due).states[0].status,'HOLDOUT_SUPPORTED');
+    assert.equal(db.prepare('SELECT count(*) n FROM si_publication').get().n,0);
+    const futureAt=before.due+DAY;
+    put('a',202,10,futureAt-(from+203*DAY),':later');
+    assert.equal(openProspective(db).tick(before.due+7*DAY),1);
+    const revised=db.prepare('SELECT * FROM si_prospective').get();
+    assert.equal(revised.freshness,'EVIDENCE_REVISED');
+    assert.equal(revised.result,done.result);
+    assert.equal(statisticalRead(db,'stat-pair',{id:before.id,a,b},flags,before.due+7*DAY).series[0].rows.length,412);
+    assert.equal(db.prepare('SELECT count(*) n FROM si_prospective_history').get().n,3);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+  }finally{db.close();}
+});
+
+test('simultaneous connections can reserve the pair only once',async()=>{
+  const base=mkdtempSync(join(tmpdir(),'gp-v0312-concurrency-'));
+  const path=join(base,'isolated.sqlite');
+  const db=new DatabaseSync(path);
+  try{
+    const {ids}=fixture(db);
+    const source=`
+      import { parentPort,workerData } from 'node:worker_threads';
+      import { DatabaseSync } from 'node:sqlite';
+      import {openProspective} from ${JSON.stringify(new URL('./statistics/prospective.mjs',import.meta.url))};
+      const db=new DatabaseSync(workerData.path);
+      db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000');
+      parentPort.postMessage('ready');
+      parentPort.once('message',()=>{
+        parentPort.postMessage(openProspective(db).register(...workerData.ids,workerData.cutoff));
+        db.close();
+      });
+    `;
+    const workers=Array.from({length:2},()=>new Worker(new URL('data:text/javascript,'+encodeURIComponent(source)),{workerData:{path,ids,cutoff}}));
+    try{
+      const message=w=>new Promise((resolve,reject)=>{w.once('message',resolve);w.once('error',reject);});
+      assert.deepEqual(await Promise.all(workers.map(message)),['ready','ready']);
+      const done=workers.map(message);
+      for(const w of workers)w.postMessage('go');
+      assert.deepEqual((await Promise.all(done)).sort(),['already-registered','registered']);
+      assert.equal(db.prepare('SELECT count(*) n FROM si_prospective').get().n,1);
+      assert.equal(db.prepare('SELECT seq FROM sqlite_sequence WHERE name=?').get('si_prospective').seq,1);
+    }finally{await Promise.all(workers.map(w=>w.terminate()));}
+  }finally{db.close();rmSync(base,{recursive:true});}
+});

@@ -3,7 +3,7 @@ import {calibrationWindows, confirmCalibrated, exploreCalibrated} from './calibr
 
 export const calibrationPeriod = Object.freeze({daily: DAY, weekly: 7 * DAY});
 
-function independentSnapshots(series, first, count, step, cutoff) {
+export function snapshotWindow(series, first, count, step, cutoff) {
   const values = [], evidence = [], start = first + step * count;
   for (const rows of series) {
     const byPeriod = new Map();
@@ -40,12 +40,12 @@ export function replayCalibration({frequency, train, holdout, from, training, va
   const validationStart = trainEnd + policy.gap * step, validationEnd = validationStart + validation * step;
   if (trainEnd > split || split > validationStart || validationEnd > asOf)
     return {status: 'VALIDATION_PENDING', reason: 'cutoff-before-window-end'};
-  const initial = independentSnapshots(train, from, training, step, split);
+  const initial = snapshotWindow(train, from, training, step, split);
   if (!initial) return {status: 'INCONCLUSIVE', reason: 'training-period-gap-or-revision'};
   const discovery = exploreCalibrated({...initial, frequency, localGuard:'corrected'});
   const window = {from, trainEnd, split, validationStart, validationEnd, asOf, frequency};
   if (discovery.status !== 'DISCOVERED') return {...window, discovery, status: discovery.status, reason: discovery.reason};
-  const future = independentSnapshots(holdout, validationStart, validation, step, asOf);
+  const future = snapshotWindow(holdout, validationStart, validation, step, asOf);
   if (!future) return {...window, discovery, status: 'INCONCLUSIVE', reason: 'validation-period-gap-or-revision'};
   const confirmation = confirmCalibrated(discovery, {...future, ordinal});
   return {...window, discovery, confirmation, evidence: {training: initial.evidence, validation: future.evidence},

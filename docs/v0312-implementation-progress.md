@@ -25,3 +25,9 @@ Commit `f80622a` zamraża prototyp do niezależnego pomiaru. Przeszły referency
 Wyniki dzienne zaliczają ustalony próg mocy (240/256, 232/256, 240/256), w teście zmiany częstotliwości 0/256 i zmiennej sezonowości 3/256. Tygodniowy zakres 196/256 pozostaje niewystarczający. Oddzielny pomiar 242 testy Node, 2 Python, TS i build, Chromium desktop i telefon zaliczone. Odczyt PIT źródła z poprawionym veto jest gotowy i działa na bazie syntetycznej. Brak odtworzenia realnej SQLite w Cloud.
 
 **Dokładna czynność po wznowieniu:** po uzyskaniu dostępu do autoryzowanej izolowanej kopii z katalogiem uruchomić `node scripts/v0312-database-replay.mjs /tmp/gp-v0312/restore/globalpulse.sqlite <cutoff-ISO> 100`. Potwierdzić rzeczywiste daty obserwowalności, udział szeregów z ciągłym okresem i dominujące przyczyny odmowy. Następnie zaprojektować prospektywny rejestr niepowtarzalnych okien i przydziałów alfa, dokonać weryfikacji obciążeniowej na kopii i dopiero podjąć decyzję o trybie obserwacyjnym. Zakres tygodniowy wymaga odrębnego, prerejestrowanego rozwiązania. Nie zmieniano flag ani produkcji.
+
+## 16.12.2026 · rejestr dzienny i odtworzenie Mikrusa
+
+Istniejące archiwum zweryfikowano po skompresowanym i dekompresowanym SHA-256, dekompresja 847 523 840 B i SQLite quick_check poprawny. Odczyt wszystkich 6055 tożsamości daje 10 serii z pełnym treningiem PIT i 45 par różnych encji. Próba 100 okien retrospektywnych miała 100 odmów z powodu historii niedostępnej przy zadeklarowanym odcięciu. Nie uznano backfillu za dane znane w przeszłości.
+
+Nowy rejestr, worker i widok obsługują przyszłe potwierdzenie dzienne. Równoczesna rezerwacja, restart, niezmienny indeks i poziom alfa, późniejsza rewizja, ścieżka blokady grafu i AI przeszły testy. Osobny test wydania potwierdzi liczbę kandydatów na realnej kopii, efektywność pod obciążeniem i zachowanie bazy po powrocie do kodu poprzedniego wydania.

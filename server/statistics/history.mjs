@@ -36,7 +36,9 @@ const PIT=`o.period_start BETWEEN ? AND ? AND o.period_end<=?
   AND coalesce(o.fetched_at,o.indexed_at)<=?
   AND (e.published_at IS NULL OR e.published_at<=?)`;
 
-export function historyReader(db) {
+export function historyReader(db,{strictEvidence=false}={}) {
+  const proof=strictEvidence?` AND e.indexed_at<=? AND coalesce(e.fetched_at,e.indexed_at)<=?
+    AND coalesce(e.available_at,e.indexed_at)<=?`:'';
   const read=db.prepare(`WITH observations AS (
     SELECT o.id,o.period_start,o.period_end,o.value,o.quality,o.evidence,o.supersedes,
       o.fetched_at,o.available_at,o.indexed_at,e.published_at,e.url,e.origin,e.version AS evidence_version,o.version,
@@ -44,12 +46,13 @@ export function historyReader(db) {
         ORDER BY coalesce(o.fetched_at,-1) DESC,o.indexed_at DESC,o.rowid DESC) AS revision,
       count(*) OVER (PARTITION BY o.period_start) AS versions
     FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
-    WHERE ${matches} AND ${PIT}
+    WHERE ${matches} AND ${PIT}${proof}
   ) SELECT * FROM observations WHERE revision=1 ORDER BY period_start`);
   return (series,cutoff,from=cutoff-HISTORY_DAYS*DAY)=>{
     if(!Number.isSafeInteger(cutoff)||!Number.isSafeInteger(from)||from>cutoff)throw new RangeError('Nieprawidłowy okres statystyk');
     const start=Math.max(from,cutoff-HISTORY_DAYS*DAY);
-    return read.all(...dimensions.map(k=>series[k]??null),start,cutoff,cutoff,cutoff,cutoff,cutoff,cutoff);
+    const clocks=strictEvidence?Array(8).fill(cutoff):Array(5).fill(cutoff);
+    return read.all(...dimensions.map(k=>series[k]??null),start,cutoff,...clocks);
   };
 }
 

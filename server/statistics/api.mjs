@@ -3,6 +3,7 @@ import {eligibleSeries} from './discovery.mjs';
 import {verifiedProof} from './publication.mjs';
 import {historyReader} from './history.mjs';
 import {reasoningPacket} from '../reasoning/packet.mjs';
+import {prospectiveDetails,prospectiveOverview} from './prospective.mjs';
 
 const sorts=new Map([
   ['recent','c.discovered DESC'],['history',"json_extract(s.profile,'$.qualification.spanDays') DESC"],
@@ -39,6 +40,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
     profile:profile?JSON.parse(profile):{status:'PENDING',count:0,missing:null,completeness:null,issues:[],revisions:0,publicationCount:0},
     result:result?JSON.parse(result):null});
   if(path==='stat-discovery'){
+    if(flags.prospective)return prospectiveOverview(db,now);
     if(!flags.advanced||!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_family'").get())return {enabled:false};
     const states=db.prepare('SELECT status,count(*) n FROM si_trial GROUP BY status').all();
     const families=db.prepare('SELECT status,count(*) n,max(finished) finished FROM si_family GROUP BY status').all();
@@ -60,6 +62,10 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
   }
   if(path==='stat-pair'){
     if(!flags.advanced)return {enabled:false};
+    if(flags.prospective){
+      const current=prospectiveDetails(db,id,a,b);
+      if(current)return current;
+    }
     const row=db.prepare(`SELECT f.as_of,f.split,f.finished,t.status,t.result
       FROM si_trial t JOIN si_family f ON f.id=t.family
       WHERE f.status='COMPLETE' AND t.family=? AND t.a=? AND t.b=?`).get(id,a,b);

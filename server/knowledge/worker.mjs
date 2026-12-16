@@ -6,7 +6,7 @@ import { enforcePageBudget,resourceLimits } from './resources.mjs';
 import { reviseTradeMentions } from './corrections.mjs';
 import { knowledgeScheduler } from './scheduler.mjs';
 import {openEventStudies} from '../statistics/event-jobs.mjs';
-import {openDiscovery} from '../statistics/discovery.mjs';
+import {openProspective} from '../statistics/prospective.mjs';
 import { statisticsEngine } from '../statistics/engine.mjs';
 import {intelligenceFlags} from '../statistics/policy.mjs';
 import { statisticalRead } from '../statistics/api.mjs';
@@ -19,7 +19,7 @@ const flags=intelligenceFlags();
 const scheduler=knowledgeScheduler(db,workerData.path,{
   statistics:workerData.statistics?statisticsEngine(db,{dynamic:flags.dynamicCatalog}):null,
   eventStudies:flags.eventStudy?openEventStudies(db):null,
-  discovery:flags.advanced?openDiscovery(db,{automatic:true,publication:flags.publication}):null
+  discovery:flags.prospective?openProspective(db):null
 });
 parentPort.postMessage({ready:true});
 parentPort.on('message',options=>{
