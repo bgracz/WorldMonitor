@@ -31,3 +31,10 @@ Wyniki dzienne zaliczają ustalony próg mocy (240/256, 232/256, 240/256), w te�
 Istniejące archiwum zweryfikowano po skompresowanym i dekompresowanym SHA-256, dekompresja 847 523 840 B i SQLite quick_check poprawny. Odczyt wszystkich 6055 tożsamości daje 10 serii z pełnym treningiem PIT i 45 par różnych encji. Próba 100 okien retrospektywnych miała 100 odmów z powodu historii niedostępnej przy zadeklarowanym odcięciu. Nie uznano backfillu za dane znane w przeszłości.
 
 Nowy rejestr, worker i widok obsługują przyszłe potwierdzenie dzienne. Równoczesna rezerwacja, restart, niezmienny indeks i poziom alfa, późniejsza rewizja, ścieżka blokady grafu i AI przeszły testy. Osobny test wydania potwierdzi liczbę kandydatów na realnej kopii, efektywność pod obciążeniem i zachowanie bazy po powrocie do kodu poprzedniego wydania.
+
+
+## Checkpoint wydania · e103494
+
+Pakiet i manifest gotowe. 245 Node, 2 Python, TS i Vite, Chromium desktop/mobilny, komplet testów rejestru, pełny rollback na syntetycznej bazie, realna migracja dwa razy i sprawdzenie hashy bez zmian chronionego materiału. Finalna kalibracja 192 strumienie, 0/192 z fałszywą akceptacją. W dziennym zakresie 238/256, 229/256 i 231/256 silnych efektów utrzymanych do indeksu 1 000 001. W realnej bazie przesiano 45 par, odłożono 12 kandydatów wymagających przyszłych danych. Sprzątanie odzyskało 809,77 MiB. Produkcja, konfiguracja, flagi i koszty bez zmian.
+
+Następny krok po zgodzie administratora to aktualne sprawdzenie zasobów, integralna świeża kopia i etap podstawowy z nowym workerem wyłączonym. Rezerwacja trybu obserwacyjnego tylko po pomiarze rozgrzanego workera oraz ocenie PID, MemoryHigh, PSI, API, ledgera i kursorów. Szczegóły i osobne werdykty w [raporcie](v0312-final-acceptance-report.md).

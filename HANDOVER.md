@@ -1,8 +1,6 @@
-## v0.3.1.2 · Statistical Calibration & Discovery
+## v0.3.1.2 · Odbiór 16.12.2026
 
-Gałąź `feature/statistical-calibration-v0312` zawiera zamrożony prototyp poza workerem, porównanie z SciPy i odmowy PIT dla luk oraz rewizji. Produkcyjny punkt odniesienia `a22f1ba`. [Checkpoint](docs/v0312-implementation-progress.md) · [Metodologia](docs/v0312-statistical-methodology.md) · [Status wydania](docs/v0312-release-report.md). Trzeci odbiór zaliczył dzienny scenariusz syntetyczny, lecz tygodniowy nie uzyskał wymaganej mocy. NO GO dla wdrożenia. Następny krok to odczyt autoryzowanej izolowanej kopii przez `scripts/v0312-database-replay.mjs`, potem prospektywny rejestr testów i zasoby. [Raport kalibracji](docs/v0312-calibration-report.md).
-
-**Checkpoint 16.12.2026.** Dzienny tryb obserwacyjny jest w workerze i UI, bez zapisu do grafu oraz użycia przez AI. Odtworzenie Mikrusa zweryfikowało 6055 tożsamości, 10 dopuszczonych treningów i 45 par, 100/100 historycznych prób odmówionych zgodnie z PIT. Następny etap to zamknięcie odbioru zasobów, migracji i pakietu. Mikrus nadal działa na `a22f1ba`.
+Gałąź `feature/statistical-calibration-v0312`. Pakiet `e103494689e914cf8d06210319fedc57bdebfdcb` z manifestem w [raporcie końcowym](docs/v0312-final-acceptance-report.md). Na produkcji aktywny jest commit `a22f1ba`. **CONDITIONAL GO** dla podstawy i oddzielnie dla dziennego trybu obserwacyjnego, bez przełączenia produkcji. W archiwum PIT wykryto 6055 tożsamości, 10 dziennych treningów spełniających warunki, 45 par i 12 kandydatów. 100/100 prób retrospektywnych odmówionych zgodnie z PIT. Dwie migracje na rzeczywistej kopii zachowały ledger, dane i stan grafu. Regresje, Chromium, rollback na syntetycznej bazie i kontrola pakietu przeszły. Nowa publikacja, Event Studies i AI pozostają poza gotowym zakresem. Następna czynność po decyzji administratora to świeży preflight i odbiór podstawy z wyłączonymi flagami, potem niezależna kwalifikacja obserwacji. [Metoda](docs/v0312-statistical-methodology.md) · [Kalibracja](docs/v0312-calibration-report.md) · [Checkpoint](docs/v0312-implementation-progress.md).
 
 ## Rollout v0.3.1.1 · 15.12.2026
 

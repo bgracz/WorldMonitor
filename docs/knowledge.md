@@ -342,3 +342,6 @@ Rollout v0.3.1.1 priorytetyzuje poprawki bieżących operacji i katalog aktualiz
 ## Roadmapa v0.3.1.2 · Statistical Calibration & Discovery
 
 Kolejny etap kontroli jakości statystycznej po produkcyjnym v0.3.1.1. Odbiór obejmuje zamrożony preprocessing, osobną próbę PIT, kontrolę błędu wielokrotnych porównań, nieznane cykle, kwalifikację w osobnych kalendarzach i izolowaną kopię danych. Warunkiem przyszłego uruchomienia jest udokumentowana praca trybu obserwacyjnego, kontrola zasobów oraz niezależne bramki Event Studies, grafu i AI. [Checkpoint](v0312-implementation-progress.md) · [Metodologia](v0312-statistical-methodology.md) · [Status wydania](v0312-release-report.md). Następny etap rozwoju to v0.3.2 po tym odbiorze.
+
+
+W odbiorze 16.12.2026 zintegrowano prospektywny dzienny rejestr PIT. Pakiet podstawowy i zakres obserwacyjny mają osobne bramki. Event Studies, tygodniowe potwierdzanie oraz nowe dowody grafu i AI pozostają odroczone. Nie rozpoczynać fazy przyczynowej przed niezależną oceną realnej pracy systemu. [Raport odbioru](v0312-final-acceptance-report.md).

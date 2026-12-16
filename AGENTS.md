@@ -81,3 +81,6 @@ Katalog zapisuje agregaty przyrostowo w transakcji profilu. Odtworzenie rollout 
 ## Statistical Calibration & Discovery v0.3.1.2
 
 Kontynuuj według [checkpointu](docs/v0312-implementation-progress.md). Zamrażaj algorytm i kryteria przed niezależną kalibracją. Przy zmianie po odbiorze wyznacz nowy zestaw końcowy. Zachowuj cutoffy PIT, kontrolę kolejności testów i oddzielaj współzmienność od związku przyczynowego. Prototyp i ciężkie symulacje uruchamiaj offline w Codex Cloud. Produkcja, efektywne limity i flagi wymagają osobnej decyzji po odbiorze.
+
+
+Odbiór 16.12.2026. Przywracaj SQLite przez SQLite Backup API lub zweryfikowane archiwum, zachowując rezerwę 1500 MiB i margines wzrostu. `GP_ADVANCED_STATISTICS` aktywuje wyłącznie dzienny tryb obserwacyjny z niepowtarzalną rezerwacją PIT. Flagi publikacji i AI pozostają zablokowane w tej rewizji. Przechowuj rejestr i ledger także przy powrocie do wcześniejszego pakietu. Wydanie przygotuj przez `scripts/v0312-package.sh` oraz oddzielnie zweryfikuj istniejące pliki referencyjne i zależności lockfile. [Bramki odbioru](docs/v0312-final-acceptance-report.md).
