@@ -1,3 +1,13 @@
+## v0.3.1.2 · Feature Freeze
+
+Brak zmian działającego workera, flag i produkcji. W próbie rzeczywistego
+planera SQLite rejestr doszedł od zera do 2304 ordinali, z dwoma profilami
+i 2151 ponownymi badaniami. Suma wykorzystanego alfa 0,0458735539363.
+Wykryto 27/27 silnych efektów przydzielonych po ordinalu 2048. To pojedyncza
+trajektoria rejestru. Formalne bramki nowych metod pozostają niezależne.
+Sprawdzać finalne metryki w istniejącym raporcie i zachować pakiet 435b5fe.
+[Protokół](docs/v0312-blocker-protocol.md) · [Raport](docs/v0312-final-completion-report.md).
+
 ## v0.3.1.2 · Final Blocker Resolution
 
 Kod `a2190927bc822ca4855a8187eac965e1dcc7ea71` na

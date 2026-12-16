@@ -119,7 +119,86 @@ function createStream(replicate,mixed){
   }finally{db.close();}
 }
 
-if(isMainThread){
+// Dedicated endurance run. All ordinals are allocated by the planner after
+// real PIT training and prescreening. Earlier training factors deliberately
+// vanish in holdout, to exercise many genuine reservations under the null.
+function lateStream(){
+  const db=new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys=ON');
+  migrate(db);migrateStatistics(db);migrateCatalog(db);
+  transaction(db,()=>migrateProspective(db));
+  const evidence=db.prepare(`INSERT INTO kg_evidence(id,source,origin,fingerprint,title,url,excerpt,kind,
+    quality,published_at,indexed_at,precision,version) VALUES(?,'synthetic','synthetic',?,'test',
+    'https://example.test/data','','official',100,?,?,'day','1')`);
+  const observe=db.prepare(`INSERT INTO kg_observations(id,target,source,metric,value,unit,frequency,
+    period_start,period_end,fetched_at,available_at,indexed_at,evidence,quality,version)
+    VALUES(?,?,'synthetic','index',?,'point','daily',?,?,?,?,?,?,'official','1')`);
+  const entity=db.prepare(`INSERT INTO kg_entities(id,type,name,norm,namespace,first_seen,last_seen,confidence)
+    VALUES(?,'ECONOMIC_INDICATOR',?,?,?,0,0,100)`);
+  const jobCount=db.prepare('SELECT count(*) n FROM si_studies');
+  const pending=db.prepare("SELECT count(*) n FROM si_studies WHERE status='WAITING'");
+  const take=db.prepare('SELECT ordinal,pair,profile,status,alpha,a,b FROM si_studies WHERE ordinal>? ORDER BY ordinal');
+  const ids=db.prepare("SELECT series,json_extract(configuration,'$.target') target FROM si_catalog");
+  const target=Array.from({length:18},(_,i)=>'endurance:'+i);
+  const started=performance.now(), rounds=18, start=21_000*DAY;
+  let previous=0, spent=0, falseAcceptances=0, trueLate=0, lateAlternatives=0;
+  let repeated=0;
+  const byPair=new Set();
+  try{
+    transaction(db,()=>{
+      db.exec("INSERT INTO kg_sources VALUES('synthetic','Test','https://example.test','official',0)");
+      target.forEach((id,i)=>entity.run(id,id,id,calendars[i%calendars.length]));
+    });
+    for(let epoch=0;epoch<rounds;epoch++){
+      const origin=start+epoch*450*DAY,cutoff=origin+192*DAY;
+      const profile=profiles[epoch%2];
+      const {normal}=random((0xae13a005+Math.imul(epoch+1,0x85157af5))>>>0);
+      transaction(db,()=>{
+        for(let period=0;period<432;period++){
+          const latent=normal(), futureEffect=normal();
+          const block=origin+period*DAY,end=block+DAY;
+          for(const [i,name] of target.entries()){
+            const id=name+':'+epoch+':'+period,proof='proof:'+id;
+            const y=normal()+(period<194?4*latent:epoch>=rounds-2&&i<6?4*futureEffect:0);
+            entity.run(id,id,id,calendars[i%calendars.length]);
+            evidence.run(proof,proof,end,end);
+            observe.run(id,name,y,block,end,end,end,end,proof);
+          }
+        }
+      });
+      const catalog=statisticsEngine(db,{dynamic:true});
+      for(let i=0;i<96;i++)catalog.tick(cutoff-90_000*100+i*90_000);
+      const worker=openProspective(db,{profile});
+      for(let tick=0;tick<280&&pending.get().n<128;tick++)worker.tick(cutoff+tick*300_000,{batchScale:1});
+      const reserved=jobCount.get().n-previous;
+      if(reserved<116)throw Error('too few actual reservations at round '+epoch+': '+reserved);
+      const resumed=openProspective(db,{profile:profiles[(epoch+1)%2]});
+      for(let tick=0;tick<reserved+2;tick++)resumed.tick(origin+432*DAY+tick*60_000,{batchScale:1});
+      const names=new Map(ids.all().map(row=>[row.series,row.target]));
+      for(const row of take.all(previous)){
+        previous++;
+        if(row.ordinal!==previous||row.alpha!==lifetimeAlpha(previous)||row.profile!==profile||row.status==='WAITING')
+          throw Error('reservation or restart violation at '+previous);
+        spent+=row.alpha;
+        if(byPair.has(row.pair))repeated++;
+        byPair.add(row.pair);
+        const truth=epoch>=rounds-2&&[row.a,row.b].every(id=>Number(names.get(id).split(':').at(-1))<6);
+        lateAlternatives+=Number(truth&&previous>2048);
+        trueLate+=Number(truth&&previous>2048&&row.status==='HOLDOUT_SUPPORTED');
+        falseAcceptances+=Number(!truth&&row.status==='HOLDOUT_SUPPORTED');
+      }
+      console.log(JSON.stringify({epoch,profile,reserved,previous,spent,falseAcceptances,lateAlternatives,trueLate}));
+    }
+    const legacy=db.prepare("SELECT seq FROM sqlite_sequence WHERE name='si_prospective'").get().seq;
+    if(previous<=2048||legacy!==previous||spent>=.05||!lateAlternatives||!repeated)throw Error('endurance coverage violation');
+    console.log(JSON.stringify({previous,legacy,spent,repeated,distinct:byPair.size,falseAcceptances,lateAlternatives,trueLate,
+      seconds:(performance.now()-started)/1000,maxRssMiB:process.resourceUsage().maxRSS/1024}));
+  }finally{db.close();}
+}
+
+if(isMainThread&&process.argv[2]==='late'){
+  lateStream();
+}else if(isMainThread){
   const start=performance.now();
   const threads=Number(process.argv[2]??4);
   if(!Number.isInteger(threads)||threads<1||threads>8)throw Error('Use 1–8 calibration workers');

@@ -8,3 +8,38 @@ Protokół ustalony przed uruchomieniem nowych ziaren odbiorowych.
 - Dla korelacji niezależny odbiór obejmuje 384 strumienie zerowe i 384 mieszane. Liczebność pozwala utrzymać górną granicę 95% Wilsona poniżej 5% przy najwyżej 10 strumieniach z fałszywą akceptacją. W każdym strumieniu generujemy nowe wejścia, rejestrujemy po przesiewie przez faktycznego planera SQLite i rozliczamy zgodnie z kolejnością zakończenia. Kolejne pełne okna uruchamiamy przy zmianie wybranego profilu. Prawdziwy sygnał rezerwowany po późnym prefiksie raportujemy oddzielnie, bez łączenia przedziału z oszacowaniem zerowym od indeksu 1.
 - Efekt silny w mieszanym teście korelacji ma korelację innowacji 0,85. Mieszany strumień traktuje te pary jako alternatywę i jawnie oddziela od par bez związku. Nieobserwowany wspólny czynnik, który rzeczywiście wywołuje współzmienność, nie jest zerem dla tej definicji. Osobno raportujemy wielokrotne kierunki oraz wrażliwość na cykle, korelację czasową i grube ogony.
 - Zatwierdzony punkt powrotu 435b5fe, testy produkcyjnych flag w izolacji. Przy braku rezerwy dysku i czasu na pełne odtworzenie wykorzystujemy wyłącznie bezpieczne odczyty z zatwierdzonego archiwum. Bez testowych wywołań modelu oraz zmian produkcji.
+
+## Feature freeze · Protokół niezależnego odbioru
+
+Wyniki przesiewu służą wyborowi okien. W odbiorze parametry są zamrożone.
+
+- Tygodniowy kandydat 44/56 okresów i odstęp 4 tygodnie. Wariant
+  SHORT-TERM 120/80 dób i odstęp 8 dób. W obu przypadkach pozostaje
+  zamrożony test t, profil diagnostyczny, dobór opóźnienia na treningu
+  i dotychczasowe progi. Tygodniowy podstawowy zakres kalibracji to
+  ciągłe, stacjonarne innowacje gaussowskie z silnym stabilnym efektem.
+  Cykl jest osobnym zakresem ocenianym niezależnie. Dla krótkiego
+  profilu bramka obejmuje także dwie stabilne sezonowości.
+- Odporny kandydat to zamrożony, ograniczony wynik X i binarna etykieta Y
+  względem mediany treningu. Test dokładny warunkuje na wagach i liczbie
+  etykiet dodatnich. Znak i opóźnienie ustala trening. Podstawowy zakres
+  to wymienne etykiety Y warunkowo względem treningu i predyktora przy
+  hipotezie zerowej. Zmienna wariancja może temu przeczyć. Heteroskedastyczność,
+  autokorelacja, zmienne cykle i nieobserwowane czynniki stanowią osobne
+  wyzwania. Hipoteza dotyczy zależności kierunku od wartości drugiej serii,
+  a nie ogólnej równości współczynnika Pearsona do zera.
+- Liczebność 384 na scenariusz, z nowymi ziarnami, kierunkiem dodatnim,
+  ujemnym i opóźnieniem, dwiema sezonowościami, ciężkimi ogonami,
+  wartościami niestabilnymi i efektami o różnej sile. Raport oddziela
+  ordinale 1, 2049, 10 001 i 100 001. Wymagana dolna granica Wilsona
+  95% mocy ≥80% dla zadeklarowanego silnego efektu przy ordinalu 2049.
+  Górna granica Wilsona 95% FWER ≤5% w 384 niezależnych strumieniach
+  danego testu. Każdy pomiar FWER definiuje przed testem 16 prób zerowych
+  po selekcji z mocnego treningu, z gaussowskim, t3, niezależnym AR,
+  zmienną wariancją i cyklem w osobnych warstwach. Przypadki stresowe
+  nie rozszerzają twierdzeń o formalne gwarancje.
+- Osobna próba trwałości planera rezerwuje kolejne badania od ordinalu
+  1, z dwoma profilami, 18 terminami badań, wspólnymi ekspozycjami
+  i uruchamianiem świeżej instancji workera. Sprawdza sumę faktycznie
+  przydzielonych wartości, brak podwójnego przydziału i moc demonstracyjną
+  w końcówce. To jedna trajektoria, bez przedziału FWER.

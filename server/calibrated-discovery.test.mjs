@@ -15,13 +15,20 @@ test('continuous tails agree with independent SciPy Student distribution', () =>
   assert.equal(twoSidedCorrelationP(.5, 0), null);
 });
 
-test('dyadic lifetime allocation telescopes and retains attainable thresholds', () => {
-  for (let j = 0; j < 52; j++) {
-    assert.equal(lifetimeAlpha(2 ** j), lifetimeAlpha(2 ** (j + 1) - 1));
-    assert.ok(Math.abs(2 ** j * lifetimeAlpha(2 ** j) - .05 * (1 / (j + 1) - 1 / (j + 2))) < 1e-16);
+test('dyadic lifetime allocation telescopes through every safe ordinal', () => {
+  let total=0;
+  for(let block=0;block<=52;block++){
+    const width=2**block, first=width, last=2*width-1;
+    const expected=.05/(width*(block+1)*(block+2));
+    assert.equal(lifetimeAlpha(first),expected);
+    assert.equal(lifetimeAlpha(last),expected);
+    total+=width*expected;
+    assert.ok(Math.abs(total-.05*(1-1/(block+2)))<1e-15);
   }
-  assert.ok(twoSidedCorrelationP(.8, 48) < lifetimeAlpha(2049));
-  assert.equal(lifetimeAlpha(0), 0);
+  assert.ok(total<.05);
+  assert.ok(twoSidedCorrelationP(.8,48)<lifetimeAlpha(2049));
+  assert.equal(lifetimeAlpha(0),0);
+  assert.equal(lifetimeAlpha(Number.MAX_SAFE_INTEGER+1),0);
 });
 
 function generator(seed) {
@@ -101,4 +108,25 @@ test('fixed local spectral windows veto a co-movement across changing shared fre
   const validation = {x:x.slice(198), y:y.slice(198), ordinal:1};
   assert.equal(confirmCalibrated(exploreCalibrated(train), validation).status, 'VALIDATED');
   assert.equal(confirmCalibrated(frozen, validation).reason, 'local-spectral-structure');
+});
+
+test('conditional label score agrees with independently enumerated subsets and preserves small tails',async()=>{
+  const {conditionalLabelScore}=await import('./statistics/label-score.mjs');
+  const weights=[0,1,1,3,7,10,12];
+  const subsets=Array.from({length:2**weights.length},(_,mask)=>weights.map((_,i)=>Boolean(mask&(1<<i))));
+  const cardinality=rows=>rows.filter(Boolean).length;
+  const score=rows=>rows.reduce((sum,value,i)=>sum+(value?weights[i]:0),0);
+  for(const observed of subsets){
+    const same=subsets.filter(labels=>cardinality(labels)===cardinality(observed));
+    const exact=same.filter(labels=>score(labels)>=score(observed)).length/same.length;
+    const value=conditionalLabelScore(weights,observed);
+    assert.ok(value>=exact-1e-15&&value-exact<2e-10);
+  }
+  const extreme=Array.from({length:100},(_,i)=>i>=50);
+  const p=conditionalLabelScore(extreme.map(yes=>yes?12:0),extreme);
+  // 1 / scipy.special.comb(100, 50, exact=True)
+  const expected=9.911653021418339e-30;
+  assert.ok(Math.abs(p/expected-1)<2e-10);
+  assert.equal(conditionalLabelScore([0,13],[false,true]),null);
+  assert.equal(conditionalLabelScore([0,12],[0,1]),null);
 });
