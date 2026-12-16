@@ -17,7 +17,7 @@ fi
 printf '%s\n' "$revision" > "$scratch/REVISION"
 manifest=$(printf 'globalpulse-%s' "$revision")
 tar --sort=name --mtime="@$(git show -s --format=%ct "$revision")" --owner=0 --group=0 --numeric-owner \
-  -C "$scratch" -czf "$output/.$manifest.part" REVISION package.json package-lock.json server dist
+  -C "$scratch" -czf "$output/.$manifest.part" REVISION package.json package-lock.json server data/feeds.txt dist
 mv -- "$output/.$manifest.part" "$output/$manifest.tgz"
 (
   cd "$output"
