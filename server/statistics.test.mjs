@@ -254,3 +254,18 @@ test('Event Study qualification reports the number of periods needed by the join
   assert.equal(status.status,'INSUFFICIENT_HISTORY');
   assert.match(status.reason,new RegExp(String(eventJointTrainingPeriods)));
 });
+
+test('NBP anomaly permits a holiday but refuses an unobserved recent fixing',async()=>{
+  const {nbpPublicationDay}=await import('./freshness.mjs');
+  const definition=catalog.find(row=>row.source==='nbp-eur');
+  const rows=[];
+  const observed=Date.UTC(2026,5,5);
+  for(let day=observed-60*DAY;day<=observed;day+=DAY){
+    if(nbpPublicationDay(day))rows.push({period_start:day,period_end:day+DAY,evidence:String(day),
+      value:day===observed?8:4+(rows.length%7)*.001});
+  }
+  const until=observed+DAY;
+  assert.ok(analyzeSeries(definition,rows,qualify(definition,rows,until),until).signal);
+  const gap=rows.filter(row=>row.period_start!==Date.UTC(2026,5,3));
+  assert.equal(analyzeSeries(definition,gap,qualify(definition,gap,until),until).signal,null);
+});

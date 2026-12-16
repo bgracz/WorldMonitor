@@ -91,7 +91,7 @@ function SeriesDetails({series,context,dynamic}:{series:Series;context:boolean;d
       </details>}
       {dynamic&&<button className="outline" aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>Historia kwalifikacji</button>}
       {showHistory&&<QualificationHistory id={series.id}/>}
-      {series.profile.issues.map(issue=><p key={issue} className="muted">{issue}</p>)}
+      {series.profile.issues?.map(issue=><p key={issue} className="muted">{issue}</p>)}
       <a className="outline" href={knowledgeHref(series.target)}>Dowody i zdarzenia w grafie</a>
       {data?<><Chart series={series} history={data}/>
         {series.result&&<p>Nachylenie {n(series.result.trend.slopePerDay)} {series.unit}/dzień · R² {series.result.trend.rSquared!==null?n(series.result.trend.rSquared):'—'}</p>}
