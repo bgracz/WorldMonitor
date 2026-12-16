@@ -1,6 +1,6 @@
 ## v0.3.1.2 · Completion
 
-Zachowany punkt awaryjny `e103494`. Rejestr dodaje wielokrotne badania pary z trwałą historią i wspólną sekwencją alfa, testowany ponad cztery lata w symulacji. STANDARD (113 dni) zaliczył syntetyczny odbiór zadeklarowanego zakresu, SHORT-TERM (73 dni) pozostaje eksperymentem ze względu na moc przy dwóch cyklach. Dalszy krok to odbiór na wydzielonej kopii Mikrusa oraz eksploracja kalendarzy. Szczegóły w [checkpointach](docs/v0312-implementation-progress.md). Produkcja bez zmian.
+Zachowany punkt awaryjny `e103494`. Rejestr dodaje wielokrotne badania pary z trwałą historią i wspólną sekwencją alfa, testowany ponad cztery lata w symulacji. STANDARD (113 dni) zaliczył syntetyczny odbiór zadeklarowanego zakresu, SHORT-TERM (73 dni) pozostaje eksperymentem ze względu na moc przy dwóch cyklach. Na kopii STANDARD przesiał 45 par, w tym 12 kandydatów. Dodano eksplorację kalendarzy, obserwacyjne Event Studies oraz bramki grafu i AI. Dalszy krok to odbiór finalnego pakietu oraz rollback. Szczegóły w [checkpointach](docs/v0312-implementation-progress.md). Produkcja bez zmian.
 
 ## v0.3.1.2 · Odbiór 16.12.2026
 

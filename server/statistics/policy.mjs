@@ -14,8 +14,7 @@ export function intelligenceFlags(env=process.env) {
   const advanced=dynamicCatalog&&env.GP_ADVANCED_STATISTICS==='1';
   const prospective=advanced;
   const studyProfile=env.GP_STATISTICAL_PROFILE==='STANDARD'?'STANDARD':'LONG-TERM';
-  // This release records holdout results in observation mode only.
-  const publication=false;
+  const publication=prospective&&env.GP_STATISTICAL_PUBLICATION==='1';
   return {statistics,reasoning,evidence,dynamicCatalog,advanced,prospective,studyProfile,publication,
     statisticalEvidence:publication&&evidence&&env.GP_AI_STATISTICAL_EVIDENCE==='1',
     eventStudy:dynamicCatalog&&env.GP_EVENT_STUDIES==='1',

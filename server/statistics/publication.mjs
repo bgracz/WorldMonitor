@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {DAY} from './policy.mjs';
+import {prospectiveFindings} from './study-publication.mjs';
 
 export const publicationVersion='statistical-publication-v1';
 const reference=/^[\w:/.-]{1,140}$/u;
@@ -57,7 +58,7 @@ export function publishedAssociations(db,cutoff,scope=()=>true){
     JOIN kg_relations ra ON ra.id=p.edge_a JOIN kg_relations rb ON rb.id=p.edge_b
     JOIN si_catalog x ON x.series=p.a JOIN si_catalog y ON y.series=p.b
     WHERE p.created BETWEEN ? AND ? ORDER BY p.created DESC,p.id LIMIT 24`).all(cutoff-30*DAY,cutoff);
-  const findings=[];
+  const findings=prospectiveFindings(db,cutoff,scope,verifiedProof);
   for(const row of rows){
     if(findings.length>=2)break;
     if(!scope([row.configurationA,row.configurationB].map(x=>JSON.parse(x))))continue;

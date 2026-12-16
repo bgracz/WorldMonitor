@@ -151,7 +151,7 @@ export function reasoningPacket(db,{scope,entity,groups=[],question='',cutoff=Da
       source:'GlobalPulse Statistical Intelligence',url:link,indexed:item.created,scope:'wynik statystyczny',
       period:test.validation.first,periodEnd:test.validation.last,method:test.method,lag:test.lag,
       frequency:result.frequency,transformation:result.transformation,coefficient:test.validation.r,
-      sample:test.validation.n,adjusted:test.admission.adjusted,knowledgeId:item.id,proofs:item.evidence.length,
+      sample:test.validation.n,adjusted:test.admission.adjusted,knowledgeId:item.id,study:item.study,proofs:item.evidence.length,
       limits:result.limitations}];
   }):[];
   const unique=new Map();

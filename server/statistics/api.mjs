@@ -3,6 +3,8 @@ import {eligibleSeries} from './discovery.mjs';
 import {verifiedProof} from './publication.mjs';
 import {historyReader} from './history.mjs';
 import {reasoningPacket} from '../reasoning/packet.mjs';
+import {eventOverview} from './event-jobs.mjs';
+import {exploratoryRead} from './exploratory.mjs';
 import {prospectiveDetails,prospectiveOverview} from './prospective.mjs';
 
 const sorts=new Map([
@@ -39,8 +41,10 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
   const entry=({series,stamp,configuration,profile,result})=>({id:series,stamp,...JSON.parse(configuration),
     profile:profile?JSON.parse(profile):{status:'PENDING',count:0,missing:null,completeness:null,issues:[],revisions:0,publicationCount:0},
     result:result?JSON.parse(result):null});
+  if(path==='stat-events')return flags.eventStudy?eventOverview(db):{enabled:false};
+  if(path==='stat-exploratory')return dynamic?exploratoryRead(db,a,b,now):{enabled:false};
   if(path==='stat-discovery'){
-    if(flags.prospective)return prospectiveOverview(db,now,flags.studyProfile);
+    if(flags.prospective)return prospectiveOverview(db,now,flags.studyProfile,flags.publication);
     if(!flags.advanced||!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_family'").get())return {enabled:false};
     const states=db.prepare('SELECT status,count(*) n FROM si_trial GROUP BY status').all();
     const families=db.prepare('SELECT status,count(*) n,max(finished) finished FROM si_family GROUP BY status').all();
@@ -140,12 +144,12 @@ export function statisticsApi(app,worker,flags){
     const id=req.query.id;
     const {q='',page='0',sort='recent',method='',status='',a,b}=req.query;
     const seriesKey=/^series:[a-f0-9]{32}$/;
-    if(path==='stat-pair'&&(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)||typeof a!=='string'||
+    if(['stat-pair','stat-exploratory'].includes(path)&&(path==='stat-pair'&&(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))||typeof a!=='string'||
       typeof b!=='string'||!seriesKey.test(a)||!seriesKey.test(b)||a>=b))return res.sendStatus(400);
     if(path==='stat-catalog'&&(typeof q!=='string'||q.length>80||typeof page!=='string'||!/^\d{1,3}$/.test(page)||!sorts.has(sort)||
       method!==''&&!methodNames.has(method)||status!==''&&(!method||!statuses.has(status))))
       return res.sendStatus(400);
-    if(!['stat-overview','stat-catalog','stat-discovery','stat-pair'].includes(path)&&(typeof id!=='string'||
+    if(!['stat-overview','stat-catalog','stat-discovery','stat-pair','stat-exploratory','stat-events'].includes(path)&&(typeof id!=='string'||
       !known.has(id)&&(!flags.dynamicCatalog||!/^series:[a-f0-9]{32}$/.test(id))))return res.sendStatus(400);
     if(!flags.statistics||path==='stat-context'&&!flags.reasoning)return res.json({enabled:false,flags});
     const query={id,q,page:Number(page),sort,method,status,a,b};
@@ -171,6 +175,8 @@ export function statisticsApi(app,worker,flags){
   };
   app.get('/api/statistics',(req,res)=>report(req,res,'stat-overview'));
   app.get('/api/statistics/pair',(req,res)=>report(req,res,'stat-pair'));
+  app.get('/api/statistics/events',(req,res)=>report(req,res,'stat-events'));
+  app.get('/api/statistics/exploratory',(req,res)=>report(req,res,'stat-exploratory'));
   app.get('/api/statistics/discovery',(req,res)=>report(req,res,'stat-discovery'));
   app.get('/api/statistics/catalog',(req,res)=>report(req,res,'stat-catalog'));
   app.get('/api/statistics/profile',(req,res)=>report(req,res,'stat-profile'));

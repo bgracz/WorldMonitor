@@ -164,12 +164,12 @@ function QualificationHistory({id}:{id:string}){
 }
 
 type PairIdentity={id:string;a:string;b:string};
-type ProspectivePair={enabled:true;prospective:true;version:string;status:string;freshness:string|null;ordinal:number;alpha:number;profile:string;archived:boolean;
+type ProspectivePair={enabled:true;prospective:true;version:string;status:string;freshness:string|null;ordinal:number;alpha:number;profile:string;archived:boolean;publication:{id:string;state:string;validUntil:number}|null;
   trainingStart:number;trainingEnd:number;split:number;validationStart:number;validationEnd:number;asOf:number;
   model:{model:{cycles:number[]};selected:{lag:number;r:number}};outcome:{reason:string;r?:number;p?:number;proofs:number}|null;
   series:{id:string;name:string;unit:string;rows:{period:number;value:number}[];residuals:{period:number;value:number}[]}[];
   history:{status:string;at:number}[];monitor?:{from:number;to:number;effect:number|null;n:number}|null;limitations:string[]};
-type ProspectiveDiscovery={enabled:true;prospective:true;version:string;frequency:string;publication:false;eligible:number;
+type ProspectiveDiscovery={enabled:true;prospective:true;version:string;frequency:string;publication:boolean;eligible:number;
   states:{status:string;n:number}[];guard:string|null;at:number;plan:{next:number;examined:number;reason:string|null};
   limits:{pending:number};profile:string;profiles:Record<string,{training:number;validation:number;gap:number;trainingDelay:number;publicationGrace:number}>;recent:(PairIdentity&{status:string;profile:string;freshness:string|null;labelA:string;labelB:string;due:number})[];
   history:{day:number;status:string;n:number;ms:number}[]};
@@ -219,6 +219,8 @@ function ProspectiveDetails({data}:{data:ProspectivePair}){
     <p>Cykle treningowe {data.model.model.cycles.length?data.model.model.cycles.map(f=>pValue(1/f)+' d').join(', '):'bez rozpoznanych cykli'}</p>
     {data.outcome&&<p>{label(data.outcome.reason)} · {n(data.outcome.proofs)} odwołań do dowodów
       {data.outcome.r!=null&&' · r '+pValue(data.outcome.r)}{data.outcome.p!=null&&' · p '+pValue(data.outcome.p)}</p>}
+    {data.publication&&<p>{data.publication.state==='ACTIVE'?'Publikacja w grafie':'Publikacja historyczna'} ·
+      {' '}<a href={knowledgeHref(data.publication.id)}>Zobacz ustalenie i dowody</a></p>}
     {data.monitor&&<p>Monitoring opisowy · {day.format(data.monitor.from)} – {day.format(data.monitor.to)} · {n(data.monitor.n)} pomiarów
       {data.monitor.effect!=null&&' · r '+pValue(data.monitor.effect)}</p>}
     {data.series.map(s=><details key={s.id}><summary>{s.name} · pomiary i reszty</summary>
@@ -274,7 +276,7 @@ function PairDetails({pair}:{pair:PairIdentity}){
 
 function ProspectivePanel({data,selected,select}:{data:ProspectiveDiscovery;selected?:PairIdentity;select:(p:PairIdentity)=>void}){
   return <>
-    <p>Tryb obserwacyjny · ciągłe doby UTC · publikacja wyłączona</p>
+    <p>{data.publication?'Ciągłe doby UTC · publikacja po kontroli dowodów':'Tryb obserwacyjny · ciągłe doby UTC · publikacja wyłączona'}</p>
     <small>{data.version} · {stamp.format(data.at)}</small>
     <p>Profil {data.profile} · {data.profiles[data.profile].validation} dni walidacji · maksymalnie {n(data.limits.pending)} oczekujących</p>
     <p>{n(data.eligible)} szeregów wstępnie kwalifikowanych · {n(data.plan.examined)} sprawdzonych par
@@ -324,10 +326,68 @@ function StatisticalDiscovery(){
   </section>;
 }
 
+type Exploration={enabled:boolean;reason?:string|null;cutoff:number;frequency?:string;calendars?:string[];
+  transformations?:string[];series:{id:string;name:string;unit:string}[];caveat:string;
+  tests?:{lag:number;n:number;pearson:number|null;spearman:number|null}[]};
+
+function HistoricalExploration({a,b}:{a:Series;b:Series}){
+  const [first,second]=[a.id,b.id].sort();
+  const {data,error}=useRead<Exploration>('/exploratory?'+new URLSearchParams({a:first,b:second}),0,root);
+  return <section className="panel" aria-label="Współzmienność historyczna">
+    <div className="panel-title"><h2>Współzmienność historyczna</h2></div>
+    <div className="intel-pad">
+      {data?.enabled?<>
+        <p>{data.series.map(s=>s.name).join(' ↔ ')}</p>
+        <p>{data.caveat}</p>
+        {data.reason&&<p>{({'incompatible-series':'Serie mają niezgodne definicje',
+          'incompatible-frequency':'Okresy nie mają wspólnej częstotliwości',
+          'calendar-unverified':'Kalendarz sesji nie został zweryfikowany',
+          'insufficient-common-periods':'Za mało rzeczywiście wspólnych zmian',
+          'constant-series':'Brak zmienności w dopasowanych okresach'} as Record<string,string>)[data.reason]??data.reason}</p>}
+        {data.transformations&&<p>{data.frequency} · {data.calendars?.join(' / ')} · {data.transformations.join(' / ')}</p>}
+        <ul className="stat-records">{data.tests?.map(result=><li key={result.lag}>
+          Przesunięcie {result.lag} · {n(result.n)} wspólnych zmian
+          {result.pearson!=null&&' · Pearson '+pValue(result.pearson)}
+          {result.spearman!=null&&' · Spearman '+pValue(result.spearman)}
+        </li>)}</ul>
+      </>:<p role="status">{error??'Odczyt eksploracji…'}</p>}
+    </div>
+  </section>;
+}
+
+type EventObservation={enabled:boolean;version:string;rows:{id:string;status:string;label:string;benchmark:string;event_at:number;
+  available:number;due:number;proofs:number;limits:string[]|null;
+  windows:{horizon:number;status:string;effect?:number;placeboRank?:number;withinEventUpperBound?:number|null;proofs:number}[]}[]};
+
+function EventStudies(){
+  const {data,error}=useRead<EventObservation>('/events',60_000,root);
+  return <section className="panel" aria-label="Badania zdarzeń"><div className="panel-title"><h2>Badania zdarzeń</h2></div>
+    <div className="intel-pad">
+      <p>Obserwacje reakcji względem benchmarku. Wynik wymaga niezależnego potwierdzenia.</p>
+      {data?.enabled?<>
+        <small>{data.version}</small>
+        {!data.rows.length&&<p>Brak zdarzeń z odpowiednim benchmarkiem i czasem dostępności.</p>}
+        {data.rows.map(row=><details key={row.id}><summary>{row.label} · {day.format(row.event_at)} · {label(row.status)}</summary>
+          <p>Benchmark {row.benchmark} · informacja dostępna {stamp.format(row.available)} · {n(row.proofs)} dowodów</p>
+          {row.status==='VALIDATION_PENDING'&&<p>Okno gotowe do analizy od {day.format(row.due)}</p>}
+          <ul className="stat-records">{row.windows.map(x=><li key={x.horizon}>
+            {x.horizon} dni · {label(x.status)}{x.effect!=null&&' · różnica zwrotu log. '+pValue(x.effect)}
+            {x.placeboRank!=null&&' · ranga placebo '+pValue(x.placeboRank)}
+            {x.withinEventUpperBound!=null&&' · korekta w zdarzeniu '+pValue(x.withinEventUpperBound)}
+          </li>)}</ul>
+          {row.limits?.map(line=><p className="muted" key={line}>{line}</p>)}
+        </details>)}
+      </>:<p role="status">{error??'Odczyt badań zdarzeń…'}</p>}
+    </div>
+  </section>;
+}
+
 export function StatisticsView(){
   const {data,error}=useRead<Overview>('?view=overview',30_000,root);
   const [selection,setSelection]=useState('');
   const [selectedCatalog,setSelectedCatalog]=useState<Series>();
+  const [left,setLeft]=useState<Series>();
+  const [compare,setCompare]=useState<{a:Series;b:Series}>();
   if(!data)return <p role="status">{error||'Odczyt statystyk…'}</p>;
   if(!data.enabled)return <p>Obliczenia statystyczne są wyłączone w tej instancji.</p>;
   const qualified=data.series.filter(row=>row.profile.status==='READY');
@@ -349,9 +409,17 @@ export function StatisticsView(){
     </section>
     {data.flags.dynamicCatalog&&<DynamicCatalog select={s=>{setSelectedCatalog(s);setSelection(s.id)}}/>}
     {chosen&&<SeriesDetails key={chosen.id} series={chosen} context={data.flags.reasoning} dynamic={!!data.flags.dynamicCatalog}/>}
+    {chosen&&data.flags.dynamicCatalog&&chosen.id.startsWith('series:')&&<div className="intel-pad">
+      <button type="button" className="outline" onClick={()=>setLeft(chosen)}>Wybierz szereg do porównania</button>
+      {left&&<p>Pierwszy szereg · {left.name}</p>}
+      {left&&left.id!==chosen.id&&<button type="button" className="outline"
+        onClick={()=>setCompare({a:left,b:chosen})}>Pokaż współzmienność z {chosen.name}</button>}
+    </div>}
+    {compare&&<HistoricalExploration a={compare.a} b={compare.b}/>}
     </div>
     <div className="stat-stack">
     {data.flags.advanced&&<StatisticalDiscovery/>}
+    {data.flags.eventStudy&&<EventStudies/>}
     <section className="panel">
       <div className="panel-title"><h2>Historia sygnałów</h2><small>{data.version}</small></div>
       <div className="intel-pad stat-signals">

@@ -255,3 +255,27 @@ test('Event-study removes a simultaneous common benchmark movement',async()=>{
  assert.ok(Math.abs(evaluation.targetChange)>.20);
  assert.ok(Math.abs(evaluation.effect)<1e-10);
 });
+
+test('Event Study v2 pins a fixed three-window placebo family and remains observational',async()=>{
+  const {studyEventFamily}=await import('./statistics/event-study.mjs');
+  const at=start+365*DAY, asOf=at+10*DAY, events={at,available:at+DAY,precision:'exact',evidence:'official-utc'};
+  let seed=910847;
+  const rand=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return ((seed>>>0)/2**32-.5)*.02;};
+  let own=100,bench=100;
+  const market=[],asset=[];
+  for(let i=0;i<375;i++){
+    const move=rand(),period_start=start+i*DAY,period_end=period_start+DAY;
+    bench*=Math.exp(move);own*=Math.exp(move*1.1+rand()+Number(i===367)*.4);
+    market.push({period_start,period_end,value:bench,indexed_at:period_end,evidence:'market:'+i});
+    asset.push({period_start,period_end,value:own,indexed_at:period_end,evidence:'asset:'+i});
+  }
+  const input={event:events,overlaps:[],train:[asset,market],outcome:[asset,market],asOf};
+  const result=studyEventFamily(input);
+  assert.equal(result.status,'OBSERVED');
+  assert.deepEqual(result.windows.map(w=>w.horizon),[1,3,5]);
+  assert.ok(result.windows.every(w=>w.withinEventUpperBound===null||w.withinEventUpperBound>=3/49));
+  assert.ok(result.windows.every(w=>w.placebos===48));
+  assert.ok(result.proof.includes(events.evidence));
+  assert.ok(!result.windows.some(w=>w.status==='VALIDATED'));
+  assert.ok(studyEventFamily({...input,overlaps:[at+2*DAY]}).windows.every(w=>w.status==='INCONCLUSIVE'));
+});

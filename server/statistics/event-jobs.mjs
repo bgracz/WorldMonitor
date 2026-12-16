@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {transaction} from '../knowledge/storage.mjs';
 import {DAY} from './policy.mjs';
 import {historyReader} from './history.mjs';
-import {eventStudyVersion,studyEvent} from './event-study.mjs';
+import {eventObservationVersion,eventStudyVersion,studyEvent,studyEventFamily} from './event-study.mjs';
 
 const benchmarkTarget='coinbase:BTC/USD';
 const targetForStudy=/^coinbase:(ETH|SOL|XRP|ADA)\/USD$/;
@@ -19,7 +19,7 @@ export function migrateEventStudies(db){
 }
 
 export function openEventStudies(db){
-  const read=historyReader(db);
+  const read=historyReader(db,{strictEvidence:true});
   const benchmark=db.prepare(`SELECT configuration FROM si_catalog
     WHERE json_extract(configuration,'$.target')=? AND json_extract(configuration,'$.metric')='daily-close'
       AND json_extract(configuration,'$.currency')='USD' AND json_extract(configuration,'$.frequency')='daily'
@@ -70,9 +70,9 @@ export function openEventStudies(db){
         if(series.length!==1)continue;
         const instrument=JSON.parse(series[0].configuration);
         const at=seen(source);
-        const due=(Math.floor(Math.max(at,row.event_at)/DAY)+4)*DAY;
-        const id=createHash('sha256').update(JSON.stringify([eventStudyVersion,row.id,instrument.id,control.id])).digest('hex');
-        if(enqueue.run(id,row.id,instrument.id,control.id,row.event_at,at,due,eventStudyVersion).changes)break;
+        const due=(Math.floor(Math.max(at,row.event_at)/DAY)+9)*DAY;
+        const id=createHash('sha256').update(JSON.stringify([eventObservationVersion,row.id,instrument.id,control.id])).digest('hex');
+        if(enqueue.run(id,row.id,instrument.id,control.id,row.event_at,at,due,eventObservationVersion).changes)break;
       }
       if(last>0)advance.run(last);
     });
@@ -83,19 +83,32 @@ export function openEventStudies(db){
     scheduled=now+180_000;
     const job=next.get(now);
     if(!job)return discover(now);
-    const asOf=Math.floor(now/DAY)*DAY;
+    const asOf=job.version===eventObservationVersion?job.due:Math.floor(now/DAY)*DAY;
     const source=proof.get(job.evidence);
     const pair=[job.series,job.benchmark].map(id=>configuration.get(id)).map(row=>row?JSON.parse(row.configuration):null);
     let result={status:'INVALIDATED',reason:'Brak udokumentowanego zdarzenia lub instrumentu',version:eventStudyVersion};
     if(isExact(source)&&seen(source)===job.available&&pair.every(Boolean)){
       const times=overlaps.all(pair[0].target,job.event_at-7*DAY,asOf,job.event_at-7*DAY,asOf,job.evidence,asOf);
-      if(times.length<101)result=studyEvent({event:{at:job.event_at,available:job.available,precision:'exact',evidence:job.evidence},
+      const evaluate=job.version===eventObservationVersion?studyEventFamily:studyEvent;
+      if(times.length<101)result=evaluate({event:{at:job.event_at,available:job.available,precision:'exact',evidence:job.evidence},
         overlaps:times.map(x=>x.event_at),asOf,
         train:pair.map(s=>read(s,Math.min(job.event_at,job.available))),
-        outcome:pair.map(s=>read(s,asOf,job.due-4*DAY))});
+        outcome:pair.map(s=>read(s,asOf,job.due-(job.version===eventObservationVersion?9:4)*DAY))});
     }
     transaction(db,()=>end.run(result.status,JSON.stringify(result),now,job.id));
     return 1;
   }
   return {tick};
+}
+
+export function eventOverview(db){
+  const rows=db.prepare(`SELECT e.id,e.event_at,e.available,e.status,e.due,e.version,e.result,
+    json_extract(s.configuration,'$.name') label,json_extract(b.configuration,'$.name') benchmark
+    FROM si_event_study e JOIN si_catalog s ON s.series=e.series JOIN si_catalog b ON b.series=e.benchmark
+    ORDER BY e.event_at DESC,e.id LIMIT 24`).all();
+  return {enabled:true,observation:true,version:eventObservationVersion,rows:rows.map(({result,...row})=>{
+    const value=JSON.parse(result??'null');
+    return {...row,proofs:value?.proof?.length??0,limits:value?.limits??null,
+      windows:value?.windows?.map(({proof,...window})=>({...window,proofs:proof?.length??0}))??[]};
+  })};
 }

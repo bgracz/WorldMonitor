@@ -16,14 +16,14 @@ import {DAY,dimensions,intelligenceFlags,seriesId} from './statistics/policy.mjs
 const from=20_000*DAY;
 const cutoff=from+(dailyProtocol.training+dailyProtocol.trainingDelay)*DAY;
 const flagEnv={GP_STATISTICS:'1', GP_DYNAMIC_STATISTICS:'1',GP_ADVANCED_STATISTICS:'1',
-  GP_STATISTICAL_PUBLICATION:'1',GP_AI_STATISTICAL_EVIDENCE:'1',GP_REASONING:'1',GP_STRUCTURED_EVIDENCE:'1'};
+  GP_REASONING:'1',GP_STRUCTURED_EVIDENCE:'1'};
 function fixture(db,{periods=420}={}){
   db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000');
   migrate(db);migrateStatistics(db);migrateCatalog(db);migrateDiscovery(db);
   transaction(db,()=>{migrateProspective(db);migrateProspective(db);});
   const entity=db.prepare(`INSERT INTO kg_entities(id,type,name,norm,first_seen,last_seen,confidence) VALUES(?,'ECONOMIC_INDICATOR',?,?,0,0,100)`);
-  const evidence=db.prepare(`INSERT INTO kg_evidence(id,source,origin,fingerprint,title,excerpt,kind,quality,published_at,indexed_at,precision,version)
-     VALUES(?,'source','source',?,'Pomiar','', 'official',100,?,?,'day','1')`);
+  const evidence=db.prepare(`INSERT INTO kg_evidence(id,source,origin,fingerprint,title,url,excerpt,kind,quality,published_at,indexed_at,precision,version)
+     VALUES(?,'source','source',?,'Pomiar','https://example.test/data','', 'official',100,?,?,'day','1')`);
   const observe=db.prepare(`INSERT INTO kg_observations(id,target,source,metric,value,unit,frequency,period_start,period_end,fetched_at,available_at,indexed_at,evidence,quality,version)
      VALUES(?,?,'source','index',?,'point','daily',?,?,?,?,?,?,'official','1')`);
   let seed=0x5a89bd12;
@@ -64,6 +64,9 @@ test('no new publication or AI evidence from observation mode, and event flag is
   assert.equal(flags.prospective,true);
   assert.equal(flags.publication,false);
   assert.equal(flags.statisticalEvidence,false);
+  assert.equal(intelligenceFlags({...flagEnv,GP_AI_STATISTICAL_EVIDENCE:'1'}).statisticalEvidence,false);
+  assert.equal(intelligenceFlags({...flagEnv,GP_STATISTICAL_PUBLICATION:'1'}).statisticalEvidence,false);
+  assert.equal(intelligenceFlags({...flagEnv,GP_STATISTICAL_PUBLICATION:'1',GP_AI_STATISTICAL_EVIDENCE:'1'}).statisticalEvidence,true);
   assert.equal(intelligenceFlags({...flagEnv,GP_ADVANCED_STATISTICS:'0',GP_EVENT_STUDIES:'1'}).eventStudy,true);
   assert.equal(intelligenceFlags({...flagEnv,GP_DYNAMIC_STATISTICS:'0'}).advanced,false);
 });
@@ -191,5 +194,44 @@ test('migration imports a checkpoint reservation once and retains the unused ord
     assert.deepEqual({...result},{ordinal:1,profile:'LONG-TERM',alpha:.025});
     assert.equal(db.prepare('SELECT value FROM si_study_sequence').get().value,2049);
     assert.equal(db.prepare('SELECT count(*) n FROM si_study_history').get().n,1);
+  }finally{db.close();}
+});
+
+test('only a stable, current study reaches graph and briefing evidence, and a new vintage revokes it immediately',async()=>{
+  const {buildGraph}=await import('./knowledge/graph.mjs');
+  const {openStudyPublication}=await import('./statistics/study-publication.mjs');
+  const {reasoningPacket}=await import('./reasoning/packet.mjs');
+  const {briefingPacket}=await import('./reasoning/briefings.mjs');
+  const db=new DatabaseSync(':memory:');
+  try{
+    const {ids,put}=fixture(db,{periods:480});
+    const engine=openProspective(db),graph=buildGraph(db),delivery=openStudyPublication(db,graph);
+    assert.equal(engine.register(...ids,cutoff),'registered');
+    const row=db.prepare('SELECT * FROM si_studies').get();
+    assert.equal(delivery.tick(cutoff),0);
+    assert.equal(engine.tick(row.due),1);
+    assert.equal(delivery.tick(row.due),0);
+    const stable=row.validation_end+63*DAY;
+    assert.equal(engine.tick(stable),1);
+    assert.equal(db.prepare('SELECT freshness FROM si_studies').get().freshness,'DIRECTION_RETAINED');
+    assert.equal(delivery.tick(stable),1);
+    assert.equal(openStudyPublication(db,graph).tick(stable),0);
+    const publication=db.prepare('SELECT * FROM si_study_publication').get();
+    assert.equal(publication.state,'ACTIVE');
+    assert.equal(db.prepare("SELECT count(*) n FROM kg_relations WHERE type='STATISTICAL_ASSOCIATION'").get().n,2);
+    const packet=reasoningPacket(db,{entity:'a',cutoff:stable,statisticalEvidence:true});
+    const fact=packet.associations[0];
+    assert.equal(fact?.study?.id,row.id);
+    assert.equal(fact.knowledgeId,publication.id);
+    assert.equal(reasoningPacket(db,{entity:'a',cutoff:stable,statisticalEvidence:false}).associations.length,0);
+    const report=briefingPacket(db,{scope:'weekly',end:stable,evidence:[],job:{payload:{}}},true);
+    assert.equal(report.sections.reasoning.associations[0].study.profile,'LONG-TERM');
+    const revised=stable+DAY;
+    put('a',202,10,revised-(from+203*DAY),':revised');
+    assert.equal(reasoningPacket(db,{entity:'a',cutoff:revised,statisticalEvidence:true}).associations.length,0);
+    assert.equal(delivery.tick(revised),1);
+    assert.equal(db.prepare('SELECT state FROM si_study_publication').get().state,'INVALIDATED');
+    assert.equal(db.prepare('SELECT count(*) n FROM si_study_pub_history').get().n,2);
+    assert.equal(db.prepare("SELECT max(valid_to) deadline FROM kg_relations WHERE type='STATISTICAL_ASSOCIATION'").get().deadline,revised);
   }finally{db.close();}
 });

@@ -173,6 +173,28 @@ test('EIA WPSR weekly stocks only, quoted description, no rolling average',()=>{
  assert.notEqual(row.ts,row.published);
  assert.throws(()=>parse(j,csv.replace('Weekly','4-Week')));
 });
+test('WPSR publication date is versioned without making an observation available before fetching',()=>{
+ const store=openStore(':memory:'),{db}=store;initIntelligence(db);migrate(db);ready(store);
+ try{
+  const j=get('psw02.2'),csv='Release_Date,Date,Description,Sourcekey,Frequency,Value,Units,Suppression_Flag\n2026-12-09,2026-12-04,"Cushing, OK",W_EPC0_SAX_YCUOK_MBBL,Weekly,24491.0,thousand barrels,';
+  const [reading]=parse(j,csv),t0=Date.parse('2026-12-10T12:00Z'),t1=t0+day;
+  const worker=knowledgeScheduler(db,':memory:');
+  transaction(db,()=>stage(db,j,[{...reading,published:undefined,publicationPrecision:undefined}],t0));
+  worker.live(10,t0);
+  transaction(db,()=>stage(db,j,[reading],t1));
+  worker.live(10,t1);
+  const versions=db.prepare(`SELECT o.period_start,o.available_at,o.indexed_at,o.current,e.published_at,e.precision
+    FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence ORDER BY o.indexed_at`).all();
+  assert.equal(versions.length,2);
+  assert.equal(versions[0].published_at,null);
+  assert.equal(versions[0].available_at,t0);
+  assert.equal(versions[1].published_at,Date.parse('2026-12-09'));
+  assert.equal(versions[1].available_at,t1);
+  assert.equal(versions[1].indexed_at,t1);
+  assert.equal(versions[1].precision,'publication-date');
+  assert.equal(transaction(db,()=>stage(db,j,[reading],t1+day)),0);
+ }finally{store.close();}
+});
 test('list removal needs two valid downloads, reappearance cancels pending removal',()=>{
  const store=openStore(':memory:'),{db}=store;initIntelligence(db);migrate(db);ready(store);
  const job={...get('ofac'),min:1},a=['1','First','P','xyz','','',''],b=['2','Second','Q','abc','','',''];

@@ -1,6 +1,8 @@
 import {DAY} from './policy.mjs';
+import {pearson} from './dependence.mjs';
 
 export const eventStudyVersion='daily-benchmark-placebo-v1';
+export const eventObservationVersion='daily-benchmark-observation-v2';
 const invalid=(reason,status='INCONCLUSIVE')=>({status,reason,version:eventStudyVersion});
 const average=x=>x.reduce((sum,v)=>sum+v/x.length,0);
 function canonical(rows,cutoff){
@@ -17,8 +19,8 @@ function canonical(rows,cutoff){
 }
 
 /** Separate point-in-time inputs for estimation and retrospective outcome. */
-export function studyEvent({event,overlaps,train,outcome,asOf,horizon=3,frequency='daily'}){
-  if(frequency!=='daily'||![1,3,5].includes(horizon))return invalid('Nieobsługiwana częstotliwość lub okno','INCOMPATIBLE');
+export function studyEvent({event,overlaps,train,outcome,asOf,horizon=3,frequency='daily',placebos=24}){
+  if(frequency!=='daily'||![1,3,5].includes(horizon)||![24,48].includes(placebos))return invalid('Nieobsługiwana częstotliwość lub okno','INCOMPATIBLE');
   if(!event?.evidence||event.precision!=='exact'||!Number.isSafeInteger(event.at)||!Number.isSafeInteger(event.available)||
     !Number.isSafeInteger(asOf)||event.available>asOf||event.at>asOf||!Array.isArray(overlaps)||
     overlaps.some(x=>!Number.isSafeInteger(x)))return invalid('Brak potwierdzonego czasu zdarzenia, dostępności lub kontroli nakładania','INVALIDATED');
@@ -43,7 +45,7 @@ export function studyEvent({event,overlaps,train,outcome,asOf,horizon=3,frequenc
     return paired;
   }
   const boundary=Math.floor(Math.min(event.at,event.available)/DAY)*DAY;
-  const placebos=24, trainDays=60;
+  const trainDays=60;
   const estimation=block(before,boundary-(trainDays+placebos*horizon)*DAY,trainDays);
   const control=block(before,boundary-placebos*horizon*DAY,placebos*horizon);
   const observed=block(after,start,horizon);
@@ -56,12 +58,40 @@ export function studyEvent({event,overlaps,train,outcome,asOf,horizon=3,frequenc
   const residual=rows=>rows.reduce((sum,p)=>sum+p.y-expected(p),0);
   const effects=Array.from({length:placebos},(_,i)=>residual(control.slice(i*horizon,(i+1)*horizon)));
   const effect=residual(observed);
+  const lagOne=pearson(effects.slice(0,-1),effects.slice(1));
+  const split=effects.length/2, scale=x=>x.reduce((s,v)=>s+v*v,0);
+  const variances=[scale(effects.slice(0,split)),scale(effects.slice(split))];
+  const diagnostics={lagOne,varianceRatio:Math.min(...variances)>0?Math.max(...variances)/Math.min(...variances):null};
   const p=(1+effects.filter(x=>Math.abs(x)>=Math.abs(effect)).length)/(effects.length+1);
   return {version:eventStudyVersion,status:'DISCOVERED',frequency,horizon,start,end,
     targetChange:observed.reduce((sum,p)=>sum+p.y,0),benchmarkExpectedChange:observed.reduce((sum,p)=>sum+expected(p),0),
-    effect,p,placebos,alpha,beta,ci:null,
+    effect,p,placebos,alpha,beta,ci:null,diagnostics,
     proof:[...new Set([event.evidence,...estimation.concat(control,observed).flatMap(p=>p.proofs)])],
     limitations:['Stopy logarytmiczne w dobach UTC, bez interpolacji',
       'Empiryczny wynik placebo, przed korektą rodziny zdarzeń i oceną trwałości',
       'Zmiana względem benchmarku nie dowodzi przyczyny']};
+}
+
+// Event evidence is deliberately observational. A conditional placebo ranking
+// within an event never serves as confirmation across an unbounded event stream.
+export function studyEventFamily(args){
+  const horizons=[1,3,5];
+  const results=horizons.map(horizon=>{
+    const result=studyEvent({...args,horizon,placebos:48});
+    if(result.status!=='DISCOVERED')return {horizon,status:result.status,reason:result.reason};
+    const {diagnostics,p,...data}=result;
+    const adequate=diagnostics.lagOne!==null&&Math.abs(diagnostics.lagOne)<.45&&
+      diagnostics.varianceRatio!==null&&diagnostics.varianceRatio<4;
+    return {...data,version:eventObservationVersion,status:adequate?'OBSERVED':'INCONCLUSIVE',
+      diagnostic:adequate?'placebo-rank-only':'placebo-exchangeability-unverified',
+      placeboRank:p,withinEventUpperBound:adequate?Math.min(1,p*horizons.length):null,diagnostics};
+  });
+  const errors=results.map(r=>r.status);
+  const status=errors.includes('OBSERVED')?'OBSERVED':errors.every(x=>x==='INSUFFICIENT_HISTORY')?'INSUFFICIENT_HISTORY':
+    errors.every(x=>x==='VALIDATION_PENDING')?'VALIDATION_PENDING':errors.every(x=>x==='INVALIDATED')?'INVALIDATED':'INCONCLUSIVE';
+  return {version:eventObservationVersion,status,frequency:'daily',cutoff:args.asOf,
+    windows:results,proof:[...new Set(results.flatMap(r=>r.proof??[]))],
+    limits:['Porównanie z benchmarkiem przy tym samym oknie i 48 niepokrywających się próbach placebo.',
+      'Skorygowano trzy horyzonty w obrębie zdarzenia. Minimalna skorygowana ranga 3/49 przekracza 5%.',
+      'Wynik obserwacyjny pozostaje poza formalną publikacją i wnioskowaniem przyczynowym.']};
 }

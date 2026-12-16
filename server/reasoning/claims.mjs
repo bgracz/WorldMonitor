@@ -42,9 +42,10 @@ export function renderClaim(operation,facts,cutoff){
     if(!knownPeriod(a)||a.periodEnd>cutoff||!['pearson','spearman'].includes(a.method)||
       !Number.isFinite(a.coefficient)||Math.abs(a.coefficient)>1||!Number.isSafeInteger(a.lag)||
       !Number.isSafeInteger(a.sample)||a.sample<2||!Number.isFinite(a.adjusted)||a.adjusted<0||a.adjusted>.05)return null;
-    return a.label+' · korelacja '+a.method+' dla pierwszych różnic. Współczynnik poza próbą odkrywania '+
+    const transform=a.transformation==='frozen-harmonics-residuals'?'dla reszt po zamrożonym preprocessingu':'dla pierwszych różnic';
+    return a.label+' · korelacja '+a.method+' '+transform+'. Współczynnik poza próbą odkrywania '+
       number(a.coefficient)+' · liczba par '+number(a.sample)+' · przesunięcie '+number(a.lag)+' okresów · '+interval(a)+
-      '. Wynik opisuje współzmienność w badanym okresie.';
+      '. Wynik opisuje współzmienność w badanym okresie.'+(a.study?' Nieobserwowane wspólne czynniki mogą ją wyjaśniać.':'');
   }
   if(operation==='materiał'&&a.kind==='source-report'){
     return 'Źródło '+a.source+' podaje materiał „'+a.label+'”'+(a.published?' z datą publikacji '+date(a.published):'')+'.';

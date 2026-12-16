@@ -6,6 +6,8 @@ import { enforcePageBudget,resourceLimits } from './resources.mjs';
 import { reviseTradeMentions } from './corrections.mjs';
 import { knowledgeScheduler } from './scheduler.mjs';
 import {openEventStudies} from '../statistics/event-jobs.mjs';
+import {openStudyPublication} from '../statistics/study-publication.mjs';
+import {buildGraph} from './graph.mjs';
 import {openProspective} from '../statistics/prospective.mjs';
 import { statisticsEngine } from '../statistics/engine.mjs';
 import {intelligenceFlags} from '../statistics/policy.mjs';
@@ -19,6 +21,8 @@ const flags=intelligenceFlags();
 const scheduler=knowledgeScheduler(db,workerData.path,{
   statistics:workerData.statistics?statisticsEngine(db,{dynamic:flags.dynamicCatalog}):null,
   eventStudies:flags.eventStudy?openEventStudies(db):null,
+  publications:db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_study_publication'").get()?
+    openStudyPublication(db,buildGraph(db),{allowPublication:flags.publication}):null,
   discovery:flags.prospective?openProspective(db,{profile:flags.studyProfile}):null
 });
 parentPort.postMessage({ready:true});

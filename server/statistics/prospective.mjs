@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
+import {migrateStudyPublication} from './study-publication.mjs';
 import {studyMethods,studyProfiles} from './study-profiles.mjs';
 import {DAY} from './policy.mjs';
 import {pearson} from './dependence.mjs';
@@ -56,6 +57,7 @@ export function migrateProspective(db) {
         (archive IS NOT NULL AND model IS NULL AND training_evidence IS NULL))
     );
     CREATE INDEX IF NOT EXISTS si_study_pair_end ON si_studies(pair,validation_end DESC);
+    CREATE INDEX IF NOT EXISTS si_study_pair_member ON si_studies(a,b,validation_end DESC);
     CREATE UNIQUE INDEX IF NOT EXISTS si_study_pair_open ON si_studies(pair) WHERE status='WAITING';
     CREATE INDEX IF NOT EXISTS si_study_due ON si_studies(due,ordinal) WHERE status='WAITING';
     CREATE INDEX IF NOT EXISTS si_study_review ON si_studies(next_review,ordinal) WHERE next_review IS NOT NULL;
@@ -69,6 +71,7 @@ export function migrateProspective(db) {
     INSERT OR IGNORE INTO si_study_sequence VALUES(1,0);
     CREATE TABLE IF NOT EXISTS si_study_migration(singleton INTEGER PRIMARY KEY CHECK(singleton=1));
   `);
+  migrateStudyPublication(db);
   // The checkpoint tables remain readable by the previous binary during rollback.
   if(!db.prepare('SELECT 1 FROM si_study_migration').get()){
     const write=db.prepare(`INSERT INTO si_studies(${columns},profile,pair)
@@ -126,7 +129,10 @@ export function openProspective(db,{profile='LONG-TERM'}={}) {
   const peerAdvance=db.prepare(`INSERT INTO si_prospective_peers VALUES(?,?)
     ON CONFLICT(anchor) DO UPDATE SET peer=excluded.peer`);
   const anchor=db.prepare(candidateBase+' AND c.series>? ORDER BY c.series LIMIT 1');
-  const peers=db.prepare(candidateBase+' AND c.series>? AND c.series<>? ORDER BY c.series LIMIT 8');
+  const peers=db.prepare(candidateBase+` AND c.series>? AND c.series<>?
+    AND NOT EXISTS (SELECT 1 FROM si_studies r WHERE r.a=min(?,c.series) AND r.b=max(?,c.series)
+      AND (r.status='WAITING' OR r.validation_end>?))
+    ORDER BY c.series LIMIT 8`);
   const toArchive=db.prepare("SELECT * FROM si_studies WHERE archive IS NULL AND completed<=? AND next_review IS NULL ORDER BY completed,ordinal LIMIT 1");
   const archive=db.prepare('UPDATE si_studies SET archive=?,model=NULL,training_evidence=NULL,result=? WHERE ordinal=? AND archive IS NULL');
   const profileTime=db.prepare("SELECT json_extract(profile,'$.lastEnd') last FROM si_state WHERE series=?");
@@ -253,7 +259,8 @@ export function openProspective(db,{profile='LONG-TERM'}={}) {
       return 0;
     }
     const id=nowAnchor.series, previous=peerCursor.get(id)?.peer??'';
-    const batch=peers.all(protocol.training,last,previous,id);
+    const earliest=last+protocol.gap*DAY;
+    const batch=peers.all(protocol.training,last,previous,id,id,id,earliest);
     if(!batch.length){
       transaction(db,()=>{
         peerAdvance.run(id,'');
@@ -279,7 +286,7 @@ export function openProspective(db,{profile='LONG-TERM'}={}) {
 
 export const prospectiveLimits=Object.freeze({pending:MAX_OPEN});
 
-export function prospectiveOverview(db,now,profile='LONG-TERM') {
+export function prospectiveOverview(db,now,profile='LONG-TERM',publication=false) {
   const states=db.prepare('SELECT status,count(*) n FROM si_studies GROUP BY status').all();
   const recent=db.prepare(`SELECT p.id,p.a,p.b,p.status,p.freshness,p.due,p.profile,
     json_extract(x.configuration,'$.name') labelA,json_extract(y.configuration,'$.name') labelB
@@ -292,7 +299,7 @@ export function prospectiveOverview(db,now,profile='LONG-TERM') {
   const guard=status&&now-status.at<120_000?status.reason:null;
   const history=db.prepare('SELECT day,status,n,ms FROM si_prospective_daily WHERE day>=? ORDER BY day DESC,status')
     .all(Math.floor(now/DAY)-29);
-  return {enabled:true,prospective:true,version:correctedCalibrationVersion,frequency:'daily',publication:false,
+  return {enabled:true,prospective:true,version:correctedCalibrationVersion,frequency:'daily',publication,
     states,recent,plan,eligible,profile,profiles:studyProfiles,guard:guard??null,history,at:now,limits:prospectiveLimits};
 }
 
@@ -317,10 +324,11 @@ export function prospectiveDetails(db,id,a,b){
     }
   }
   const history=db.prepare('SELECT status,at FROM si_study_history WHERE ordinal=? ORDER BY sequence').all(row.ordinal);
+  const publication=db.prepare('SELECT id,state,valid_until validUntil FROM si_study_publication WHERE study=?').get(row.ordinal)??null;
   return {enabled:true,prospective:true,version:row.version,status:row.status,freshness:row.freshness,profile:row.profile,archived:!!row.archive,ordinal:row.ordinal,
     alpha:row.alpha,trainingStart:row.training_start,split:row.cutoff,trainingEnd:row.training_end,
     validationStart:row.validation_start,validationEnd:row.validation_end,asOf:row.due,model,
     controls:JSON.parse(row.controls),outcome:result&&{...result,evidence:undefined,proofs:result.evidence?.flat().length??0},
-    series,history,monitor:JSON.parse(row.monitor??'null'),limitations:['Współzmienność po zamrożonym preprocessingu. Brak jawnych czynników zewnętrznych w tym zakresie.',
+    series,history,publication,monitor:JSON.parse(row.monitor??'null'),limitations:['Współzmienność po zamrożonym preprocessingu. Brak jawnych czynników zewnętrznych w tym zakresie.',
       'Nieobserwowane wspólne czynniki mogą wyjaśniać współzmienność. Wynik nie dowodzi przyczynowości.']};
 }
