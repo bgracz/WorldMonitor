@@ -1,3 +1,43 @@
+## Produkcja · Resource Guard i tryby obserwacyjne v0.3.1.1
+
+Wdrożenie 16.12.2026 CET etapami. Kod `0a4627b260a52e7f52a648e751f674b2211827b8`.
+Po korekcie Guard osobno włączono Discovery o 20:13:02 i Event Studies
+o 20:13:55. Wszystkie trzy etapy zaliczyły HTTPS 200, chronione API 401
+i zachowanie ledgera. 263 testy Node, 2 Python, TS i build. Bez płatnych
+prób. Limity 448/512 MiB i CPU 70%.
+
+Guard rozdziela PSI usługi, korzenia cgroup kontenera i hosta. Decyzje
+o pamięci używają lokalnego PSI, dostępnego RAM, memory.events i limitów.
+Lokalna presja CPU/I/O może spowolnić analitykę. Hostowe PSI służy
+diagnostyce. GUI pokazuje RAM, CPU i I/O oraz some avg10/avg300 dla trzech
+poziomów. Zachowano twarde progi, histerezę i priorytet danych bieżących.
+
+Aktywne `GP_ADVANCED_STATISTICS=1`, `GP_STATISTICAL_PROFILE=LONG-TERM`
+i `GP_EVENT_STUDIES=1`, oba tryby obserwacyjne. Planer odrzucił pierwszą
+parę na przesiewie. Event Studies ma aktywną flagę, lecz do 20:15:20
+nie przesunęło kursora podczas spowolnienia Guard. `GP_STATISTICAL_PUBLICATION=0` i
+`GP_AI_STATISTICAL_EVIDENCE=0` do rzeczywistej walidacji. Alerty o
+publikacjach dziedziczą bramkę grafu. Opisowe alerty/anomalie, EXPLORATORY,
+katalog, dotychczasowe Reasoning i briefingi działają. STANDARD miał
+ryzyko fałszywych akceptacji po zmianie cykli. SHORT-TERM nie przeszedł
+bramki błędu i konfiguracja wybiera jeden profil. Formalne Event Studies
+nie przeszło kalibracji przy zmianie wariancji.
+
+O 20:10 RAM usługi 314 MiB, RAM dostępny 510 MiB, kolejka KG 275,
+SQLite 995 430 400 B i wolne 1923 MiB. O 20:14:35 RAM usługi 126 MiB,
+RAM dostępny 581 MiB, KG/DX 0/0, SQLite 995 385 344 B, wolne 1920 MiB.
+PSI RAM some avg300 host/kontener/usługa 19,95/0,83/0,31% przed
+i 20,64/0,84/0,00% po. Próba po starcie ma krótsze okno cgroup.
+Brak restartów awaryjnych i OOM. Utrzymać obserwację kolejek oraz PSI.
+
+`/opt/globalpulse/pre-guard-20261216` zawiera pakiet z manifestem,
+działające kopie ustawień i symlinków `base`, `discovery`, `events`.
+Rollback ostatniej aktywacji przywraca `events.settings`, rollback
+całości `base.settings` i ścieżkę z `base.previous`, z restartem i
+kontrolą HTTP. Oba zachowują aktualną bazę. Zachowana zweryfikowana
+kopia awaryjna `/opt/globalpulse/pre-foundation-20261216/backup.sqlite`.
+Wolna przestrzeń nie pozwalała na równoległą pełną kopię z bezpieczną rezerwą.
+
 ## Produkcja · v0.3.1.1 — Statistical Foundation
 
 Wdrożenie 16.12.2026 o 17:53:31 CET. Kod
