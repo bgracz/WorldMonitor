@@ -214,13 +214,14 @@ function ProspectiveTrace({values,name,validationStart}:{values:{period:number;v
 function ProspectiveDetails({data}:{data:ProspectivePair}){
   return <section className="stat-details" aria-label="Szczegóły pary">
     <h3>{data.series.map(s=>s.name).join(' ↔ ')}</h3>
+    {data.publication?.state!=='ACTIVE'&&<p>Badanie obserwacyjne. Wartości p i α służą diagnostyce modelu.</p>}
     <p>{label(data.status)}{data.freshness&&' · '+label(data.freshness)}</p>
     <p>Trening {day.format(data.trainingStart)} – {day.format(data.trainingEnd)} · odcięcie {day.format(data.split)}</p>
     <p>Walidacja {day.format(data.validationStart)} – {day.format(data.validationEnd)} · decyzja od {day.format(data.asOf)}</p>
     <p>{data.profile} · indeks {n(data.ordinal)} · α {pValue(data.alpha)} · opóźnienie {data.model.selected.lag} dni · {data.version}</p>
     <p>Cykle treningowe {data.model.model.cycles.length?data.model.model.cycles.map(f=>pValue(1/f)+' d').join(', '):'bez rozpoznanych cykli'}</p>
     {data.outcome&&<p>{label(data.outcome.reason)} · {n(data.outcome.proofs)} odwołań do dowodów
-      {data.outcome.r!=null&&' · r '+pValue(data.outcome.r)}{data.outcome.p!=null&&' · p '+pValue(data.outcome.p)}</p>}
+      {data.outcome.r!=null&&' · r '+pValue(data.outcome.r)}{data.outcome.p!=null&&' · p diagnostyczne '+pValue(data.outcome.p)}</p>}
     {data.publication&&<p>{data.publication.state==='ACTIVE'?'Publikacja w grafie':'Publikacja historyczna'} ·
       {' '}<a href={knowledgeHref(data.publication.id)}>Zobacz ustalenie i dowody</a></p>}
     {data.monitor&&<p>Monitoring opisowy · {day.format(data.monitor.from)} – {day.format(data.monitor.to)} · {n(data.monitor.n)} pomiarów

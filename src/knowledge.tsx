@@ -36,6 +36,7 @@ type Subgraph={start:string;target?:string;nodes:Node[];edges:Edge[];path:string
 type Insight=Pick<Edge,'id'|'a'|'b'|'type'|'reason'|'status'|'quality'|'updated'>&{aName:string;bName:string};
 type Sample={disk:{sqlite:number;wal:number;shm:number;other:number;total:number;free:number};available:number;ramTotal:number;rss:number;
   memoryMax?:number;memoryHigh?:number;memoryCurrent?:number;memoryPeak?:number;
+  psi?:Partial<Record<'service'|'container'|'host',Partial<Record<'cpu'|'memory'|'io',{some:number;full:number|null;some300:number|null}>>|null>>;
   memoryStat?:Record<string,number|null>;memoryEvents?:Record<string,number|null>;memoryPsi?:{some:number;full:number};
   hostMemoryPsi?:{some:number;full:number};cpu?:number;cpuPercent?:number;cores:number;load:number;threadHeap:number;loopDelay:number;queue:number;lag:number};
 type Summary={at:number;sample:Sample;counts:{type:string;n:number}[];usage:{area:string;bytes:number}[]|null;entities:number;observations:number;
@@ -276,7 +277,8 @@ export function KnowledgeOperations() {
   const dayData=x.disk;
   const mem=latest?.guard.memory;
   const stat=sample?.memoryStat;
-  const psi=sample?.memoryPsi;
+  const psiLevels=[['service','Usługa GlobalPulse'],['container','Kontener · korzeń cgroup'],['host','Host · /proc/pressure']] as const;
+  const psiMetrics=[['memory','RAM'],['cpu','CPU'],['io','I/O']] as const;
   const events=sample?.memoryEvents;
   const delta=(distance:number)=>{
     const end=dayData.at(-1),start=end&&dayData.find(r=>r.day===end.day-distance);
@@ -299,8 +301,11 @@ export function KnowledgeOperations() {
     ['Szacowana pamięć robocza cgroup',mib(mem?.working)],
     ['Cache plików · aktywny / nieaktywny',mib(stat?.active_file??undefined)+' / '+mib(stat?.inactive_file??undefined)],
     ['Pamięć plikowa / pamięć jądra',mib(stat?.file??undefined)+' / '+mib(stat?.kernel??undefined)],
-    ['PSI cgroup · some / full · 10 s',psi?number.format(psi.some)+'% / '+number.format(psi.full)+'%':'—'],
-    ['PSI VPS · some / full · 10 s',sample?.hostMemoryPsi?number.format(sample.hostMemoryPsi.some)+'% / '+number.format(sample.hostMemoryPsi.full)+'%':'—'],
+    ...psiLevels.flatMap(([scope,name])=>psiMetrics.map(([metric,label])=>{
+      const reading=sample?.psi?.[scope]?.[metric];
+      return ['PSI '+name+' · '+label+' · some 10 s / 300 s',reading?
+        [reading.some,reading.some300].map(value=>value==null?'—':number.format(value)+'%').join(' / '):'—'];
+    })),
     ['Zdarzenia cgroup · high / max / OOM / kill',events?['high','max','oom','oom_kill'].map(k=>events[k]??'—').join(' / '):'—'],
     ['Próg spowolnienia CPU',x.resourceLimits.slowCpu+'%'],
     ['Worker V8 · old / young',x.resourceLimits.worker.maxOldGenerationSizeMb+' / '+x.resourceLimits.worker.maxYoungGenerationSizeMb+' MiB'],

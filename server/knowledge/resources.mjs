@@ -33,10 +33,16 @@ function counters(path) {
 function pressure(path) {
   try {
     const readings=readFileSync(path,'utf8');
-    const some=Number(/^some avg10=(\d+(?:\.\d+)?)/m.exec(readings)?.[1]);
-    const full=Number(/^full avg10=(\d+(?:\.\d+)?)/m.exec(readings)?.[1]);
-    return Number.isFinite(some)&&Number.isFinite(full)?{some,full}:null;
+    const read=(kind,window)=>{
+      const value=Number(new RegExp('^'+kind+' .*\\bavg'+window+'=(\\d+(?:\\.\\d+)?)','m').exec(readings)?.[1]);
+      return Number.isFinite(value)?value:null;
+    };
+    const some=read('some',10);
+    return some===null?null:{some,full:read('full',10),some300:read('some',300)};
   }catch{return null;}
+}
+function pressureLevels(root,suffix='') {
+  return Object.fromEntries(['memory','cpu','io'].map(metric=>[metric,pressure(join(root,metric+suffix))]));
 }
 function cgroup() {
   let group;
@@ -51,11 +57,13 @@ function cgroup() {
   const stat=counters(join(root,'memory.stat'));
   const keys=['anon','file','active_file','inactive_file','shmem','kernel','slab','file_dirty','file_writeback'];
   const events=counters(join(root,'memory.events'));
+  const psi={service:pressureLevels(root,'.pressure'),container:group==='/'?null:pressureLevels('/sys/fs/cgroup','.pressure'),
+    host:pressureLevels('/proc/pressure')};
   return {memoryMax:numeric(join(root,'memory.max')),memoryCurrent:numeric(join(root,'memory.current')),
     memoryHigh:numeric(join(root,'memory.high')),memoryPeak:numeric(join(root,'memory.peak')),cpu,
     memoryStat:stat?Object.fromEntries(keys.map(k=>[k,stat[k]??null])):null,
     memoryEvents:events?Object.fromEntries(['high','max','oom','oom_kill'].map(k=>[k,events[k]??null])):null,
-    memoryPsi:pressure(join(root,'memory.pressure')),hostMemoryPsi:pressure('/proc/pressure/memory')};
+    psi,memoryPsi:psi.service.memory,hostMemoryPsi:psi.host.memory};
 }
 
 export function operationalFiles(path) {
@@ -82,7 +90,7 @@ function memoryRisk(s,events) {
   const max=s.memoryMax,current=s.memoryCurrent,available=s.available;
   const ratio=max>0&&Number.isFinite(current)?current/max:0;
   const high=s.memoryHigh>0&&Number.isFinite(current)&&current>=s.memoryHigh;
-  const stat=s.memoryStat,psi=s.memoryPsi;
+  const stat=s.memoryStat,psi=s.psi?.service?.memory??s.memoryPsi,container=s.psi?.container?.memory;
   const usageKnown=stat&&Number.isFinite(stat.anon)&&Number.isFinite(stat.inactive_file);
   const stalled=psi&&(psi.full>=.5||psi.some>=2);
   const cleanInactive=usageKnown?Math.max(0,stat.inactive_file-(stat.shmem??0)-(stat.file_dirty??0)-(stat.file_writeback??0)):0;
@@ -90,8 +98,8 @@ function memoryRisk(s,events) {
   if(available<96*MiB||ratio>=.97||events.oom||events.oom_kill||events.max)
     return {stage:6,reason:available<96*MiB?'Awaryjna rezerwa RAM VPS':events.max||events.oom||events.oom_kill?'Nowe zdarzenie max lub OOM':'Pamięć blisko MemoryMax',working};
   if(available<resourceLimits.minRam)return {stage:5,reason:'Mało dostępnego RAM VPS',working};
-  if(available<192*MiB&&s.hostMemoryPsi?.full>=1)
-    return {stage:5,reason:'Mały zapas RAM i presja PSI całego VPS',working};
+  if(available<192*MiB&&container?.full>=1)
+    return {stage:5,reason:'Mały zapas RAM i presja PSI kontenera',working};
   if(stalled&&(ratio>=.75||psi.full>=2))return {stage:5,reason:'Presja cgroup potwierdzona przez PSI',working};
   if((!usageKnown&&ratio>=resourceLimits.memoryRatio)||(!psi&&ratio>=.9))
     return {stage:5,reason:'Wysokie użycie i niepełna telemetria pamięci',working};
@@ -139,7 +147,8 @@ export function guardDecision({disk,cpu,cores,load,loopDelay=0,...sample},memory
   if(unsafe)return {storage,memory,resource:lowDisk?'wolne-miejsce':'rezerwa-zapisu',pause:true,backfill:false};
   if(memory.stage>=5)return {storage,memory,resource:memory.stage===6?'awaryjna-pamięć':'presja-pamięci',pause:true,backfill:false};
   if(load>cores*1.35||loopDelay>180)return {storage,memory,resource:'presja-CPU',pause:true,backfill:false};
-  const slow=storage==='optimize'||disk.free!==null&&disk.free<thresholds.shorten||load>cores*.8||loopDelay>80||cpu>resourceLimits.slowCpu;
+  const localStall=[sample.psi?.service,sample.psi?.container].some(level=>level?.io?.full>=2||level?.cpu?.full>=2);
+  const slow=localStall||storage==='optimize'||disk.free!==null&&disk.free<thresholds.shorten||load>cores*.8||loopDelay>80||cpu>resourceLimits.slowCpu;
   const batchScale=Math.min(slow ? 0.3 : 1,memory.stage>=4 ? 0.25 : memory.stage>=3 ? 0.5 : 1);
   return {storage,memory,resource:memory.stage>=2?'ograniczenie-pamięci':slow?'spowolnienie':memory.stage?'obserwacja-pamięci':'normal',
     batchScale,pause:false,backfill:!slow&&storage==='normal'&&memory.stage<2};

@@ -21,7 +21,7 @@ test('clean cache restricts history, dirty cache and a larger working set reduce
 test('real cgroup pressure, low VPS headroom, kernel fallback and disk stop',()=>{
   assert.equal(guardDecision({...sample,memoryPsi:{some:3,full:1}}).pause,true);
   assert.equal(guardDecision({...sample,available:135*MiB}).memory.stage,5);
-  assert.equal(guardDecision({...sample,available:180*MiB,hostMemoryPsi:{some:2,full:1}}).memory.stage,5);
+  assert.equal(guardDecision({...sample,available:180*MiB,hostMemoryPsi:{some:20,full:10}}).memory.stage,2);
   assert.equal(guardDecision({...sample,available:90*MiB}).memory.stage,6);
   assert.equal(guardDecision({...sample,memoryCurrent:499*MiB}).memory.stage,6);
   assert.equal(guardDecision({...sample,memoryPsi:null}).pause,false);
@@ -46,4 +46,13 @@ test('counter deltas, recovery after stable samples, restart and gaps',()=>{
   assert.equal(check({...max,available:90*MiB},70000).pause,true);
   assert.equal(check(max,85000).pause,true);
   assert.equal(check(max,130000).pause,true);
+});
+
+test('local PSI can pause or slow independently of global host pressure',()=>{
+  const local={service:{memory:{some:.2,full:.1}},container:{memory:{some:2,full:1}},host:{memory:{some:20,full:10}}};
+  assert.equal(guardDecision({...sample,available:180*MiB,psi:local}).pause,true);
+  assert.equal(guardDecision({...sample,available:510*MiB,psi:local}).pause,false);
+  const io={...local,service:{...local.service,io:{some:4,full:2}}};
+  assert.equal(guardDecision({...sample,psi:io}).backfill,false);
+  assert.equal(guardDecision({...sample,psi:io}).pause,false);
 });
