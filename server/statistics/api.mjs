@@ -6,6 +6,7 @@ import {reasoningPacket} from '../reasoning/packet.mjs';
 import {eventOverview} from './event-jobs.mjs';
 import {exploratoryRead} from './exploratory.mjs';
 import {prospectiveDetails,prospectiveOverview} from './prospective.mjs';
+import {studyNotices} from './study-publication.mjs';
 
 const sorts=new Map([
   ['recent','c.discovered DESC'],['history',"json_extract(s.profile,'$.qualification.spanDays') DESC"],
@@ -44,7 +45,8 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
   if(path==='stat-events')return flags.eventStudy?eventOverview(db):{enabled:false};
   if(path==='stat-exploratory')return dynamic?exploratoryRead(db,a,b,now):{enabled:false};
   if(path==='stat-discovery'){
-    if(flags.prospective)return prospectiveOverview(db,now,flags.studyProfile,flags.publication);
+    if(flags.prospective)return {...prospectiveOverview(db,now,flags.studyProfile,flags.publication),
+      notices:flags.publication?studyNotices(db,now):[]};
     if(!flags.advanced||!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_family'").get())return {enabled:false};
     const states=db.prepare('SELECT status,count(*) n FROM si_trial GROUP BY status').all();
     const families=db.prepare('SELECT status,count(*) n,max(finished) finished FROM si_family GROUP BY status').all();

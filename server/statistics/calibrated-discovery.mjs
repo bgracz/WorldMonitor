@@ -57,6 +57,17 @@ function betaFraction(a, b, x) {
 export function twoSidedCorrelationP(r, df) {
   if (!Number.isFinite(r) || Math.abs(r) > 1 || !Number.isInteger(df) || df <= 0) return null;
   const x = (1 - Math.abs(r)) * (1 + Math.abs(r)), a = df / 2, b = .5;
+  return regularizedBeta(x, a, b);
+}
+
+export function fSurvival(value, numerator, denominator) {
+  if (!Number.isFinite(value) || value < 0 ||
+      !Number.isInteger(numerator) || numerator <= 0 ||
+      !Number.isInteger(denominator) || denominator <= 0) return null;
+  return regularizedBeta(1 / (1 + value * (numerator / denominator)), denominator / 2, numerator / 2);
+}
+
+function regularizedBeta(x, a, b) {
   if (x === 0 || x === 1) return x;
   const front = Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(x) + b * Math.log1p(-x));
   const result = x < (a + 1) / (a + b + 2) ?

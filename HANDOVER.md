@@ -1,3 +1,13 @@
+## v0.3.1.2 · Final Blocker Resolution
+
+Zachować pakiet i commit `435b5fe` jako punkt powrotu. Produkcja `a22f1ba`.
+Przygotowano wspólny test diagnostyczny zdarzeń, wersjonowane daty publikacji
+NBP i alerty Discovery po kontroli dowodów. Formalne Event Studies pozostaje
+zablokowane przez zmienną wariancję i brak kwalifikowanych wydarzeń.
+Odbiór planera odtwarza rzeczywiste przydziały ordinali w izolowanej SQLite.
+Kolejna czynność to finalny pakiet, pełna regresja i kontrola rollbacku.
+[Protokół](docs/v0312-blocker-protocol.md) · [Checkpoint](docs/v0312-implementation-progress.md).
+
 ## v0.3.1.2 · Final Completion
 
 Kod i manifest pakietu `435b5fe95587eb6af63a235e20563a0bb68cfc07`. Punkty powrotu `e103494` i działający na Mikrusie `a22f1ba`. **CONDITIONAL GO** dla pakietu podstawowego i oddzielnie dla STANDARD w trybie obserwacyjnym. Na kopii 10 gotowych treningów, 45 par i 12 rzeczywistych rezerwacji STANDARD oczekujących na przyszłe dane. W dwóch migracjach zachowano ledger, pełny test integralności i FK na kopii poprawny. Nie przełączano produkcji. Po decyzji administratora ponowić preflight, stworzyć świeżą kopię i uruchomić najpierw podstawę z rozszerzonymi flagami w stanie 0. STANDARD rozważyć po pomiarze rozgrzanego workera. Event Studies, graf i AI pozostają poza zakresem aktywacji. [Raport Completion i procedura](docs/v0312-final-completion-report.md).

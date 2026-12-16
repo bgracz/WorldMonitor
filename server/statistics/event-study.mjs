@@ -1,8 +1,11 @@
 import {DAY} from './policy.mjs';
 import {pearson} from './dependence.mjs';
+import {fSurvival} from './calibrated-discovery.mjs';
 
 export const eventStudyVersion='daily-benchmark-placebo-v1';
 export const eventObservationVersion='daily-benchmark-observation-v2';
+export const eventJointVersion='daily-benchmark-joint-v3';
+export const eventJointDesign=Object.freeze({training:60,horizons:Object.freeze([1,3,5]),placebos:48,gap:7});
 const invalid=(reason,status='INCONCLUSIVE')=>({status,reason,version:eventStudyVersion});
 const average=x=>x.reduce((sum,v)=>sum+v/x.length,0);
 function canonical(rows,cutoff){
@@ -16,6 +19,19 @@ function canonical(rows,cutoff){
     byDay.set(p.period_start,p);
   }
   return byDay;
+}
+
+function block(series,first,count){
+  const paired=[];
+  for(let i=0;i<count;i++){
+    const t=first+i*DAY;
+    const [a,b]=series.map(s=>s.get(t));
+    const [a0,b0]=series.map(s=>s.get(t-DAY));
+    if(!a||!b||!a0||!b0||Math.min(a.value,a0.value,b.value,b0.value)<=0)return null;
+    paired.push({t,y:Math.log(a.value)-Math.log(a0.value),x:Math.log(b.value)-Math.log(b0.value),
+      proofs:[a.evidence,a0.evidence,b.evidence,b0.evidence]});
+  }
+  return paired;
 }
 
 /** Separate point-in-time inputs for estimation and retrospective outcome. */
@@ -32,18 +48,6 @@ export function studyEvent({event,overlaps,train,outcome,asOf,horizon=3,frequenc
   const before=train.map(rows=>canonical(rows,Math.min(event.at,event.available)));
   const after=outcome.map(rows=>canonical(rows,asOf));
   if(before.length!==2||after.length!==2||[...before,...after].some(x=>!x))return invalid('Niespójne lub powielone okresy','INVALIDATED');
-  function block(series,first,count){
-    const paired=[];
-    for(let i=0;i<count;i++){
-      const t=first+i*DAY;
-      const [a,b]=series.map(s=>s.get(t));
-      const [a0,b0]=series.map(s=>s.get(t-DAY));
-      if(!a||!b||!a0||!b0||Math.min(a.value,a0.value,b.value,b0.value)<=0)return null;
-      paired.push({t,y:Math.log(a.value)-Math.log(a0.value),x:Math.log(b.value)-Math.log(b0.value),
-        proofs:[a.evidence,a0.evidence,b.evidence,b0.evidence]});
-    }
-    return paired;
-  }
   const boundary=Math.floor(Math.min(event.at,event.available)/DAY)*DAY;
   const trainDays=60;
   const estimation=block(before,boundary-(trainDays+placebos*horizon)*DAY,trainDays);
@@ -94,4 +98,96 @@ export function studyEventFamily(args){
     limits:['Porównanie z benchmarkiem przy tym samym oknie i 48 niepokrywających się próbach placebo.',
       'Skorygowano trzy horyzonty w obrębie zdarzenia. Minimalna skorygowana ranga 3/49 przekracza 5%.',
       'Wynik obserwacyjny pozostaje poza formalną publikacją i wnioskowaniem przyczynowym.']};
+}
+
+// The non-overlapping increments span the three nested horizon contrasts.
+function predictionTest(observed, expected, xMean, xSS, variance, count, horizons){
+  const blocks=horizons.map((end,i)=>observed.slice(horizons[i-1]??0,end));
+  const terms=blocks.map(rows=>({
+    length:rows.length,
+    centered:rows.reduce((sum,p)=>sum+(p.x-xMean),0),
+    residual:rows.reduce((sum,p)=>sum+p.y-expected(p),0),
+  }));
+  const q=terms.length, lower=[], whitened=[];
+  for(let i=0;i<q;i++){
+    const a=terms[i];
+    lower[i]=[];
+    for(let j=0;j<=i;j++){
+      const b=terms[j];
+      let v=a.length*b.length/count+a.centered*b.centered/xSS;
+      if(i===j)v+=a.length;
+      for(let k=0;k<j;k++)v-=lower[i][k]*lower[j][k];
+      lower[i][j]=i===j?Math.sqrt(v):v/lower[j][j];
+    }
+    const projection=whitened.reduce((sum,value,j)=>sum+value*lower[i][j],0);
+    whitened.push((a.residual-projection)/lower[i][i]);
+  }
+  const f=whitened.reduce((sum,x)=>sum+x*x,0)/(q*variance), df=count-2;
+  const p=fSurvival(f,q,df);
+  return p===null?null:{f,p,df:[q,df]};
+}
+
+export function studyJointEvent({event,overlaps,train,outcome,asOf,frequency='daily'}){
+  const {training,horizons,placebos,gap}=eventJointDesign, width=horizons.at(-1);
+  const refuse=(status,reason)=>({version:eventJointVersion,status,reason});
+  if(frequency!=='daily')return refuse('INCOMPATIBLE','Nieobsługiwana częstotliwość');
+  if(!event?.evidence||event.precision!=='exact'||!Number.isSafeInteger(event.at)||!Number.isSafeInteger(event.available)||
+    !Number.isSafeInteger(asOf)||event.available>asOf||event.at>asOf||!Array.isArray(overlaps)||
+    overlaps.some(x=>!Number.isSafeInteger(x)))return refuse('INVALIDATED','Nieweryfikowalny czas zdarzenia lub kontroli');
+  const start=(Math.floor(Math.max(event.at,event.available)/DAY)+1)*DAY, end=start+width*DAY;
+  if(end>asOf)return refuse('VALIDATION_PENDING','Okno reakcji nadal trwa');
+  if(overlaps.some(x=>x>=start-DAY&&x<end))return refuse('INCONCLUSIVE','Nakładające się udokumentowane zdarzenia');
+  const cutoff=Math.min(event.at,event.available);
+  const before=train.map(rows=>canonical(rows,cutoff)), after=outcome.map(rows=>canonical(rows,asOf));
+  if(before.length!==2||after.length!==2||[...before,...after].some(x=>!x))return refuse('INVALIDATED','Niespójne lub powielone okresy');
+  const controlEnd=(Math.floor(cutoff/DAY)-gap)*DAY, controlStart=controlEnd-placebos*width*DAY;
+  const estimation=block(before,controlStart-training*DAY,training);
+  const control=block(before,controlStart,placebos*width);
+  const observed=block(after,start,width);
+  if(!estimation||!control||!observed)return refuse('INSUFFICIENT_HISTORY','Za krótka lub nieciągła historia instrumentu i benchmarku');
+  const xMean=average(estimation.map(p=>p.x)), yMean=average(estimation.map(p=>p.y));
+  const xSS=estimation.reduce((sum,p)=>sum+(p.x-xMean)**2,0);
+  if(xSS<=Number.EPSILON)return refuse('INCONCLUSIVE','Benchmark bez dostatecznej wariancji');
+  const beta=estimation.reduce((sum,p)=>sum+(p.x-xMean)*(p.y-yMean),0)/xSS;
+  const alpha=yMean-beta*xMean, expected=p=>alpha+beta*p.x;
+  const residual=rows=>rows.reduce((sum,p)=>sum+p.y-expected(p),0);
+  const scale=values=>values.reduce((sum,x)=>sum+x*x,0);
+  const variance=scale(estimation.map(p=>p.y-expected(p)))/(training-2);
+  if(!(variance>Number.EPSILON))return refuse('INCONCLUSIVE','Model bez dostatecznej wariancji reszt');
+  const windowsFor=rows=>horizons.map(horizon=>{
+    const window=rows.slice(0,horizon);
+    const centered=window.reduce((sum,p)=>sum+(p.x-xMean),0);
+    const predictionVariance=variance*(horizon+horizon*horizon/training+centered*centered/xSS);
+    const effect=residual(window);
+    return {horizon,effect,score:Math.abs(effect)/Math.sqrt(predictionVariance),
+      targetChange:window.reduce((sum,p)=>sum+p.y,0),benchmarkExpectedChange:window.reduce((sum,p)=>sum+expected(p),0)};
+  });
+  const controlBlocks=Array.from({length:placebos},(_,i)=>control.slice(i*width,(i+1)*width))
+    .filter(rows=>!overlaps.some(at=>at>=rows[0].t-DAY&&at<rows.at(-1).t+DAY));
+  if(controlBlocks.length<24)return refuse('INCONCLUSIVE','Zbyt mało prób placebo bez nakładających się zdarzeń');
+  const maxScore=rows=>Math.max(...rows.map(p=>p.score));
+  const maxima=controlBlocks.map(rows=>maxScore(windowsFor(rows))), windows=windowsFor(observed);
+  const empiricalRank=score=>(1+maxima.filter(x=>x>=score).length)/(maxima.length+1);
+  const errors=control.map(p=>p.y-expected(p));
+  const lagOne=pearson(errors.slice(0,-1),errors.slice(1));
+  const quarters=Array.from({length:4},(_,i)=>scale(errors.slice(i*errors.length/4,(i+1)*errors.length/4)));
+  const varianceRatio=Math.min(...quarters)>0?Math.max(...quarters)/Math.min(...quarters):null;
+  const squared=errors.map(x=>x*x);
+  const volatilityLag=pearson(squared.slice(0,-1),squared.slice(1));
+  // These vetoes flag visible violations; passing them does not establish a null law.
+  const comparable=lagOne!==null&&Math.abs(lagOne)<.2&&varianceRatio!==null&&varianceRatio<4&&
+    volatilityLag!==null&&Math.abs(volatilityLag)<.2;
+  return {version:eventJointVersion,status:comparable?'OBSERVED':'INCONCLUSIVE',
+    reason:comparable?null:'Widoczna niestabilność wariancji lub zależność czasowa reszt',
+    frequency,start,end,cutoff:asOf,
+    estimation:{from:estimation[0].t,to:controlStart,alpha,beta,variance},
+    placebo:{from:controlStart,to:controlEnd,count:maxima.length,omitted:placebos-maxima.length,diagnosticRank:empiricalRank(maxScore(windows))},
+    modelDiagnostic:predictionTest(observed,expected,xMean,xSS,variance,training,horizons),
+    diagnostics:{lagOne,varianceRatio,volatilityLag,comparable},
+    windows:windows.map(({score,...row})=>({...row,status:comparable?'OBSERVED':'INCONCLUSIVE',
+      diagnosticRank:empiricalRank(score),proof:[...new Set(observed.slice(0,row.horizon).flatMap(p=>p.proofs))]})),
+    proof:[...new Set([event.evidence,...estimation.concat(control,observed).flatMap(p=>p.proofs)])],
+    limits:['Trzy horyzonty oceniane wspólnie na tych samych rozłącznych blokach pięciodniowych.',
+      'Ranga placebo i test F są diagnostyczne. Wymienność bloków i model niezależnych reszt wymagają odrębnego potwierdzenia.',
+      'Zmiana względem benchmarku pozostaje obserwacją. Wynik może zależeć od pominiętych zdarzeń i wspólnych szoków.']};
 }

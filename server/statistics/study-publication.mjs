@@ -41,7 +41,7 @@ function authenticateStudy(db,row,asOf){
   // even when the background freshness review has not yet run.
   for(const [from,to,ids] of [[row.training_start,row.training_end,references],
     [row.validation_start,row.validation_end,result.evidence]]){
-    const snapshot=snapshotWindow(descriptors.map(d=>read(d,asOf,from)),from,(to-from)/DAY,DAY,asOf);
+    const snapshot=snapshotWindow(descriptors.map(d=>read(d,asOf,from,to-1)),from,(to-from)/DAY,DAY,asOf);
     if(!snapshot||JSON.stringify(snapshot.evidence)!==JSON.stringify(ids))return null;
   }
   return {result,descriptors,proof:[...new Set([...references.flat(),...result.evidence.flat()])],
@@ -105,6 +105,29 @@ export function openStudyPublication(db,graph,{allowPublication=true}={}) {
     });
     return 1;
   }};
+}
+
+// A dashboard notice is derived from the verified publication. No separate
+// delivery queue or duplicate copy of the evidence is needed.
+export function studyNotices(db,now){
+  const rows=db.prepare(`SELECT s.*,p.id knowledge_id,p.created,p.proof,n.name
+    FROM si_study_publication p JOIN si_studies s ON s.ordinal=p.study
+    JOIN kg_entities n ON n.id=p.id JOIN kg_relations ra ON ra.id=p.edge_a JOIN kg_relations rb ON rb.id=p.edge_b
+    WHERE p.state='ACTIVE' AND p.created BETWEEN ? AND ? AND p.valid_until>? AND ra.valid_to>? AND rb.valid_to>?
+      AND ra.status<>'nieaktualna' AND rb.status<>'nieaktualna'
+    ORDER BY p.created DESC,p.study DESC LIMIT 8`).all(now-7*DAY,now,now,now,now);
+  const notices=[],days=new Set(),pairs=new Set();
+  for(const row of rows){
+    const day=Math.floor(row.created/DAY);
+    if(days.has(day)||pairs.has(row.pair))continue;
+    const verified=authenticateStudy(db,row,now);
+    if(!verified||JSON.stringify(verified.proof)!==row.proof)continue;
+    notices.push({id:row.knowledge_id,study:row.id,name:row.name,created:row.created,
+      r:verified.result.r,validationEnd:row.validation_end,profile:row.profile});
+    days.add(day);pairs.add(row.pair);
+    if(notices.length===3)break;
+  }
+  return notices;
 }
 
 export function prospectiveFindings(db,cutoff,scope,verifiedProof){

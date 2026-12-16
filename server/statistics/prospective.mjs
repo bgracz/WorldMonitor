@@ -137,7 +137,7 @@ export function openProspective(db,{profile='LONG-TERM'}={}) {
   const archive=db.prepare('UPDATE si_studies SET archive=?,model=NULL,training_evidence=NULL,result=? WHERE ordinal=? AND archive IS NULL');
   const profileTime=db.prepare("SELECT json_extract(profile,'$.lastEnd') last FROM si_state WHERE series=?");
   const window=(defs,first,len,cutoff)=>{
-    const rows=defs.map(def=>read(def,cutoff,first));
+    const rows=defs.map(def=>read(def,cutoff,first,first+len*DAY-1));
     return snapshotWindow(rows,first,len,DAY,cutoff);
   };
 

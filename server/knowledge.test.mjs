@@ -336,3 +336,33 @@ test('SQLite storage accounting separates allocated table pages from indexes',as
   assert.equal(Object.values(measured.categories).reduce((a,b)=>a+b),measured.usage.reduce((a,b)=>a+b.bytes,0));
  }finally{db.close();}
 });
+
+test('NBP publication metadata keeps genuine capture clocks and resumes a bounded repair',()=>{
+  const {db,record,knowledge,close}=fixture(), t=sampleTime;
+  const ts=Date.UTC(2026,11,8), fetched=ts+DAY;
+  try {
+    assert.equal(quote({source:'nbp-usd',symbol:'USD/PLN',ts,value:4,fetched}).published,ts);
+    assert.equal(quote({source:'nbp-usd',symbol:'USD/PLN',ts,value:4,fetched:ts-1}).published,undefined);
+    assert.equal(quote({source:'ecb',symbol:'EUR/USD',ts,value:1.13,fetched}).published,undefined);
+    record('nbp-usd',{quotes:[{symbol:'USD/PLN',ts,value:4}]},fetched);
+    assert.equal(knowledge.live(10,t),1);
+    // Simulate the evidence created by the previous version.
+    db.exec("UPDATE kg_evidence SET published_at=NULL,precision='daily' WHERE source='nbp-usd'");
+    const replay=()=>knowledgeScheduler(db,':memory:',{publicationDates:true});
+    for(let i=0;i<5;i++)replay().repairPublicationDates(1,t+100);
+    const journal=db.prepare(`SELECT o.current,o.indexed_at,o.fetched_at,o.available_at,o.supersedes,
+      e.published_at,e.precision FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
+      WHERE o.source='nbp-usd' ORDER BY o.rowid`).all();
+    assert.equal(journal.length,2);
+    assert.equal(journal[0].current,0);
+    assert.equal(journal[0].published_at,null);
+    assert.equal(journal[1].current,1);
+    assert.equal(journal[1].published_at,ts);
+    assert.equal(journal[1].precision,'publication-date');
+    assert.equal(journal[1].fetched_at,fetched);
+    assert.equal(journal[1].available_at,fetched);
+    assert.equal(journal[1].indexed_at,t+100);
+    assert.ok(journal[1].supersedes);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  } finally { close(); }
+});

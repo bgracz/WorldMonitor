@@ -48,11 +48,11 @@ export function historyReader(db,{strictEvidence=false}={}) {
     FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
     WHERE ${matches} AND ${PIT}${proof}
   ) SELECT * FROM observations WHERE revision=1 ORDER BY period_start`);
-  return (series,cutoff,from=cutoff-HISTORY_DAYS*DAY)=>{
-    if(!Number.isSafeInteger(cutoff)||!Number.isSafeInteger(from)||from>cutoff)throw new RangeError('Nieprawidłowy okres statystyk');
+  return (series,cutoff,from=cutoff-HISTORY_DAYS*DAY,through=cutoff)=>{
+    if(!Number.isSafeInteger(cutoff)||!Number.isSafeInteger(from)||!Number.isSafeInteger(through)||from>cutoff||through<from)throw new RangeError('Nieprawidłowy okres statystyk');
     const start=Math.max(from,cutoff-HISTORY_DAYS*DAY);
     const clocks=strictEvidence?Array(8).fill(cutoff):Array(5).fill(cutoff);
-    return read.all(...dimensions.map(k=>series[k]??null),start,cutoff,...clocks);
+    return read.all(...dimensions.map(k=>series[k]??null),start,Math.min(through,cutoff),...clocks);
   };
 }
 

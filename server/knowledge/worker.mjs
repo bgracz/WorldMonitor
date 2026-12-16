@@ -20,6 +20,7 @@ reviseTradeMentions(db);
 const flags=intelligenceFlags();
 const scheduler=knowledgeScheduler(db,workerData.path,{
   statistics:workerData.statistics?statisticsEngine(db,{dynamic:flags.dynamicCatalog}):null,
+  publicationDates:flags.dynamicCatalog,
   eventStudies:flags.eventStudy?openEventStudies(db):null,
   publications:db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_study_publication'").get()?
     openStudyPublication(db,buildGraph(db),{allowPublication:flags.publication}):null,

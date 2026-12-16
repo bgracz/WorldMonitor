@@ -218,6 +218,13 @@ test('only a stable, current study reaches graph and briefing evidence, and a ne
     assert.equal(openStudyPublication(db,graph).tick(stable),0);
     const publication=db.prepare('SELECT * FROM si_study_publication').get();
     assert.equal(publication.state,'ACTIVE');
+    const on=intelligenceFlags({...flagEnv,GP_STATISTICAL_PUBLICATION:'1'});
+    const alerts=(at,flags=on)=>statisticalRead(db,'stat-discovery',{},flags,at).notices;
+    const notice=alerts(stable);
+    assert.deepEqual(notice,alerts(stable+1000));
+    assert.deepEqual(notice.map(item=>item.id),[publication.id]);
+    assert.deepEqual(alerts(stable,intelligenceFlags(flagEnv)),[]);
+    assert.deepEqual(alerts(stable+8*DAY),[]);
     assert.equal(db.prepare("SELECT count(*) n FROM kg_relations WHERE type='STATISTICAL_ASSOCIATION'").get().n,2);
     const packet=reasoningPacket(db,{entity:'a',cutoff:stable,statisticalEvidence:true});
     const fact=packet.associations[0];
@@ -229,6 +236,7 @@ test('only a stable, current study reaches graph and briefing evidence, and a ne
     const revised=stable+DAY;
     put('a',202,10,revised-(from+203*DAY),':revised');
     assert.equal(reasoningPacket(db,{entity:'a',cutoff:revised,statisticalEvidence:true}).associations.length,0);
+    assert.deepEqual(alerts(revised),[]);
     assert.equal(delivery.tick(revised),1);
     assert.equal(db.prepare('SELECT state FROM si_study_publication').get().state,'INVALIDATED');
     assert.equal(db.prepare('SELECT count(*) n FROM si_study_pub_history').get().n,2);

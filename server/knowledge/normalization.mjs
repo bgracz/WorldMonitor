@@ -123,7 +123,12 @@ export function quote(row) {
   const def=instrument(row.source||'',row.symbol||''),ts=stamp(row.ts);
   if(!def||ts===null||!Number.isFinite(row.value))return null;
   const end=def.frequency==='monthly'?Date.UTC(new Date(ts).getUTCFullYear(),new Date(ts).getUTCMonth()+1,1):ts+DAY;
-  return {...def,source:row.source,ts,end,value:row.value,fetched:stamp(row.fetched),quality:'source',
+  const fetched=stamp(row.fetched);
+  // NBP Table A defines EffectiveDate as the publication date. Midnight
+  // represents the date label; availability remains bounded by capture.
+  const dayPublication=def.entity.namespace==='NBP'&&ts%DAY===0&&fetched!==null&&ts<=fetched;
+  return {...def,source:row.source,ts,end,value:row.value,fetched,quality:'source',
+    ...(dayPublication?{published:ts,publicationPrecision:'day'}:{}),
     detail:row.symbol+' · '+row.value+' '+def.unit};
 }
 

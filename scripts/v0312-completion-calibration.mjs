@@ -78,6 +78,49 @@ if(mode==='scenarios'){
     screeningsByProfile:Object.fromEntries(profiles.map(([name])=>[name,queued.filter(t=>t.name===name).length])),
     nullFailures,mixedFailures,nullCI:wilson(nullFailures,repetitions),mixedCI:wilson(mixedFailures,repetitions),
     lateDetected,lateCount,laterForcedDetected,laterForcedCount}));
-}else throw Error('Expected scenarios or streams');
+}else if(mode==='robust-screen'){
+  // Engineering screen only. The T null after an estimated nonlinear
+  // transformation still requires an independent model and rejection trial.
+  const median=values=>{
+    const sorted=values.toSorted((a,b)=>a-b),mid=Math.floor(values.length/2);
+    return values.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;
+  };
+  const clamp=training=>{
+    const center=median(training),scale=1.4826*median(training.map(v=>Math.abs(v-center)));
+    return x=>Math.max(center-4*scale,Math.min(center+4*scale,x));
+  };
+  const scenarios={
+    shortCycles:{p:studyProfiles['SHORT-TERM'],options:{rho:.82,cycles:true}},
+    shortHeavy:{p:studyProfiles['SHORT-TERM'],options:{rho:.82,tails:true}},
+    standardHeavy:{p:studyProfiles.STANDARD,options:{rho:.82,tails:true}},
+    heavyNull:{p:studyProfiles.STANDARD,options:{tails:true}},
+    shortDrifting:{p:studyProfiles['SHORT-TERM'],options:{rho:.82,cycles:true,drift:true}},
+    weekly:{p:{training:52,validation:48,gap:4},options:{rho:.82},frequency:'weekly'},
+    weeklyNull:{p:{training:52,validation:48,gap:4},options:{ar:.65},frequency:'weekly'},
+  };
+  const n=96;
+  for(const [j,[name,{p,options,frequency='daily'}]] of Object.entries(scenarios).entries()){
+    const results={};
+    for(let i=0;i<n;i++){
+      const train=sample(key(0x10ad248f,i,j),p.training,options);
+      const test=sample(key(0xdbaf310b,i,j),p.validation,{...options,at:p.training+p.gap});
+      const clipX=clamp(train.x),clipY=clamp(train.y);
+      for(const variant of ['baseline','winsorized',...(frequency==='weekly'?['fixedLagZero']:[])]){
+        const transform=variant==='winsorized'?d=>({x:d.x.map(clipX),y:d.y.map(clipY)}):d=>d;
+        let model=fit({...transform(train),frequency});
+        if(variant==='fixedLagZero'&&model.status==='DISCOVERED'){
+          const selected=model.candidates.find(x=>x.lag===0);
+          model=selected.r!==null&&selected.df>=24&&Math.abs(selected.r)>=.30?
+            {...model,selected}:{status:'REJECTED',reason:'weak-exploratory-zero-lag'};
+        }
+        const result=confirmCalibrated(model,{...transform(test),ordinal:2049});
+        const reasons=results[variant]??={};
+        const label=result.reason==='model-assumptions'?result.flags.join('+'):result.reason;
+        reasons[label]=(reasons[label]??0)+1;
+      }
+    }
+    console.log(JSON.stringify({name,n,results}));
+  }
+}else throw Error('Expected scenarios, streams or robust-screen');
 console.log(JSON.stringify({mode,wallSeconds:(performance.now()-started)/1000,cpuSeconds:Object.values(process.cpuUsage()).reduce((a,b)=>a+b)/1e6,
   maxRssMiB:process.resourceUsage().maxRSS/1024}));

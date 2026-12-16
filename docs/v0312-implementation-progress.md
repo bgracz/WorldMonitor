@@ -55,3 +55,17 @@ EXPLORATORY pokazuje dopasowane zmiany, Pearsona i Spearmana dla tych samych okr
 ## Completion · checkpoint pakietu 435b5fe
 
 252 testy Node, 2 Python, TS i build. Odczyt i rejestr na realnej kopii, pełne integrity_check i FK poprawne przy zachowaniu ledgera. Fizyczne sprzątanie odzyskało około 810 MiB. Plan po zgodzie obejmuje tylko podstawę, potem niezależny etap obserwacji STANDARD. Utrzymać `e103494` oraz `a22f1ba` jako punkty powrotu i nie usuwać rejestru. [Raport](v0312-final-completion-report.md).
+
+
+## Final Blocker Resolution
+
+Wersja zdarzeń v3 używa wspólnego maksimum na rozłącznych blokach i
+diagnostyki F. Niezależny odbiór wykazał, że zmiana wariancji narusza test
+nominalny również po części veto. Brak uprawnienia do formalnej publikacji.
+Odbiór planera wykonał 768 oddzielnych strumieni SQLite z losowanymi treningami.
+Naprawa NBP dopisuje datę publikacji tabeli A podczas bieżącej normalizacji
+i osobnego ograniczonego przebiegu, zachowując rzeczywisty moment indeksacji.
+Alerty w Discovery pokazują wyłącznie nadal weryfikowalne publikacje.
+Protokół w [dokumencie odbioru](v0312-blocker-protocol.md). Następny krok
+to pełna regresja, ponowienie migracji i pakiet z odbiorem Chromium oraz
+rollbackiem. Produkcja pozostaje na a22f1ba do osobnej decyzji.

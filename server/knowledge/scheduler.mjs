@@ -37,12 +37,15 @@ export function storageBreakdown(db,t) {
   return {at:t,categories,usage:Object.entries(areas).map(([area,info])=>({area,bytes:info.bytes}))};
 }
 
-export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics,discovery,eventStudies,publications}={}) {
+export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics,discovery,eventStudies,publications,publicationDates=false}={}) {
   const saved=state(db),graph=buildGraph(db,{windows});
   const observe=monitor(db);
   const select=db.prepare('SELECT * FROM kg_inbox ORDER BY queued,kind,source_row LIMIT ?');
   const dequeue=db.prepare('DELETE FROM kg_inbox WHERE kind=? AND source_row=?');
   const reads=Object.fromEntries(Object.entries(inputs).map(([k,[table]])=>[k,db.prepare('SELECT * FROM '+table+' WHERE rowid=?')]));
+  const nbpSymbols=['CHF','EUR','USD'];
+  const nbpHistory=publicationDates?db.prepare(`SELECT * FROM quotes WHERE symbol=? AND source=? AND ts>? AND ts<=?
+    ORDER BY ts LIMIT ?`):null;
   const archive=Object.fromEntries(Object.entries(inputs).map(([k,[table,col]])=>[k,db.prepare(
     `SELECT rowid AS input_row,* FROM ${table} WHERE (${col},rowid)>(?,?) AND ${col}<=?
     ${k==='snapshot'?'AND '+snapshotFilter:''} ORDER BY ${col},rowid LIMIT ?`)]));
@@ -159,6 +162,30 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics,disc
       saved.set(key,p);
     });
   }
+  function repairPublicationDates(limit,t) {
+    if(!nbpHistory||saved.get('backfill')?.paused)return 0;
+    const key='pit-nbp-publication-date-v1';
+    const progress=saved.get(key,{anchor:t,index:0,last:t-retention.observations*DAY-1});
+    const code=nbpSymbols[progress.index];
+    if(!code)return 0;
+    const size=Math.max(1,Math.min(16,limit));
+    const rows=nbpHistory.all(code+'/PLN','nbp-'+code.toLowerCase(),progress.last,progress.anchor,size);
+    return batch(expired=>{
+      let count=0;
+      for(const row of rows){
+        graph.ingest('quote',row,t);
+        progress.last=row.ts;
+        count++;
+        if(expired())break;
+      }
+      if(count===rows.length&&count<size){
+        progress.index++;
+        progress.last=progress.anchor-retention.observations*DAY-1;
+      }
+      saved.set(key,progress);
+      return count;
+    },t);
+  }
   function tidy(t,urgent) {
     const start=systemSample(path).disk.total;
     const recent=t-retention.events*DAY;
@@ -261,6 +288,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics,disc
         else if(sample.disk.total<thresholds.warning&&(count=eventStudies?.tick(t)))task='badanie zdarzeń';
         else if((count=history(profile.batch,t)))task='historia';
         else if((count=olderQuotes(profile.batch,t)))task='historia notowań';
+        else if((count=repairPublicationDates(profile.batch,t)))task='daty publikacji NBP';
         else if((count=reconcile(profile.batch,t)))task='uzgodnienie';
       }
     }
@@ -269,5 +297,5 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics,disc
     return {t,sample,guard,settings,task,count,summary,maintenance:saved.get('maintenance'),
       progress:saved.get('backfill'),olderQuotes:saved.get('backfill-quotes-730-v1'),batchMs,work:{...statsOfWork},delay:guard.pause?15_000:task==='oczekiwanie'?8_000:Math.max(profile.delay,guard.memory.stage>=4?6000:guard.memory.stage>=3?3000:0)};
   }
-  return {cycle,reconcile,history,olderQuotes,live,graph,stats};
+  return {cycle,reconcile,history,olderQuotes,repairPublicationDates,live,graph,stats};
 }

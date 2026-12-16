@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {transaction} from '../knowledge/storage.mjs';
 import {DAY} from './policy.mjs';
 import {historyReader} from './history.mjs';
-import {eventObservationVersion,eventStudyVersion,studyEvent,studyEventFamily} from './event-study.mjs';
+import {eventJointDesign,eventJointVersion,eventObservationVersion,eventStudyVersion,studyEvent,studyEventFamily,studyJointEvent} from './event-study.mjs';
 
 const benchmarkTarget='coinbase:BTC/USD';
 const targetForStudy=/^coinbase:(ETH|SOL|XRP|ADA)\/USD$/;
@@ -48,6 +48,8 @@ export function openEventStudies(db){
   const isExact=item=>item?.kind==='official'&&item.precision==='event'&&Number.isSafeInteger(item.event_at)&&
     Number.isSafeInteger(item.available_at);
   const seen=item=>Math.max(item.available_at,item.indexed_at,item.fetched_at??0,item.published_at??0);
+  const evaluators=new Map([[eventStudyVersion,studyEvent],[eventObservationVersion,studyEventFamily],[eventJointVersion,studyJointEvent]]);
+  const jointLookback=eventJointDesign.training+eventJointDesign.horizons.at(-1)*eventJointDesign.placebos+eventJointDesign.gap+1;
   let scheduled=0;
   function discover(now){
     const reference=benchmark.all(benchmarkTarget);
@@ -71,8 +73,8 @@ export function openEventStudies(db){
         const instrument=JSON.parse(series[0].configuration);
         const at=seen(source);
         const due=(Math.floor(Math.max(at,row.event_at)/DAY)+9)*DAY;
-        const id=createHash('sha256').update(JSON.stringify([eventObservationVersion,row.id,instrument.id,control.id])).digest('hex');
-        if(enqueue.run(id,row.id,instrument.id,control.id,row.event_at,at,due,eventObservationVersion).changes)break;
+        const id=createHash('sha256').update(JSON.stringify([eventJointVersion,row.id,instrument.id,control.id])).digest('hex');
+        if(enqueue.run(id,row.id,instrument.id,control.id,row.event_at,at,due,eventJointVersion).changes)break;
       }
       if(last>0)advance.run(last);
     });
@@ -83,17 +85,24 @@ export function openEventStudies(db){
     scheduled=now+180_000;
     const job=next.get(now);
     if(!job)return discover(now);
-    const asOf=job.version===eventObservationVersion?job.due:Math.floor(now/DAY)*DAY;
+    const legacy=job.version===eventStudyVersion;
+    const joint=job.version===eventJointVersion;
+    const asOf=legacy?Math.floor(now/DAY)*DAY:job.due;
     const source=proof.get(job.evidence);
     const pair=[job.series,job.benchmark].map(id=>configuration.get(id)).map(row=>row?JSON.parse(row.configuration):null);
-    let result={status:'INVALIDATED',reason:'Brak udokumentowanego zdarzenia lub instrumentu',version:eventStudyVersion};
-    if(isExact(source)&&seen(source)===job.available&&pair.every(Boolean)){
-      const times=overlaps.all(pair[0].target,job.event_at-7*DAY,asOf,job.event_at-7*DAY,asOf,job.evidence,asOf);
-      const evaluate=job.version===eventObservationVersion?studyEventFamily:studyEvent;
-      if(times.length<101)result=evaluate({event:{at:job.event_at,available:job.available,precision:'exact',evidence:job.evidence},
-        overlaps:times.map(x=>x.event_at),asOf,
-        train:pair.map(s=>read(s,Math.min(job.event_at,job.available))),
-        outcome:pair.map(s=>read(s,asOf,job.due-(job.version===eventObservationVersion?9:4)*DAY))});
+    const evaluate=evaluators.get(job.version);
+    let result={status:'INVALIDATED',reason:'Brak udokumentowanego zdarzenia, instrumentu lub metody',version:job.version};
+    if(evaluate&&isExact(source)&&seen(source)===job.available&&pair.every(Boolean)){
+      const cutoff=Math.min(job.event_at,job.available);
+      const earliest=joint?Math.floor(cutoff/DAY)*DAY-jointLookback*DAY:job.event_at-7*DAY;
+      const subjects=joint?pair:[pair[0]];
+      const times=subjects.map(s=>overlaps.all(s.target,earliest,asOf,earliest,asOf,job.evidence,asOf));
+      if(times.every(rows=>rows.length<101)){
+        result=evaluate({event:{at:job.event_at,available:job.available,precision:'exact',evidence:job.evidence},
+          overlaps:times.flat().map(x=>x.event_at),asOf,
+          train:pair.map(s=>read(s,cutoff,joint?earliest:undefined)),
+          outcome:pair.map(s=>read(s,asOf,job.due-(legacy?4:9)*DAY))});
+      }else result={status:'INCONCLUSIVE',reason:'Zbyt wiele współwystępujących zdarzeń do sprawdzenia',version:job.version};
     }
     transaction(db,()=>end.run(result.status,JSON.stringify(result),now,job.id));
     return 1;
@@ -106,9 +115,10 @@ export function eventOverview(db){
     json_extract(s.configuration,'$.name') label,json_extract(b.configuration,'$.name') benchmark
     FROM si_event_study e JOIN si_catalog s ON s.series=e.series JOIN si_catalog b ON b.series=e.benchmark
     ORDER BY e.event_at DESC,e.id LIMIT 24`).all();
-  return {enabled:true,observation:true,version:eventObservationVersion,rows:rows.map(({result,...row})=>{
+  return {enabled:true,observation:true,version:eventJointVersion,rows:rows.map(({result,...row})=>{
     const value=JSON.parse(result??'null');
-    return {...row,proofs:value?.proof?.length??0,limits:value?.limits??null,
+    return {...row,proofs:value?.proof?.length??0,limits:value?.limits??null,reason:value?.reason??null,
+      placebo:value?.placebo??null,
       windows:value?.windows?.map(({proof,...window})=>({...window,proofs:proof?.length??0}))??[]};
   })};
 }

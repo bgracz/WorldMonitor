@@ -169,7 +169,7 @@ type ProspectivePair={enabled:true;prospective:true;version:string;status:string
   model:{model:{cycles:number[]};selected:{lag:number;r:number}};outcome:{reason:string;r?:number;p?:number;proofs:number}|null;
   series:{id:string;name:string;unit:string;rows:{period:number;value:number}[];residuals:{period:number;value:number}[]}[];
   history:{status:string;at:number}[];monitor?:{from:number;to:number;effect:number|null;n:number}|null;limitations:string[]};
-type ProspectiveDiscovery={enabled:true;prospective:true;version:string;frequency:string;publication:boolean;eligible:number;
+type ProspectiveDiscovery={notices?:{id:string;study:string;name:string;created:number;r:number;validationEnd:number;profile:string}[];enabled:true;prospective:true;version:string;frequency:string;publication:boolean;eligible:number;
   states:{status:string;n:number}[];guard:string|null;at:number;plan:{next:number;examined:number;reason:string|null};
   limits:{pending:number};profile:string;profiles:Record<string,{training:number;validation:number;gap:number;trainingDelay:number;publicationGrace:number}>;recent:(PairIdentity&{status:string;profile:string;freshness:string|null;labelA:string;labelB:string;due:number})[];
   history:{day:number;status:string;n:number;ms:number}[]};
@@ -284,6 +284,12 @@ function ProspectivePanel({data,selected,select}:{data:ProspectiveDiscovery;sele
     {data.guard&&data.guard!=='normal'&&<p>Ograniczenie zasobowe · {data.guard}</p>}
     {data.plan.reason&&<p>Ostatni wynik planera · {label(data.plan.reason)}</p>}
     {data.plan.next>0&&<p>Następne planowanie od {stamp.format(data.plan.next)}</p>}
+    {data.publication&&<details><summary>Alerty o zwalidowanych współzmiennościach</summary>
+      {data.notices?.length?<ul className="stat-records">{data.notices.map(notice=><li key={notice.id}>
+        <a href={knowledgeHref(notice.id)}>{notice.name}</a> · {day.format(notice.created)}
+        {' · Pearson '+pValue(notice.r)+' · walidacja do '+day.format(notice.validationEnd)}
+      </li>)}</ul>:<p>Brak nowych aktualnych publikacji z ostatnich siedmiu dni.</p>}
+    </details>}
     <dl>{data.states.map(s=><div key={s.status}><dt>{label(s.status)}</dt><dd>{n(s.n)}</dd></div>)}</dl>
     {!!data.history.length&&<details><summary>Przebieg obliczeń z ostatnich 30 dni</summary>
       <ul className="stat-records">{data.history.map(h=><li key={h.day+':'+h.status}>
@@ -356,7 +362,8 @@ function HistoricalExploration({a,b}:{a:Series;b:Series}){
 }
 
 type EventObservation={enabled:boolean;version:string;rows:{id:string;status:string;label:string;benchmark:string;event_at:number;
-  available:number;due:number;proofs:number;limits:string[]|null;
+  available:number;due:number;proofs:number;limits:string[]|null;reason?:string|null;
+  placebo?:{count:number;omitted:number;diagnosticRank:number}|null;
   windows:{horizon:number;status:string;effect?:number;placeboRank?:number;withinEventUpperBound?:number|null;proofs:number}[]}[]};
 
 function EventStudies(){
@@ -370,6 +377,8 @@ function EventStudies(){
         {data.rows.map(row=><details key={row.id}><summary>{row.label} · {day.format(row.event_at)} · {label(row.status)}</summary>
           <p>Benchmark {row.benchmark} · informacja dostępna {stamp.format(row.available)} · {n(row.proofs)} dowodów</p>
           {row.status==='VALIDATION_PENDING'&&<p>Okno gotowe do analizy od {day.format(row.due)}</p>}
+          {row.reason&&<p>{row.reason}</p>}
+          {row.placebo&&<p>Łączna ranga diagnostyczna {pValue(row.placebo.diagnosticRank)} · {n(row.placebo.count)} bloków placebo{row.placebo.omitted>0&&' · pominięto '+n(row.placebo.omitted)}</p>}
           <ul className="stat-records">{row.windows.map(x=><li key={x.horizon}>
             {x.horizon} dni · {label(x.status)}{x.effect!=null&&' · różnica zwrotu log. '+pValue(x.effect)}
             {x.placeboRank!=null&&' · ranga placebo '+pValue(x.placeboRank)}
