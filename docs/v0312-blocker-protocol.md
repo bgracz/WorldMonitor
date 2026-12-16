@@ -43,3 +43,18 @@ Wyniki przesiewu służą wyborowi okien. W odbiorze parametry są zamrożone.
   i uruchamianiem świeżej instancji workera. Sprawdza sumę faktycznie
   przydzielonych wartości, brak podwójnego przydziału i moc demonstracyjną
   w końcówce. To jedna trajektoria, bez przedziału FWER.
+
+Odrębny zakres sesyjny po przesiewie z szokami świątecznymi. Hipoteza
+dotyczy wyłącznie jednoczesnych zwrotów pomiędzy kolejnymi dniami
+kalendarzowymi, kiedy obie daty są sesjami tego samego, zweryfikowanego
+kalendarza. Dni przerw są od początku poza zdefiniowaną próbą zwrotów,
+jednak każda oczekiwana obserwacja musi mieć zachowany dowód PIT.
+Okna są rozłączne i obejmują po co najmniej 64 takich zwrotów. Dla tej
+hipotezy bez przesunięcia, przy niezależnym gaussowskim błędzie Y o
+stałej wariancji warunkowo względem X, używamy rozkładu t z n–2 stopniami
+swobody i wspólnego wydatkowania alfa. Dla NYSE i NBP osobno wykonujemy
+384 próby siły efektu na każdy znak i 384 niezależne strumienie po
+osiem hipotez dla braku efektu oraz wspólnego szoku ograniczonego do
+zwrotu pomiędzy sesjami przez przerwę. AR z pamięcią po selekcji dni
+stanowi test poza zakresem. Progi i poziom alfa pozostają takie jak
+wyżej. Kwalifikacja automatyczna wymaga dowodów na założenia modelu.

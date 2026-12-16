@@ -130,3 +130,42 @@ test('conditional label score agrees with independently enumerated subsets and p
   assert.equal(conditionalLabelScore([0,13],[false,true]),null);
   assert.equal(conditionalLabelScore([0,12],[0,1]),null);
 });
+
+test('formal session hypothesis requires verified complete PIT windows and never bridges a closure',async()=>{
+  const {nysePublicationDay}=await import('./freshness.mjs');
+  const {DAY}=await import('./statistics/policy.mjs');
+  const {confirmSingleDaySessions,singleDaySessionWindow}=await import('./statistics/single-day-session.mjs');
+  const first=Date.UTC(2026,0,1);
+  function fixture(start,end,jump=0){
+    const rows=[[],[]];
+    let priceX=100,priceY=100,prior=start,last=0;
+    for(let at=start;at<end;at+=DAY){
+      if(nysePublicationDay(at)!==true)continue;
+      const i=rows[0].length;
+      const stepX=.015*Math.sin(i),stepY=1.1*stepX+.002*Math.cos(i),
+        excluded=at-prior>DAY?jump:0;
+      priceX*=Math.exp(stepX+excluded);priceY*=Math.exp(stepY-excluded);
+      if(at-prior===DAY&&i)last++;
+      const period_end=at+DAY, row={period_start:at,period_end,indexed_at:period_end,available_at:period_end};
+      rows[0].push({...row,evidence:'x:'+at,value:priceX});
+      rows[1].push({...row,evidence:'y:'+at,value:priceY});
+      prior=at;
+    }
+    return {calendar:'nyse',start,end,cutoff:end,rows,last};
+  }
+  const input=fixture(first,first+155*DAY), check=singleDaySessionWindow(input);
+  const target=fixture(first+170*DAY,first+325*DAY,1), holdout=singleDaySessionWindow(target);
+  assert.equal(holdout.returns[0].length,target.last);
+  for(const [i,returns] of singleDaySessionWindow(fixture(target.start,target.end)).returns.entries()){
+    returns.forEach((value,k)=>assert.ok(Math.abs(value-holdout.returns[i][k])<1e-12));
+  }
+  const result=confirmSingleDaySessions(check,holdout,10_001);
+  assert.equal(result.status,'VALIDATED');
+  assert.equal(result.alpha,lifetimeAlpha(10_001));
+  assert.equal(confirmSingleDaySessions(holdout,check,1).status,'INCONCLUSIVE');
+  assert.equal(confirmSingleDaySessions({...check,calendar:'nbp-a'},holdout,1).status,'INCONCLUSIVE');
+  assert.equal(singleDaySessionWindow({...input,calendar:'weekday'}),null);
+  assert.equal(singleDaySessionWindow({...input,rows:[input.rows[0].slice(1),input.rows[1]]}),null);
+  target.rows[0][31].indexed_at=target.cutoff+1;
+  assert.equal(singleDaySessionWindow(target),null);
+});

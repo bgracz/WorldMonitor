@@ -3,6 +3,7 @@ import {studyProfiles} from '../server/statistics/study-profiles.mjs';
 import {nbpPublicationDay,nysePublicationDay} from '../server/freshness.mjs';
 import {DAY} from '../server/statistics/policy.mjs';
 import {conditionalLabelScore} from '../server/statistics/label-score.mjs';
+import {confirmSingleDaySessions,singleDaySessionWindow} from '../server/statistics/single-day-session.mjs';
 
 function random(seed){
   let x=seed||13;
@@ -370,6 +371,56 @@ if(mode==='scenarios'){
       streams+=Number(got>0);retainedStreams+=Number(kept>0);
     }
     console.log(JSON.stringify({name,n,accepted,retained,streams,retainedStreams}));
+  }
+}else if(mode==='session-acceptance'){
+  const n=384,ordinals=[1,2049,10_001,100_001];
+  for(const [j,[calendar,open]] of [['nyse',nysePublicationDay],['nbp-a',nbpPublicationDay]].entries()){
+    const dates=[];
+    for(let at=Date.UTC(2026,0,1);at<Date.UTC(2028,0,1);at+=DAY)if(open(at))dates.push(at);
+    const simulate=(slots,seed,{rho=0,holiday=false,ar=0}={})=>{
+      const {normal}=random(seed);
+      let a=100,b=100,previousX=0,previousY=0;
+      const data=[[],[]];
+      for(const [i,t] of slots.entries()){
+        const delta=i>0?(t-slots[i-1])/DAY:1;
+        const gx=normal(),gy=normal();
+        previousX=ar*previousX+gx;previousY=ar*previousY+rho*gx+Math.sqrt(1-rho*rho)*gy;
+        const jump=holiday&&delta>1?6*Math.sqrt(delta):0;
+        a*=Math.exp(.01*(previousX*Math.sqrt(delta)+jump));
+        b*=Math.exp(.01*(previousY*Math.sqrt(delta)+jump));
+        const period_end=t+DAY, row={period_start:t,period_end,indexed_at:period_end,available_at:period_end};
+        data[0].push({...row,evidence:'x:'+t,value:a});data[1].push({...row,evidence:'y:'+t,value:b});
+      }
+      return singleDaySessionWindow({calendar,start:slots[0],end:slots.at(-1)+DAY,cutoff:slots.at(-1)+DAY,rows:data});
+    };
+    for(const [scenario,options] of Object.entries({positive:{rho:.82},negative:{rho:-.82},
+      white:{},holiday:{holiday:true},auto:{ar:.8}})){
+      const positive='rho' in options;
+      const counts=ordinals.map(()=>0);
+      let tested=0,falseStreams=0,hits=0,minN=Infinity;
+      for(let i=0;i<n;i++){
+        const offset=i%(dates.length-215);
+        const train=dates.slice(offset,offset+100), holdout=dates.slice(offset+108,offset+208);
+        let ordinal=0,falseHits=0;
+        for(let trial=0;trial<(positive?1:8);trial++){
+          const k=i*8+trial;
+          const training=simulate(train,key(0xe4c6220b,k,j),{rho:options.rho??.85});
+          const validation=simulate(holdout,key(0x51c4bcb1,k,j),options);
+          if(!training||!validation)throw Error('Incomplete simulated sessions');
+          const result=confirmSingleDaySessions(training,validation,ordinal+1);
+          if(result.reason==='weak-exploratory-effect')continue;
+          ordinal++;tested++;
+          minN=Math.min(minN,result.n);
+          if(positive&&result.status==='VALIDATED')
+            ordinals.forEach((value,k)=>{counts[k]+=Number(result.p<=lifetimeAlpha(value));});
+          if(!positive)falseHits+=Number(result.status==='VALIDATED');
+        }
+        hits+=falseHits;
+        falseStreams+=Number(falseHits>0);
+      }
+      console.log(JSON.stringify({calendar,scenario,n,tested,minN,
+        ...(positive?{ordinals,counts,ci:counts.map(value=>wilson(value,n))}:{hits,falseStreams,ci:wilson(falseStreams,n)})}));
+    }
   }
 }else throw Error('Unknown calibration mode');
 console.log(JSON.stringify({mode,wallSeconds:(performance.now()-started)/1000,cpuSeconds:Object.values(process.cpuUsage()).reduce((a,b)=>a+b)/1e6,
