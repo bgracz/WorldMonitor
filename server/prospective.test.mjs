@@ -11,7 +11,7 @@ import {migrateCatalog} from './statistics/catalog.mjs';
 import {migrateDiscovery} from './statistics/discovery.mjs';
 import {statisticalRead} from './statistics/api.mjs';
 import {dailyProtocol,migrateProspective,openProspective} from './statistics/prospective.mjs';
-import {DAY,intelligenceFlags,seriesId} from './statistics/policy.mjs';
+import {DAY,dimensions,intelligenceFlags,seriesId} from './statistics/policy.mjs';
 
 const from=20_000*DAY;
 const cutoff=from+(dailyProtocol.training+dailyProtocol.trainingDelay)*DAY;
@@ -45,7 +45,7 @@ function fixture(db){
     db.exec("INSERT INTO kg_sources VALUES('source','Evidence','https://example.test','official',0);");
     for(const d of defs){
       entity.run(d.target,d.target,d.target);
-      db.prepare('INSERT INTO si_catalog VALUES(?,?,?,?,?)').run(d.id,d.id,JSON.stringify(d),cutoff,cutoff);
+      db.prepare('INSERT INTO si_catalog VALUES(?,?,?,?,?)').run(d.id,JSON.stringify(dimensions.map(key=>d[key]??null)),JSON.stringify(d),cutoff,cutoff);
       db.prepare('INSERT INTO si_state VALUES(?,?,?,NULL,?,?,NULL)').run(d.id,d.target,cutoff,JSON.stringify(d),
         JSON.stringify({status:'READY',count:190,lastEnd:cutoff-2*DAY}));
     }
