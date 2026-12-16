@@ -1,3 +1,7 @@
+## v0.3.1.2 · Completion
+
+Zachowany punkt awaryjny `e103494`. Rejestr dodaje wielokrotne badania pary z trwałą historią i wspólną sekwencją alfa, testowany ponad cztery lata w symulacji. STANDARD (113 dni) zaliczył syntetyczny odbiór zadeklarowanego zakresu, SHORT-TERM (73 dni) pozostaje eksperymentem ze względu na moc przy dwóch cyklach. Dalszy krok to odbiór na wydzielonej kopii Mikrusa oraz eksploracja kalendarzy. Szczegóły w [checkpointach](docs/v0312-implementation-progress.md). Produkcja bez zmian.
+
 ## v0.3.1.2 · Odbiór 16.12.2026
 
 Gałąź `feature/statistical-calibration-v0312`. Pakiet `e103494689e914cf8d06210319fedc57bdebfdcb` z manifestem w [raporcie końcowym](docs/v0312-final-acceptance-report.md). Na produkcji aktywny jest commit `a22f1ba`. **CONDITIONAL GO** dla podstawy i oddzielnie dla dziennego trybu obserwacyjnego, bez przełączenia produkcji. W archiwum PIT wykryto 6055 tożsamości, 10 dziennych treningów spełniających warunki, 45 par i 12 kandydatów. 100/100 prób retrospektywnych odmówionych zgodnie z PIT. Dwie migracje na rzeczywistej kopii zachowały ledger, dane i stan grafu. Regresje, Chromium, rollback na syntetycznej bazie i kontrola pakietu przeszły. Nowa publikacja, Event Studies i AI pozostają poza gotowym zakresem. Następna czynność po decyzji administratora to świeży preflight i odbiór podstawy z wyłączonymi flagami, potem niezależna kwalifikacja obserwacji. [Metoda](docs/v0312-statistical-methodology.md) · [Kalibracja](docs/v0312-calibration-report.md) · [Checkpoint](docs/v0312-implementation-progress.md).

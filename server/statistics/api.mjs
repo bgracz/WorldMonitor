@@ -40,7 +40,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
     profile:profile?JSON.parse(profile):{status:'PENDING',count:0,missing:null,completeness:null,issues:[],revisions:0,publicationCount:0},
     result:result?JSON.parse(result):null});
   if(path==='stat-discovery'){
-    if(flags.prospective)return prospectiveOverview(db,now);
+    if(flags.prospective)return prospectiveOverview(db,now,flags.studyProfile);
     if(!flags.advanced||!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_family'").get())return {enabled:false};
     const states=db.prepare('SELECT status,count(*) n FROM si_trial GROUP BY status').all();
     const families=db.prepare('SELECT status,count(*) n,max(finished) finished FROM si_family GROUP BY status').all();
@@ -128,7 +128,7 @@ export function statisticalRead(db,path,{id,page=0,q="",sort="recent",method="",
   if(path==='stat-history'){
     const state=db.prepare('SELECT result FROM si_state WHERE series=? AND stamp<=?').get(id,now);
     return {enabled:true,definition:def,rows:historyReader(db)(def,now).map(r=>({
-      period:r.period_start,end:r.period_end,value:r.value,evidence:r.evidence,published:r.published_at,available:r.available_at,url:r.url,quality:r.quality
+      period:r.period_start,end:r.period_end,value:r.value,evidence:r.evidence,published:r.published_at,publicationPrecision:r.evidence_precision==='publication-date'?'day':null,available:r.available_at,url:r.url,quality:r.quality
     })),baseline:state?.result?JSON.parse(state.result).baseline:null};
   }
   return null;

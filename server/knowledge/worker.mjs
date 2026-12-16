@@ -19,7 +19,7 @@ const flags=intelligenceFlags();
 const scheduler=knowledgeScheduler(db,workerData.path,{
   statistics:workerData.statistics?statisticsEngine(db,{dynamic:flags.dynamicCatalog}):null,
   eventStudies:flags.eventStudy?openEventStudies(db):null,
-  discovery:flags.prospective?openProspective(db):null
+  discovery:flags.prospective?openProspective(db,{profile:flags.studyProfile}):null
 });
 parentPort.postMessage({ready:true});
 parentPort.on('message',options=>{

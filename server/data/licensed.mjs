@@ -227,6 +227,8 @@ export function wpsr(j,text){
   if(!code)continue;
   check(m[5]===({MBBL:'thousand barrels','MBBL/D':'thousand barrels per day','%':'percent'})[u]&&iso(Date.parse(m[2]))===m[2]&&iso(Date.parse(m[1]))===m[1]&&m[1]>=m[2]);
   const x=point(j,iso(Date.parse(m[2])-6*day),label,m[4],u,'US',{code},'source','weekly');
+  x.published=Date.parse(m[1]);
+  x.publicationPrecision='day';
   x.detail+=' · koniec tygodnia '+m[2]+' · publikacja '+m[1];
   out.push(x);
  }

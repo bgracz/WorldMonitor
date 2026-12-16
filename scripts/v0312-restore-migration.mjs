@@ -11,7 +11,7 @@ import {migrateProspective} from '../server/statistics/prospective.mjs';
 
 const path=realpathSync(process.argv[2]);
 assert.equal(basename(dirname(path)),'restore');
-assert.ok(['/tmp/','/workspace/','/opt/globalpulse/v0312-acceptance-'].some(prefix=>path.startsWith(prefix)));
+assert.ok(['/tmp/','/workspace/','/opt/globalpulse/v0312-acceptance-','/opt/globalpulse/v0312-completion-'].some(prefix=>path.startsWith(prefix)));
 const db=new DatabaseSync(path), before=statSync(path).size;
 const tables=['kg_state','kg_observations','kg_evidence','intel_premium_calls','si_state','si_catalog_cursor'];
 function digest(){
@@ -36,6 +36,8 @@ try{
   for(const name of tables)if(initial[name])assert.deepEqual(migrated[name],initial[name],name);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check(si_prospective)').all(),[]);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check(si_prospective_history)').all(),[]);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check(si_studies)').all(),[]);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check(si_study_history)').all(),[]);
   assert.equal(db.prepare('PRAGMA integrity_check(si_prospective)').get().integrity_check,'ok');
   db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get();
   const usage=process.cpuUsage(cpu);

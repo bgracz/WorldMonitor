@@ -4,11 +4,12 @@ import {realpathSync,statSync} from 'node:fs';
 import {seriesDefinition} from '../server/statistics/catalog.mjs';
 import {historyReader,qualify} from '../server/statistics/history.mjs';
 import {exploreCalibrated} from '../server/statistics/calibrated-discovery.mjs';
+import {studyProfiles} from '../server/statistics/study-profiles.mjs';
 import {replayCalibration} from '../server/statistics/calibration-history.mjs';
 import {DAY,dimensions} from '../server/statistics/policy.mjs';
 
 const path=realpathSync(process.argv[2]), asOf=Date.parse(process.argv[3]), pairLimit=Number(process.argv[4]??100);
-if(basename(dirname(path))!=='restore'||!['/tmp/','/workspace/','/opt/globalpulse/v0312-acceptance-'].some(p=>path.startsWith(p))||
+if(basename(dirname(path))!=='restore'||!['/tmp/','/workspace/','/opt/globalpulse/v0312-acceptance-','/opt/globalpulse/v0312-completion-'].some(p=>path.startsWith(p))||
   !Number.isSafeInteger(asOf)||!Number.isInteger(pairLimit)||pairLimit<1||pairLimit>1000)throw new Error('Isolated restore, ISO cutoff and pair limit 1–1000 required');
 const db=new DatabaseSync(path,{readOnly:true}),size=statSync(path).size,cpu=process.cpuUsage(),started=performance.now();
 const inc=(map,key,n=1)=>{map[key]=(map[key]??0)+n;};
@@ -28,7 +29,7 @@ try{
     }
     cursor=rows.at(-1).rowid;
   }
-  const history=historyReader(db,{strictEvidence:true}), frequencies={},lengths={},statuses={},calendars={},eligible={},daily=[],trained=[];
+  const history=historyReader(db,{strictEvidence:true}), frequencies={},lengths={},statuses={},calendars={},eligible={},daily=[],trained=[],trainingGroups=Object.fromEntries(Object.keys(studyProfiles).map(key=>[key,[]]));
   let observations=0, dated=0, indexedOnly=0, revisions=0, linkRevisions=0,badPeriod=0,earlyPublication=0;
   const times=[];
   const profileStart=performance.now();
@@ -54,6 +55,14 @@ try{
     }
     const best=run.reduce((a,b)=>a.length>=b.length?a:b,{length:0,end:null});
     if(best.length>=420)daily.push({def,from:best.end-best.length*DAY,end:best.end});
+    if(points.length>=96&&(p.lastEnd??0)>=end){
+      for(const [name,window] of Object.entries(studyProfiles)){
+        const start=end-window.training*DAY;
+        const batch=history(def,cutoff,start).filter(r=>r.period_start>=start&&r.period_end<=end);
+        if(batch.length===window.training&&batch.every((r,i)=>r.period_start===start+i*DAY&&r.period_end===r.period_start+DAY))
+          trainingGroups[name].push({def,values:batch.map(r=>r.value)});
+      }
+    }
     if(points.length<190){inc(eligible,'too-few-periods');continue;}
     if((p.lastEnd??0)<end){inc(eligible,'stale-at-training-cutoff');continue;}
     const training=history(def,cutoff,end-190*DAY).filter(r=>r.period_start>=end-190*DAY&&r.period_end<=end);
@@ -71,17 +80,21 @@ try{
   }
   const common420=(a,b)=>a.def.target!==b.def.target&&Math.min(a.end,b.end)-Math.max(a.from,b.from)>=420*DAY;
   const potential=pairs(daily,common420), prospective=pairs(trained,(a,b)=>a.def.target!==b.def.target);
-  const screens={};let screened=0;
-  for(let distance=1;distance<trained.length&&screened<pairLimit;distance++){
-    for(let i=0;i+distance<trained.length&&screened<pairLimit;i++){
-      const a=trained[i],b=trained[i+distance];
+  const screenedGroups={};
+  for(const [profile,list] of Object.entries(trainingGroups)){
+    const screens={};let screened=0;
+    for(let distance=1;distance<list.length&&screened<pairLimit;distance++){
+      for(let i=0;i+distance<list.length&&screened<pairLimit;i++){
+        const a=list[i],b=list[i+distance];
       if(a.def.target===b.def.target)continue;
       screened++;
       const fit=exploreCalibrated({x:a.values,y:b.values,localGuard:'corrected'});
-      inc(screens,fit.reason??fit.status);
+        inc(screens,fit.reason??fit.status);
+      }
     }
+    screenedGroups[profile]={series:list.length,eligiblePairs:pairs(list,(a,b)=>a.def.target!==b.def.target),screened,screens};
   }
-  const reasons={};let sample=0;
+  const reasons={},lateSeries={};let sample=0;
   for(let distance=1;distance<daily.length&&sample<pairLimit;distance++){
     for(let i=0;i+distance<daily.length&&sample<pairLimit;i++){
       const a=daily[i],b=daily[i+distance];
@@ -92,6 +105,13 @@ try{
       sample++;
       const result=replayCalibration({frequency:'daily',from,split,asOf,training:190,validation:222,ordinal:sample,train,holdout});
       inc(reasons,result.reason);
+      if(result.reason==='training-period-gap-or-revision'){
+        const snapshot=[a.def,b.def].map(def=>history(def,asOf,from));
+        snapshot.forEach((rows,i)=>{
+          const known=rows.filter(r=>r.period_start>=from&&r.period_end<=split);
+          inc(lateSeries,known.length<190?'calendar-gap':train[i].length<190?'not-available-at-cutoff':'period-noncanonical');
+        });
+      }
     }
   }
   const usage=process.cpuUsage(cpu);
@@ -99,7 +119,7 @@ try{
   console.log(JSON.stringify({cutoff:new Date(asOf).toISOString(), identities:ids.size,frequencies,lengths,calendars,statuses,
     observations,dated,indexedOnly,revisions,linkRevisions,earlyPublication,badPeriod,eligible,
     daily420:daily.length,prospectiveSeries:trained.length,prospectivePairs:prospective,potential420Pairs:potential,
-    registeredControls:0,prospectiveScreen:{screened,screens},retrospectiveOnly:{sample,reasons}, elapsedMs:performance.now()-started,profileMs,
+    registeredControls:0,prospectiveScreen:screenedGroups,retrospectiveOnly:{sample,reasons,lateSeries}, elapsedMs:performance.now()-started,profileMs,
     profileP95Ms:times.length?times[Math.ceil(times.length*.95)-1]:null,
     cpuSeconds:(usage.user+usage.system)/1e6,maxRssMiB:process.resourceUsage().maxRSS/1024,sqliteBytesAdded:statSync(path).size-size}));
 }finally{db.close();}

@@ -256,7 +256,7 @@ export function knowledgeScheduler(db,path,{now=Date.now,windows,statistics,disc
       } else if(guard.backfill&&!pressure) {
         count=statistics?.tick(t)??0;
         if(count)task='statystyka';
-        else if(sample.disk.total<thresholds.warning&&(count=discovery?.tick(t)))task='odkrywanie statystyczne';
+        else if(sample.disk.total<thresholds.warning&&(count=discovery?.tick(t,guard)))task='odkrywanie statystyczne';
         else if(sample.disk.total<thresholds.warning&&(count=eventStudies?.tick(t)))task='badanie zdarzeń';
         else if((count=history(profile.batch,t)))task='historia';
         else if((count=olderQuotes(profile.batch,t)))task='historia notowań';

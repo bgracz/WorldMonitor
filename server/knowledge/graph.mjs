@@ -133,16 +133,20 @@ export function buildGraph(db,{windows=graphLimits.windows}={}) {
   function observe(item,now) {
     const target=entity(item.entity,now);
     const series=[target,item.metric,item.source,item.unit,item.frequency,item.currency??null];
-    const findPrevious=`SELECT id,evidence,period_start,period_end,fetched_at,value,quality
+    const published=Number.isSafeInteger(item.published)&&Number.isSafeInteger(item.fetched)&&item.published<=item.fetched?item.published:null;
+    const findPrevious=`SELECT id,evidence,period_start,period_end,fetched_at,value,quality,
+      (SELECT published_at FROM kg_evidence WHERE id=kg_observations.evidence) published_at
       FROM kg_observations WHERE target=? AND metric=? AND source=? AND unit=? AND frequency=? AND currency IS ? AND current=1`;
     const same=get(findPrevious+' AND period_start=? ORDER BY indexed_at DESC,rowid DESC LIMIT 1',...series,item.ts);
     // Arrival order is not the measurement period. Never promote a stale replay.
     if(same&&(item.fetched==null||item.fetched<same.fetched_at||
-      same.value===item.value&&same.quality===item.quality&&same.period_end===item.end))return false;
+      same.value===item.value&&same.quality===item.quality&&same.period_end===item.end&&
+      (published===null||same.published_at===published)))return false;
     const id=key('observation-v2',...series,item.ts,item.end,item.value,item.quality,same?.id??null);
     const valueText=item.detail+' · '+item.metric+': '+item.value+' '+item.unit;
     const ev=evidence({source:item.source,url:item.url,kind:'measurement',quality:92,measured:item.ts,
-      fetched:item.fetched,available:item.fetched,indexed:now,precision:item.frequency,
+      published,fetched:item.fetched,available:item.fetched,indexed:now,
+      precision:published!==null&&item.publicationPrecision==='day'?'publication-date':item.frequency,
       identity:id,title:item.entity.name,excerpt:clean(valueText,250)});
     if(!ev)return false;
     const older=get(findPrevious+' AND period_start<? ORDER BY period_start DESC LIMIT 1',...series,item.ts);

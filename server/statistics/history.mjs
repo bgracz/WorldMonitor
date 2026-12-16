@@ -41,7 +41,7 @@ export function historyReader(db,{strictEvidence=false}={}) {
     AND coalesce(e.available_at,e.indexed_at)<=?`:'';
   const read=db.prepare(`WITH observations AS (
     SELECT o.id,o.period_start,o.period_end,o.value,o.quality,o.evidence,o.supersedes,
-      o.fetched_at,o.available_at,o.indexed_at,e.published_at,e.url,e.origin,e.version AS evidence_version,o.version,
+      o.fetched_at,o.available_at,o.indexed_at,e.published_at,e.precision AS evidence_precision,e.url,e.origin,e.version AS evidence_version,o.version,
       row_number() OVER (PARTITION BY o.period_start
         ORDER BY coalesce(o.fetched_at,-1) DESC,o.indexed_at DESC,o.rowid DESC) AS revision,
       count(*) OVER (PARTITION BY o.period_start) AS versions

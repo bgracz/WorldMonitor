@@ -166,7 +166,11 @@ test('backfill checkpoint and independent daily rolling window',()=>{
 test('EIA WPSR weekly stocks only, quoted description, no rolling average',()=>{
  const j=get('psw02.2');
  const csv='Release_Date,Date,Description,Sourcekey,Frequency,Value,Units,Suppression_Flag\n2026-12-09,2026-12-04,"Cushing, OK",W_EPC0_SAX_YCUOK_MBBL,Weekly,24491.0,thousand barrels,';
- assert.equal(parse(j,csv)[0].value,24491);
+ const [row]=parse(j,csv);
+ assert.equal(row.value,24491);
+ assert.equal(row.published,Date.parse('2026-12-09'));
+ assert.equal(row.publicationPrecision,'day');
+ assert.notEqual(row.ts,row.published);
  assert.throws(()=>parse(j,csv.replace('Weekly','4-Week')));
 });
 test('list removal needs two valid downloads, reappearance cancels pending removal',()=>{

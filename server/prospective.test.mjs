@@ -17,7 +17,7 @@ const from=20_000*DAY;
 const cutoff=from+(dailyProtocol.training+dailyProtocol.trainingDelay)*DAY;
 const flagEnv={GP_STATISTICS:'1', GP_DYNAMIC_STATISTICS:'1',GP_ADVANCED_STATISTICS:'1',
   GP_STATISTICAL_PUBLICATION:'1',GP_AI_STATISTICAL_EVIDENCE:'1',GP_REASONING:'1',GP_STRUCTURED_EVIDENCE:'1'};
-function fixture(db){
+function fixture(db,{periods=420}={}){
   db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000');
   migrate(db);migrateStatistics(db);migrateCatalog(db);migrateDiscovery(db);
   transaction(db,()=>{migrateProspective(db);migrateProspective(db);});
@@ -49,7 +49,7 @@ function fixture(db){
       db.prepare('INSERT INTO si_state VALUES(?,?,?,NULL,?,?,NULL)').run(d.id,d.target,cutoff,JSON.stringify(d),
         JSON.stringify({status:'READY',count:190,lastEnd:cutoff-2*DAY}));
     }
-    for(let i=0;i<420;i++){
+    for(let i=0;i<periods;i++){
       const x=normal(),y=x*.93+.36*normal();
       put('a',i,x);
       put('b',i,y);
@@ -75,19 +75,19 @@ test('planner, future holdout, persisted alpha, availability and later revision 
     const [a,b]=ids;
     const flags=intelligenceFlags(flagEnv);
     assert.equal(openProspective(db).tick(cutoff),1);
-    const before=db.prepare('SELECT * FROM si_prospective').get();
+    const before=db.prepare('SELECT * FROM si_studies').get();
     assert.equal(before.cutoff,cutoff);
     assert.equal(before.validation_start,from+198*DAY);
     assert.equal(before.validation_end,from+420*DAY);
     assert.equal(before.alpha,.025);
     assert.equal(openProspective(db).register(b,a,cutoff+DAY),'already-registered');
     assert.equal(openProspective(db).tick(before.due-1),0);
-    assert.equal(db.prepare('SELECT status FROM si_prospective').get().status,'WAITING');
+    assert.equal(db.prepare('SELECT status FROM si_studies').get().status,'WAITING');
     const pending=statisticalRead(db,'stat-pair',{id:before.id,a,b},flags,cutoff);
     assert.equal(pending.series[0].rows.length,190);
     assert.equal(pending.outcome,null);
     assert.equal(openProspective(db).tick(before.due),1);
-    const done=db.prepare('SELECT * FROM si_prospective').get();
+    const done=db.prepare('SELECT * FROM si_studies').get();
     assert.equal(done.ordinal,before.ordinal);
     assert.equal(done.status,'HOLDOUT_SUPPORTED');
     assert.equal(done.training_evidence,before.training_evidence);
@@ -100,11 +100,11 @@ test('planner, future holdout, persisted alpha, availability and later revision 
     const futureAt=before.due+DAY;
     put('a',202,10,futureAt-(from+203*DAY),':later');
     assert.equal(openProspective(db).tick(before.due+7*DAY),1);
-    const revised=db.prepare('SELECT * FROM si_prospective').get();
+    const revised=db.prepare('SELECT * FROM si_studies').get();
     assert.equal(revised.freshness,'EVIDENCE_REVISED');
     assert.equal(revised.result,done.result);
     assert.equal(statisticalRead(db,'stat-pair',{id:before.id,a,b},flags,before.due+7*DAY).series[0].rows.length,412);
-    assert.equal(db.prepare('SELECT count(*) n FROM si_prospective_history').get().n,3);
+    assert.equal(db.prepare('SELECT count(*) n FROM si_study_history').get().n,3);
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
     assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
   }finally{db.close();}
@@ -135,8 +135,61 @@ test('simultaneous connections can reserve the pair only once',async()=>{
       const done=workers.map(message);
       for(const w of workers)w.postMessage('go');
       assert.deepEqual((await Promise.all(done)).sort(),['already-registered','registered']);
-      assert.equal(db.prepare('SELECT count(*) n FROM si_prospective').get().n,1);
+      assert.equal(db.prepare('SELECT count(*) n FROM si_studies').get().n,1);
       assert.equal(db.prepare('SELECT seq FROM sqlite_sequence WHERE name=?').get('si_prospective').seq,1);
     }finally{await Promise.all(workers.map(w=>w.terminate()));}
   }finally{db.close();rmSync(base,{recursive:true});}
+});
+
+test('many years of nonoverlapping STUDIES consume one global sequence across profiles and archive losslessly',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const {ids}=fixture(db,{periods:2600});
+    db.prepare('UPDATE si_study_sequence SET value=1024').run();
+    let now=cutoff,previous=null;
+    for(let i=0;i<15;i++){
+      const engine=openProspective(db,{profile:i%3===0?'LONG-TERM':'STANDARD'});
+      assert.equal(engine.register(...ids,now),'registered');
+      const row=db.prepare('SELECT * FROM si_studies ORDER BY ordinal DESC LIMIT 1').get();
+      assert.equal(row.ordinal,1025+i);
+      if(previous)assert.ok(row.validation_start>=previous.validation_end);
+      assert.equal(openProspective(db).register(...ids,now),'already-registered');
+      assert.equal(openProspective(db,{profile:'SHORT-TERM'}).tick(row.due),1);
+      const closed=db.prepare('SELECT * FROM si_studies WHERE ordinal=?').get(row.ordinal);
+      assert.notEqual(closed.status,'WAITING');
+      const later=row.due+181*DAY;
+      if(closed.next_review!==null)openProspective(db).tick(later);
+      for(let a=0;a<=i;a++)if(!engine.archiveOne(later))break;
+      assert.ok(db.prepare('SELECT archive FROM si_studies WHERE ordinal=?').get(row.ordinal).archive);
+      const details=statisticalRead(db,'stat-pair',{id:row.id,a:ids[0],b:ids[1]},intelligenceFlags(flagEnv),later);
+      assert.equal(details.archived,true);
+      assert.equal(details.alpha,row.alpha);
+      assert.ok(details.outcome.proofs>0);
+      assert.deepEqual(details.history.slice(0,2).map(h=>h.status),['WAITING',closed.status]);
+      assert.equal(details.history.at(-1).status,'ARCHIVED');
+      previous=row;
+      now=row.due+DAY;
+    }
+    assert.ok(previous.validation_end-cutoff>4*365*DAY);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{db.close();}
+});
+
+test('migration imports a checkpoint reservation once and retains the unused ordinal high-water mark',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const {ids}=fixture(db);
+    const engine=openProspective(db);
+    assert.equal(engine.register(...ids,cutoff),'registered');
+    const old='ordinal,id,a,b,version,alpha,training_start,training_end,cutoff,validation_start,validation_end,due,frequency,kind,controls,model,training_evidence,status,result,completed,freshness,next_review,monitor';
+    db.exec(`INSERT INTO si_prospective(${old}) SELECT ${old} FROM si_studies;
+      INSERT INTO si_prospective_history SELECT ordinal,status,at FROM si_study_history;
+      DELETE FROM si_study_history; DELETE FROM si_studies; DELETE FROM si_study_migration;
+      UPDATE sqlite_sequence SET seq=2049 WHERE name='si_prospective'`);
+    transaction(db,()=>{migrateProspective(db);migrateProspective(db);});
+    const result=db.prepare('SELECT ordinal,profile,alpha FROM si_studies').get();
+    assert.deepEqual({...result},{ordinal:1,profile:'LONG-TERM',alpha:.025});
+    assert.equal(db.prepare('SELECT value FROM si_study_sequence').get().value,2049);
+    assert.equal(db.prepare('SELECT count(*) n FROM si_study_history').get().n,1);
+  }finally{db.close();}
 });

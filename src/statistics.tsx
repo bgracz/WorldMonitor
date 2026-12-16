@@ -164,14 +164,14 @@ function QualificationHistory({id}:{id:string}){
 }
 
 type PairIdentity={id:string;a:string;b:string};
-type ProspectivePair={enabled:true;prospective:true;version:string;status:string;freshness:string|null;ordinal:number;alpha:number;
+type ProspectivePair={enabled:true;prospective:true;version:string;status:string;freshness:string|null;ordinal:number;alpha:number;profile:string;archived:boolean;
   trainingStart:number;trainingEnd:number;split:number;validationStart:number;validationEnd:number;asOf:number;
   model:{model:{cycles:number[]};selected:{lag:number;r:number}};outcome:{reason:string;r?:number;p?:number;proofs:number}|null;
   series:{id:string;name:string;unit:string;rows:{period:number;value:number}[];residuals:{period:number;value:number}[]}[];
   history:{status:string;at:number}[];monitor?:{from:number;to:number;effect:number|null;n:number}|null;limitations:string[]};
 type ProspectiveDiscovery={enabled:true;prospective:true;version:string;frequency:string;publication:false;eligible:number;
   states:{status:string;n:number}[];guard:string|null;at:number;plan:{next:number;examined:number;reason:string|null};
-  limits:{pending:number;total:number};recent:(PairIdentity&{status:string;freshness:string|null;labelA:string;labelB:string;due:number})[];
+  limits:{pending:number};profile:string;profiles:Record<string,{training:number;validation:number;gap:number;trainingDelay:number;publicationGrace:number}>;recent:(PairIdentity&{status:string;profile:string;freshness:string|null;labelA:string;labelB:string;due:number})[];
   history:{day:number;status:string;n:number;ms:number}[]};
 type PairResult={enabled:boolean;prospective?:false;series:({id:string;name:string;unit:string;source:string;rows:{period:number;value:number}[]}|null)[];
   split:number;validationStart?:number;asOf:number;status:string;version?:string;frequency?:string;reason?:string;transformation?:string;limitations?:string[];
@@ -187,7 +187,7 @@ const discoveryStatus:Record<string,string>={
   INCONCLUSIVE:'Nierozstrzygnięte',REJECTED:'Nie przeszło potwierdzenia',CURRENT:'Dowody aktualne',
   EVIDENCE_REVISED:'Późniejsze rewizje dowodów',EVIDENCE_UNAVAILABLE:'Dowody niedostępne',
   REVALIDATION_NEEDED:'Wymaga ponownej walidacji',DIRECTION_RETAINED:'Kierunek zachowany w monitoringu opisowym',
-  DIRECTION_CHANGED:'Kierunek nie utrzymał się w monitoringu opisowym','registry-capacity':'Osiągnięty limit rejestru',
+  DIRECTION_CHANGED:'Kierunek nie utrzymał się w monitoringu opisowym',ARCHIVED:'Materiał badania skompresowano','registry-capacity':'Osiągnięty limit rejestru',
   'no-eligible-series':'Brak kwalifikujących się szeregów','catalog-round-complete':'Runda katalogu zakończona',
   'no-available-peer':'Brak partnera','training-period-gap-or-late-data':'Luka lub spóźnione dane treningowe',
   'weak-exploratory-effect':'Słaby efekt w treningu',registered:'Zarejestrowano hipotezę',
@@ -215,7 +215,7 @@ function ProspectiveDetails({data}:{data:ProspectivePair}){
     <p>{label(data.status)}{data.freshness&&' · '+label(data.freshness)}</p>
     <p>Trening {day.format(data.trainingStart)} – {day.format(data.trainingEnd)} · odcięcie {day.format(data.split)}</p>
     <p>Walidacja {day.format(data.validationStart)} – {day.format(data.validationEnd)} · decyzja od {day.format(data.asOf)}</p>
-    <p>Indeks {n(data.ordinal)} · α {pValue(data.alpha)} · opóźnienie {data.model.selected.lag} dni · {data.version}</p>
+    <p>{data.profile} · indeks {n(data.ordinal)} · α {pValue(data.alpha)} · opóźnienie {data.model.selected.lag} dni · {data.version}</p>
     <p>Cykle treningowe {data.model.model.cycles.length?data.model.model.cycles.map(f=>pValue(1/f)+' d').join(', '):'bez rozpoznanych cykli'}</p>
     {data.outcome&&<p>{label(data.outcome.reason)} · {n(data.outcome.proofs)} odwołań do dowodów
       {data.outcome.r!=null&&' · r '+pValue(data.outcome.r)}{data.outcome.p!=null&&' · p '+pValue(data.outcome.p)}</p>}
@@ -276,8 +276,9 @@ function ProspectivePanel({data,selected,select}:{data:ProspectiveDiscovery;sele
   return <>
     <p>Tryb obserwacyjny · ciągłe doby UTC · publikacja wyłączona</p>
     <small>{data.version} · {stamp.format(data.at)}</small>
+    <p>Profil {data.profile} · {data.profiles[data.profile].validation} dni walidacji · maksymalnie {n(data.limits.pending)} oczekujących</p>
     <p>{n(data.eligible)} szeregów wstępnie kwalifikowanych · {n(data.plan.examined)} sprawdzonych par
-      · {n(data.states.reduce((sum,s)=>sum+s.n,0))}/{n(data.limits.total)} rezerwacji</p>
+      · {n(data.states.reduce((sum,s)=>sum+s.n,0))} rezerwacji łącznie</p>
     {data.guard&&data.guard!=='normal'&&<p>Ograniczenie zasobowe · {data.guard}</p>}
     {data.plan.reason&&<p>Ostatni wynik planera · {label(data.plan.reason)}</p>}
     {data.plan.next>0&&<p>Następne planowanie od {stamp.format(data.plan.next)}</p>}
@@ -287,7 +288,7 @@ function ProspectivePanel({data,selected,select}:{data:ProspectiveDiscovery;sele
         {day.format(h.day*86400000)} UTC · {label(h.status)} · {n(h.n)} · {n(h.ms)} ms
       </li>)}</ul></details>}
     <div className="stat-entries">{data.recent.map(r=><button type="button" className="outline" key={r.id}
-      onClick={()=>select(r)}>{r.labelA} ↔ {r.labelB} · {label(r.status)}{r.status==='WAITING'?' · od '+day.format(r.due):''}</button>)}</div>
+      onClick={()=>select(r)}>{r.labelA} ↔ {r.labelB} · {r.profile} · {label(r.status)}{r.status==='WAITING'?' · od '+day.format(r.due):''}</button>)}</div>
     {selected&&<PairDetails pair={selected}/>}
   </>;
 }

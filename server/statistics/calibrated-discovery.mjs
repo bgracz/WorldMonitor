@@ -261,7 +261,7 @@ export function exploreCalibrated({x, y, factors = [], frequency = 'daily', loca
 }
 
 /** Confirm one training-selected hypothesis, at a pre-reserved lifetime index. */
-export function confirmCalibrated(exploration, {x, y, factors = [], ordinal}) {
+export function confirmCalibrated(exploration, {x, y, factors = [], ordinal,allocatedAlpha}) {
   if (exploration.status !== 'DISCOVERED') return exploration;
   const {model, selected} = exploration, policy = calibrationWindows[model.frequency];
   if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length || factors.length !== model.factorCount ||
@@ -271,7 +271,7 @@ export function confirmCalibrated(exploration, {x, y, factors = [], ordinal}) {
     return {status: 'INSUFFICIENT_HISTORY', reason: 'validation-window'};
   const slots = x.map((_, i) => model.training + policy.gap + i);
   const {r, df, n, a, b, residual, slots: aligned} = partial({x, y, slots, factors}, model, selected.lag);
-  const base = {r, df, n, lag: selected.lag, alpha: lifetimeAlpha(ordinal)};
+  const base = {r, df, n, lag: selected.lag, alpha: allocatedAlpha??lifetimeAlpha(ordinal)};
   if (r === null || df < 24) return {...base, status: 'INCONCLUSIVE', reason: 'zero-variance-or-degrees-of-freedom'};
   const flags = [...new Set([a, b, residual].flatMap(values => diagnostics(values, aligned)))];
   if (flags.length) return {...base, status: 'INCONCLUSIVE', reason: 'model-assumptions', flags};
@@ -284,7 +284,7 @@ export function confirmCalibrated(exploration, {x, y, factors = [], ordinal}) {
     .every(value => value !== null && Math.sign(value) === Math.sign(selected.r) && Math.abs(value) >= .15);
   if (!stable || Math.abs(r) < .30 || Math.sign(r) !== Math.sign(selected.r))
     return {...base, p, status: 'REJECTED', reason: 'effect-not-replicated'};
-  if (!(base.alpha > 0) || p === null) return {...base, p, status: 'INCONCLUSIVE', reason: 'invalid-test-reservation'};
+  if (!(base.alpha > 0 && base.alpha<=.05) || p === null) return {...base, p, status: 'INCONCLUSIVE', reason: 'invalid-test-reservation'};
   return {...base, p, status: p <= base.alpha ? 'VALIDATED' : 'REJECTED',
     reason: p <= base.alpha ? 'passed' : 'lifetime-correction'};
 }

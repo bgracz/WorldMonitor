@@ -46,12 +46,14 @@ export function stage(db,job,rows,t){
   unique.set(k,x);
  }
  const add=db.prepare('INSERT OR IGNORE INTO dx_series VALUES(?,?,?,?,?,?,?,?)');
- const current=db.prepare('SELECT value,quality FROM kg_observations WHERE target=? AND metric=? AND source=? AND period_start=? AND current=1');
+ const current=db.prepare(`SELECT o.value,o.quality,e.published_at FROM kg_observations o JOIN kg_evidence e ON e.id=o.evidence
+   WHERE o.target=? AND o.metric=? AND o.source=? AND o.period_start=? AND o.current=1`);
  let count=0;
  for(const x of unique.values()){
   add.run(x.entity.id,job.id,x.domain,x.geo,JSON.stringify(x.dimensions),x.metric,x.unit,x.frequency);
   const prior=current.get(x.entity.id,x.metric,x.source,x.ts);
-  if(prior?.value===x.value&&prior.quality===x.quality)continue;
+  const published=Number.isSafeInteger(x.published)&&x.published<=t?x.published:null;
+  if(prior?.value===x.value&&prior.quality===x.quality&&(published===null||prior.published_at===published))continue;
   queue({...x,fetched:t});count++;
  }
  db.prepare('UPDATE dx_jobs SET duplicates=duplicates+? WHERE id=?').run(unique.size-count,job.id);
