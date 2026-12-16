@@ -6,6 +6,7 @@ export const eventStudyVersion='daily-benchmark-placebo-v1';
 export const eventObservationVersion='daily-benchmark-observation-v2';
 export const eventJointVersion='daily-benchmark-joint-v3';
 export const eventJointDesign=Object.freeze({training:60,horizons:Object.freeze([1,3,5]),placebos:48,gap:7});
+export const eventJointTrainingPeriods=eventJointDesign.training+eventJointDesign.horizons.at(-1)*eventJointDesign.placebos+eventJointDesign.gap+1;
 const invalid=(reason,status='INCONCLUSIVE')=>({status,reason,version:eventStudyVersion});
 const average=x=>x.reduce((sum,v)=>sum+v/x.length,0);
 function canonical(rows,cutoff){

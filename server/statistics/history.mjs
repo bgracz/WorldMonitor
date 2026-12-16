@@ -1,5 +1,6 @@
 import {minimumPairedPeriods} from './dependence.mjs';
-import {nysePublicationDay} from '../freshness.mjs';
+import {nbpPublicationDay,nysePublicationDay} from '../freshness.mjs';
+import {eventJointDesign,eventJointTrainingPeriods} from './event-study.mjs';
 import {DAY,dimensions,frequency} from './policy.mjs';
 
 export const HISTORY_DAYS=730;
@@ -15,11 +16,11 @@ function expectedPeriods(calendar,from,to) {
   }
   if(calendar==='weekly')return Math.round((utcDay(to)-utcDay(from))/7)+1;
   if(calendar==='daily')return utcDay(to)-utcDay(from)+1;
-  if(calendar!=='weekday'&&calendar!=='nyse')return null;
+  if(!['weekday','nyse','nbp-a'].includes(calendar))return null;
   let count=0;
   for(let day=utcDay(from);day<=utcDay(to);day++){
-    if(calendar==='nyse'){
-      const session=nysePublicationDay(day*DAY);
+    if(calendar==='nyse'||calendar==='nbp-a'){
+      const session=(calendar==='nyse'?nysePublicationDay:nbpPublicationDay)(day*DAY);
       if(session===null)return null;
       count+=Number(session);
     }else{
@@ -70,6 +71,7 @@ export function qualify(series,rows,cutoff) {
     const ok=Number.isFinite(r.value)&&r.period_end>r.period_start&&!observed.has(normalized)
       &&(series.calendar!=='weekday'||(weekday>=1&&weekday<=5))
       &&(series.calendar!=='nyse'||nysePublicationDay(r.period_start)!==false)
+      &&(series.calendar!=='nbp-a'||nbpPublicationDay(r.period_start)!==false)
       &&(series.calendar!=='weekly'||(normalized-utcDay(first.period_start))%7===0);
     observed.add(normalized);
     return ok;
@@ -93,13 +95,13 @@ export function qualify(series,rows,cutoff) {
     issues.push('niespójne lub niekompletne okresy');return {...profile,status:'DATA_QUALITY_ISSUE'};
   }
   if(count<policy.min+1){issues.push('zbyt krótka historia');return {...profile,status:'INSUFFICIENT_HISTORY'};}
-  if(series.calendar==='market-unverified'||series.calendar==='nyse'&&periodCount===null)issues.push('kalendarz sesji lub publikacji niezweryfikowany');
+  if(series.calendar==='market-unverified'||['nyse','nbp-a'].includes(series.calendar)&&periodCount===null)issues.push('kalendarz sesji lub publikacji niezweryfikowany');
   if(missing)issues.push(series.calendar==='weekday'?'brak w dni robocze, w tym możliwe święta i zamknięte sesje':'luki okresów');
   if(cutoff-last.period_end>series.freshDays*DAY)issues.push('starsze dane niż próg źródła');
   if(profile.indexedOnly)issues.push('część pomiarów dostępna konserwatywnie od indeksacji');
   if(series.frequency==='monthly'||series.frequency==='quarterly')issues.push('za krótka historia na ocenę sezonowości');
   const methods=['baseline','trend','change','ewma'];
-  if(series.calendar!=='market-unverified'&&(series.calendar!=='nyse'||periodCount!==null)&&(series.frequency==='daily'||series.frequency==='weekly'))methods.push('anomaly');
+  if(series.calendar!=='market-unverified'&&(!['nyse','nbp-a'].includes(series.calendar)||periodCount!==null)&&(series.frequency==='daily'||series.frequency==='weekly'))methods.push('anomaly');
   return {...profile,status:issues.length?'LIMITED':'READY',methods};
 }
 
@@ -130,8 +132,8 @@ export function methodQualifications(series,profile,rows,now){
     decision('INSUFFICIENT_HISTORY','Minimum '+minimumPairedPeriods+' porównywalnych okresów przed dopasowaniem pary'):
     decision('INCOMPATIBLE',variation?'Brak obsługi tego kalendarza w teście zależności':'Brak zmienności');
   const event=/^coinbase:(ETH|SOL|XRP|ADA)\/USD$/.test(series.target)&&series.calendar==='daily'&&variation?
-    (rows.length>=136?decision('PENDING','Wymagane udokumentowane zdarzenie i benchmark'):
-      decision('INSUFFICIENT_HISTORY','Okno estymacji, placebo i pomiar skutku wymagają 136 odczytów')):
+    (rows.length>=eventJointTrainingPeriods?decision('PENDING','Wymagany wspólny ciąg okresów, udokumentowane zdarzenie i benchmark'):
+      decision('INSUFFICIENT_HISTORY','Przed zdarzeniem potrzeba co najmniej '+eventJointTrainingPeriods+' odczytów dla '+eventJointDesign.placebos+' bloków placebo')):
     decision('INCOMPATIBLE','Obecne badanie obsługuje dzienne instrumenty USD z dedykowanym benchmarkiem');
   return {methods:{
     trend:base,momentum:base,ewma:base,

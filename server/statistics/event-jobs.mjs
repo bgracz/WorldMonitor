@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {transaction} from '../knowledge/storage.mjs';
 import {DAY} from './policy.mjs';
 import {historyReader} from './history.mjs';
-import {eventJointDesign,eventJointVersion,eventObservationVersion,eventStudyVersion,studyEvent,studyEventFamily,studyJointEvent} from './event-study.mjs';
+import {eventJointTrainingPeriods,eventJointVersion,eventObservationVersion,eventStudyVersion,studyEvent,studyEventFamily,studyJointEvent} from './event-study.mjs';
 
 const benchmarkTarget='coinbase:BTC/USD';
 const targetForStudy=/^coinbase:(ETH|SOL|XRP|ADA)\/USD$/;
@@ -49,7 +49,6 @@ export function openEventStudies(db){
     Number.isSafeInteger(item.available_at);
   const seen=item=>Math.max(item.available_at,item.indexed_at,item.fetched_at??0,item.published_at??0);
   const evaluators=new Map([[eventStudyVersion,studyEvent],[eventObservationVersion,studyEventFamily],[eventJointVersion,studyJointEvent]]);
-  const jointLookback=eventJointDesign.training+eventJointDesign.horizons.at(-1)*eventJointDesign.placebos+eventJointDesign.gap+1;
   let scheduled=0;
   function discover(now){
     const reference=benchmark.all(benchmarkTarget);
@@ -94,7 +93,7 @@ export function openEventStudies(db){
     let result={status:'INVALIDATED',reason:'Brak udokumentowanego zdarzenia, instrumentu lub metody',version:job.version};
     if(evaluate&&isExact(source)&&seen(source)===job.available&&pair.every(Boolean)){
       const cutoff=Math.min(job.event_at,job.available);
-      const earliest=joint?Math.floor(cutoff/DAY)*DAY-jointLookback*DAY:job.event_at-7*DAY;
+      const earliest=joint?Math.floor(cutoff/DAY)*DAY-eventJointTrainingPeriods*DAY:job.event_at-7*DAY;
       const subjects=joint?pair:[pair[0]];
       const times=subjects.map(s=>overlaps.all(s.target,earliest,asOf,earliest,asOf,job.evidence,asOf));
       if(times.every(rows=>rows.length<101)){

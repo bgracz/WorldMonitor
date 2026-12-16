@@ -50,3 +50,17 @@ export function nysePublicationDay(t){
   if(![2026,2027].includes(date.getUTCFullYear()))return null;
   return ![0,6].includes(date.getUTCDay())&&!closed.has(date.toISOString().slice(0,10));
 }
+
+
+const nbpFixedHolidays=new Set(['01-01','01-06','05-01','05-03','08-15','11-01','11-11','12-24','12-25','12-26']);
+const nbpMovableHolidays=new Map([
+  [2025,new Set(['04-21','06-19'])],[2026,new Set(['04-06','06-04'])],[2027,new Set(['03-29','05-27'])]
+]);
+
+// NBP Table A uses the Polish publication day as a calendar label.
+export function nbpPublicationDay(t){
+  const date=new Date(t), holidays=nbpMovableHolidays.get(date.getUTCFullYear());
+  if(!holidays)return null;
+  const label=date.toISOString().slice(5,10);
+  return ![0,6].includes(date.getUTCDay())&&!nbpFixedHolidays.has(label)&&!holidays.has(label);
+}

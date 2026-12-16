@@ -1,11 +1,11 @@
-import {nysePublicationDay} from '../freshness.mjs';
+import {nbpPublicationDay,nysePublicationDay} from '../freshness.mjs';
 import {DAY} from './policy.mjs';
 import {pearson,spearman} from './dependence.mjs';
 import {historyReader} from './history.mjs';
 
 const price=/^(?:daily-close|spot-price|fx-fixing|index)$/;
 const supported=new Set(['daily','weekly','monthly']);
-const weekend=t=>[0,6].includes(new Date(t).getUTCDay());
+const sessions={nyse:nysePublicationDay,'nbp-a':nbpPublicationDay,weekday:t=>![0,6].includes(new Date(t).getUTCDay())};
 
 function adjacent(previous,current,definition){
   if(previous.period_start>=current.period_start)return false;
@@ -14,12 +14,13 @@ function adjacent(previous,current,definition){
   if(frequency==='weekly')return calendar==='weekly'&&delta===7*DAY&&previous.period_end===current.period_start;
   if(frequency==='monthly')return calendar==='monthly'&&previous.period_end===current.period_start;
   if(calendar==='daily')return delta===DAY&&previous.period_end===current.period_start;
-  if(!['nyse','weekday'].includes(calendar)||delta>10*DAY)return false;
+  const open=sessions[calendar];
+  if(!open||delta>10*DAY)return false;
   for(let t=previous.period_start+DAY;t<=current.period_start;t+=DAY){
-    const session=calendar==='nyse'?nysePublicationDay(t):!weekend(t);
+    const session=open(t);
     if(session===null||session!==(t===current.period_start))return false;
   }
-  return calendar==='nyse'?nysePublicationDay(previous.period_start)===true:!weekend(previous.period_start);
+  return open(previous.period_start)===true;
 }
 
 function canonical(row,definition){
@@ -49,7 +50,7 @@ export function exploreHistory(defs,rows){
   if(!a||!b||a.semantic!==true||b.semantic!==true||a.target===b.target||!a.unit||!b.unit)
     return {reason:'incompatible-series'};
   if(a.frequency!==b.frequency||!supported.has(a.frequency))return {reason:'incompatible-frequency'};
-  const validCalendar=d=>d.frequency==='daily'?['daily','nyse','weekday'].includes(d.calendar):d.calendar===d.frequency;
+  const validCalendar=d=>d.frequency==='daily'?(d.calendar==='daily'||Object.hasOwn(sessions,d.calendar)):d.calendar===d.frequency;
   if(!defs.every(validCalendar))return {reason:'calendar-unverified'};
   const [x,y]=rows.map((r,i)=>changes(r,defs[i]));
   const map=new Map(y.values.map(p=>[p.to,p]));

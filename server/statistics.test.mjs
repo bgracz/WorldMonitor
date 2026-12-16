@@ -203,3 +203,54 @@ test('Catalog facets track revised method outcomes and survive migration and res
   assert.deepEqual(data.decisions.map(row=>({...row})),[{method:'trend',status:'STALE',n:1}]);
   assert.equal(data.growth[0].n,1);
 });
+
+test('NBP publication calendars migrate existing IDs and distinguish holidays from missing fixings',async t=>{
+  const {nbpPublicationDay}=await import('./freshness.mjs');
+  const {exploreHistory}=await import('./statistics/exploratory.mjs');
+  const {seriesDefinition}=await import('./statistics/catalog.mjs');
+  const db=setup(t);
+  const a=catalog.find(row=>row.source==='nbp-eur'), b=catalog.find(row=>row.source==='nbp-usd');
+  migrateCatalog(db);
+  const legacy=JSON.stringify({...a,calendar:'market-unverified'});
+  db.prepare('INSERT INTO si_catalog VALUES(?,?,?,?,?)').run(a.id,'a',legacy,5,50);
+  db.prepare('INSERT INTO si_state VALUES(?,?,?,?,?,?,?)').run(a.id,a.target,5,'previous',legacy,'{}',null);
+  migrateCatalog(db);
+  migrateCatalog(db);
+  const config=db.prepare('SELECT series,configuration,due FROM si_catalog').get();
+  assert.equal(config.series,a.id);
+  assert.equal(config.due,0);
+  assert.equal(JSON.parse(config.configuration).calendar,'nbp-a');
+  const state=db.prepare('SELECT revision,configuration FROM si_state').get();
+  assert.equal(state.revision,null);
+  assert.equal(JSON.parse(state.configuration).calendar,'nbp-a');
+  assert.equal(seriesDefinition(dimensions.map(k=>a[k]),{type:'MARKET_INSTRUMENT'}).calendar,'nbp-a');
+
+  assert.equal(nbpPublicationDay(Date.UTC(2026,3,6)),false);
+  assert.equal(nbpPublicationDay(Date.UTC(2026,11,24)),false);
+  assert.equal(nbpPublicationDay(Date.UTC(2028,0,2)),null);
+  const rows=[];
+  for(let day=Date.UTC(2026,2,16);day<=Date.UTC(2026,4,8);day+=DAY){
+    if(nbpPublicationDay(day))rows.push({period_start:day,period_end:day+DAY,evidence:String(day),value:4+.001*rows.length});
+  }
+  const profile=qualify(a,rows,rows.at(-1).period_end);
+  assert.equal(profile.missing,0);
+  assert.equal(profile.completeness,1);
+  const defs=[{...a,semantic:true},{...b,semantic:true}];
+  const full=exploreHistory(defs,[rows,rows]);
+  assert.equal(full.reason,null);
+  assert.equal(full.tests[0].n,rows.length-1);
+  assert.deepEqual(full.transformations,['log-return','log-return']);
+  const missing=rows.filter(row=>row.period_start!==Date.UTC(2026,3,7));
+  assert.equal(qualify(a,missing,rows.at(-1).period_end).missing,1);
+  assert.equal(exploreHistory(defs,[rows,missing]).tests[0].n,rows.length-3);
+});
+
+test('Event Study qualification reports the number of periods needed by the joint version',async()=>{
+  const {methodQualifications}=await import('./statistics/history.mjs');
+  const {eventJointTrainingPeriods}=await import('./statistics/event-study.mjs');
+  const definition={target:'coinbase:ETH/USD',calendar:'daily',frequency:'daily',unit:'USD',freshDays:8};
+  const rows=Array.from({length:136},(_,i)=>({period_start:base+i*DAY,period_end:base+(i+1)*DAY,value:i}));
+  const status=methodQualifications(definition,{status:'READY',issues:[],methods:[]},rows,rows.at(-1).period_end).methods.eventStudy;
+  assert.equal(status.status,'INSUFFICIENT_HISTORY');
+  assert.match(status.reason,new RegExp(String(eventJointTrainingPeriods)));
+});

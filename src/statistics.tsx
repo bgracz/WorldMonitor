@@ -184,6 +184,8 @@ type Trial={n:number;r?:number;p?:number;q?:number;first?:number;last?:number;re
 const pValue=(value:number)=>value.toLocaleString('pl-PL',{maximumSignificantDigits:4});
 const discoveryStatus:Record<string,string>={
   WAITING:'Oczekuje na przyszłe dane',HOLDOUT_SUPPORTED:'Współzmienność wsparta próbą poza treningiem',
+  OBSERVED:'Obserwacja',INVALIDATED:'Unieważnione',VALIDATION_PENDING:'Oczekuje na zamknięcie okna',
+  INSUFFICIENT_HISTORY:'Za krótka lub nieciągła historia',
   INCONCLUSIVE:'Nierozstrzygnięte',REJECTED:'Nie przeszło potwierdzenia',CURRENT:'Dowody aktualne',
   EVIDENCE_REVISED:'Późniejsze rewizje dowodów',EVIDENCE_UNAVAILABLE:'Dowody niedostępne',
   REVALIDATION_NEEDED:'Wymaga ponownej walidacji',DIRECTION_RETAINED:'Kierunek zachowany w monitoringu opisowym',

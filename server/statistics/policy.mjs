@@ -25,7 +25,7 @@ export function intelligenceFlags(env=process.env) {
 const entry=(target,source,metric,unit,currency,frequency,calendar,freshDays)=>({
   target,source,metric,unit,currency,frequency,calendar,freshDays
 });
-const fx=(base,source)=>entry('nbp:'+base+'/PLN',source,'fx-fixing','PLN/'+base,'PLN','daily','weekday',7);
+const fx=(base,source)=>entry('nbp:'+base+'/PLN',source,'fx-fixing','PLN/'+base,'PLN','daily','nbp-a',7);
 const index=(target,source)=>entry('fred:'+target,source,'index','index-point',null,'daily','weekday',7);
 const oil=(target,source)=>entry('fred:'+target,source,'spot-price','USD/bbl','USD','daily','weekday',12);
 const dx=(id,source,metric,unit,frequency,freshDays,currency=null)=>entry(

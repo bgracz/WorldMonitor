@@ -53,6 +53,14 @@ export function migrateCatalog(db){
       UNION ALL SELECT 'domain',coalesce(json_extract(configuration,'$.domain'),''),count(*) FROM si_catalog GROUP BY 2
       UNION ALL SELECT 'day',discovered/86400000,count(*) FROM si_catalog GROUP BY 2;
   `);
+  const repair=db.prepare(`UPDATE si_catalog SET configuration=json_set(configuration,'$.calendar','nbp-a'), due=0
+    WHERE series=? AND json_extract(configuration,'$.calendar') IS NOT 'nbp-a'`);
+  const ready=db.prepare("SELECT 1 FROM sqlite_schema WHERE name='si_state'").get();
+  const refresh=ready?db.prepare("UPDATE si_state SET revision=NULL,configuration=json_set(configuration,'$.calendar','nbp-a') WHERE series=?"):null;
+  for(const entry of catalog){
+    if(entry.calendar!=='nbp-a')continue;
+    if(repair.run(entry.id).changes)refresh?.run(entry.id);
+  }
 }
 
 // The caller commits facets in the same transaction as the profile.
@@ -84,7 +92,7 @@ export function seriesDefinition(values,entity){
   const market=def.frequency==='daily'&&(
     entity?.type==='MARKET_INSTRUMENT'||def.source==='US Treasury Fiscal Data');
   const continuous=def.metric==='daily-close'&&def.frequency==='daily'&&/^coinbase:[A-Z]{3}\/USD$/.test(def.target);
-  const calendar=continuous?'daily':market?(americanIndices.has(def.target)?'nyse':'market-unverified'):known?.calendar??(frequencies.has(def.frequency)?def.frequency:'irregular');
+  const calendar=continuous?'daily':known?.calendar==='nbp-a'?'nbp-a':market?(americanIndices.has(def.target)?'nyse':'market-unverified'):known?.calendar??(frequencies.has(def.frequency)?def.frequency:'irregular');
   const freshDays=known?.freshDays??({daily:8,weekly:21,monthly:65,quarterly:150,annual:550})[def.frequency]??8;
   return {...def,id,calendar,freshDays,semantic,name:entity?.name??def.metric,
     domain:entity?.namespace?.replace(/^dx:/,'')??'other',country:entity?.country??null,region:entity?.region??null};
