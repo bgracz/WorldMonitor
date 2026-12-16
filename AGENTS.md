@@ -87,3 +87,10 @@ Odbiór 16.12.2026. Przywracaj SQLite przez SQLite Backup API lub zweryfikowane 
 
 
 Completion v0.3.1.2 zachowuje jeden licznik alfa dla wszystkich profili i poprzedniego pakietu. STANDARD używa 113 dób do zamknięcia przyszłego okna, LONG-TERM 235 dób. SHORT-TERM pozostaje poza produkcyjnym planerem. Eksploracja historyczna oraz Event Studies nie rezerwują alfa i nie trafiają jako wyniki potwierdzone do grafu ani AI. Przy rollbacku do `e103494` lub `a22f1ba` ustaw `GP_ADVANCED_STATISTICS=0` i zachowaj bieżącą SQLite. [Odbiór Completion](docs/v0312-final-completion-report.md).
+
+W finalnym odbiorze v0.3.1.2 zachowuj pakiet 435b5fe jako punkt powrotu.
+Formalny zapis grafu i wykorzystanie wyników przez AI mają odrębne bramki.
+Ranga zdarzeń v3 i wartość F są diagnostyczne. Raportuj liczbę rzeczywistych
+rezerwacji po przesiewie i zakres ordinali, a nie licz przesiewów jako
+wykonanych testów. Datę NBP A zachowuj w precyzji dnia razem z
+rzeczywistym czasem pobrania i indeksacji. [Odbiór i procedura](docs/v0312-final-completion-report.md).

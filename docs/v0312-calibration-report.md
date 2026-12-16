@@ -106,3 +106,15 @@ Usunięto dyskretną barierę progu i zaliczono dokładnie określony dzienny sc
 Niezależna próba po integracji zachowała 238, 229 i 231 silnych efektów na 256 replik dziennych do indeksu 1 000 001. Umiarkowany efekt uzyskał 225, 225, 225, 224 i 215, a słaby 8, 4, 1, 0 i 0 na zadeklarowanych indeksach 2049, 4097, 10001, 100001 i 1000001. Dwie sezonowości przy silnym efekcie 226/256. Wariant krótkiego dnia 220, 220, 220, 214, 201. Wariant tygodniowy 188, 182, 179, 160, 133. Właściwe opóźnienie odzyskano we wszystkich przyjętych scenariuszach opóźnienia. Zmiana lag, znaku, wariancji, utrata efektu, luki, grube ogony pod nullem, wspólny trend i cykle w zadanych generatorach dały 0/256. Silne efekty z grubymi ogonami 102/256. Przy zewnętrznym czynniku nieobserwowanym lub błędnie zmierzonym współzmienność po dostępnych kontrolach wystąpiła w 224 i 233/256.
 
 W 192 strumieniach zadeklarowano po 2056 pozycji, a wspólne treningi wskazały 56 kandydatów. Przy wszystkich hipotezach zerowych wykonano 10 752 potwierdzenia, 0/192 strumieni miało fałszywą akceptację, 95% Wilson 0–1,96%. Strumienie mieszane 0 fałszywych akceptacji i 6903 prawdziwe, w tym 1356/1536 po indeksie 2048. Pierwszą próbę ukończono w 134,65 s i 177,30 MiB RSS, zestaw pozostałych scenariuszy w 49,69 s i 116,08 MiB RSS w Cloud. Pomiar warunkuje błędy względem zamrożonych treningów. Nie uogólnia gwarancji t na niestacjonarne procesy albo niegaussowskie, zależne błędy. Wyniki w rzeczywistych danych i decyzje wdrożeniowe zawiera [raport końcowy](v0312-final-acceptance-report.md).
+
+## Final Blocker Resolution
+
+Nowe, z góry ustalone ziarna oraz rzeczywista ścieżka katalogu, kwalifikacji,
+rejestru, zmiany profilu i powtórnego badania. Odtworzenie przez
+`node scripts/v0312-planner-calibration.mjs 4`,
+`node scripts/v0312-event-calibration.mjs` i
+`node scripts/v0312-completion-calibration.mjs robust-screen`.
+Pierwsze dwa polecenia generują wyniki odbioru, trzecie wyniki przesiewowe.
+Wyniki i przedziały są w [raporcie](v0312-final-completion-report.md).
+Liczby w zestawieniu wcześniejszych eksperymentów nie wchodzą do nowych
+mianowników. Nie dokonano ponownego strojenia po wynikach odbioru.

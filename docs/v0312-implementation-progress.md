@@ -66,6 +66,16 @@ Odbiór planera wykonał 768 oddzielnych strumieni SQLite z losowanymi treningam
 Naprawa NBP dopisuje datę publikacji tabeli A podczas bieżącej normalizacji
 i osobnego ograniczonego przebiegu, zachowując rzeczywisty moment indeksacji.
 Alerty w Discovery pokazują wyłącznie nadal weryfikowalne publikacje.
-Protokół w [dokumencie odbioru](v0312-blocker-protocol.md). Następny krok
-to pełna regresja, ponowienie migracji i pakiet z odbiorem Chromium oraz
-rollbackiem. Produkcja pozostaje na a22f1ba do osobnej decyzji.
+Kalendarz NBP rozpoznaje święta i brakujące sesje. Odbiór finalnego
+commita `a219092` zamknięty dla podstawy. 260 Node, 2 Python, TS,
+build, dwukrotna migracja, Chromium i trzy ścieżki rollbacku na kopii.
+Dokładne metryki, reprodukcja i odrębne bramki w [raporcie](v0312-final-completion-report.md).
+
+Kolejne uruchomienie wymaga potwierdzenia aktualnej rezerwy dysku i nowej
+zgody administratora. Następna czynność to preflight i spójna kopia.
+Na Mikrusie wolne miejsce nie wystarczało na pełne odtworzenie i przyjęty
+margines. Nie startować procedury bez autoryzowanej ścieżki odtworzenia.
+Jeżeli priorytetem są nadal prace metodologiczne, zacząć od osobnego
+projektu dla warunkowej heteroskedastyczności w Event Studies i strumieni
+z wieloma faktycznymi rezerwacjami. Nie powtarzać obecnego przesiewu
+bez zmiany hipotezy lub zakresu.

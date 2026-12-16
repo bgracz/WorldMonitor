@@ -1,12 +1,20 @@
 ## v0.3.1.2 · Final Blocker Resolution
 
-Zachować pakiet i commit `435b5fe` jako punkt powrotu. Produkcja `a22f1ba`.
-Przygotowano wspólny test diagnostyczny zdarzeń, wersjonowane daty publikacji
-NBP i alerty Discovery po kontroli dowodów. Formalne Event Studies pozostaje
-zablokowane przez zmienną wariancję i brak kwalifikowanych wydarzeń.
-Odbiór planera odtwarza rzeczywiste przydziały ordinali w izolowanej SQLite.
-Kolejna czynność to finalny pakiet, pełna regresja i kontrola rollbacku.
-[Protokół](docs/v0312-blocker-protocol.md) · [Checkpoint](docs/v0312-implementation-progress.md).
+Kod `a2190927bc822ca4855a8187eac965e1dcc7ea71` na
+`feature/statistical-calibration-v0312`. Pakiet i manifest w
+`/workspace/globalpulse-v0312-final-blockers`. Zachowano `435b5fe` jako
+punkt powrotu. Produkcja `a22f1ba`, bez przełączenia i płatnych prób AI.
+**CONDITIONAL GO** dla podstawy i osobno trybu obserwacyjnego ciągłych
+dób UTC STANDARD/LONG-TERM. Testy 260 Node, 2 Python, TS, build,
+Chromium 1440 × 900 oraz 390 × 844, dwie migracje i rollback do
+`a22f1ba`, `e103494`, `435b5fe`. Projekcja 761 realnych kursów NBP
+potwierdziła precyzję dnia, zachowanie znaczników pobrania oraz trzy
+pary eksploracyjne. Nie przybyło formalnych par PIT. Przy zdarzeniach
+zmienna wariancja i brak danych kwalifikowanych blokują formalną
+aktywację. Przed osobną decyzją administratora wykonać preflight
+dysku, zapewnić przestrzeń na spójną kopię oraz potwierdzić realną
+presję cgroup. Podstawa startuje z rozszerzonymi flagami na 0.
+[Raport i manifest](docs/v0312-final-completion-report.md) · [Protokół](docs/v0312-blocker-protocol.md).
 
 ## v0.3.1.2 · Final Completion
 

@@ -348,3 +348,9 @@ W odbiorze 16.12.2026 zintegrowano prospektywny dzienny rejestr PIT. Pakiet pods
 
 
 Odbiór Completion dodał STANDARD, wersjonowaną ponowną walidację, opisową eksplorację kalendarzy i niezależne bramki grafu, AI oraz Event Studies. Kolejne kroki to etapowa obserwacja dzienna i ponowna ocena zasobów. Metod przyczynowych nie aktywujemy na podstawie współzmienności. [Final Completion](v0312-final-completion-report.md).
+
+Rewizja v0.3.1.2 kończy zakres opisowy o fixing NBP według jego
+kalendarza publikacji. Dzienny Statistical Discovery ma osobną bramkę
+obserwacyjną. Formalne Event Studies, formalne korelacje tygodniowe oraz
+publikacja nowych wyników dla AI wymagają odrębnego odbioru. v0.3.2
+pozostaje etapem po ocenie wiarygodności i stabilności. [Raport](v0312-final-completion-report.md).

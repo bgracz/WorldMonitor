@@ -52,3 +52,29 @@ Na nowym ziarnie badamy pełne strumienie po 2048 pozycji z zamrożonymi trening
 SHORT-TERM to 96 pełnych dni treningu, osiem odstępu od jego końca, 60 walidacji i siedem rezerwy na publikację. STANDARD używa 144 i 100 dni przy tym samym odstępie. Ostatni pomiar treningu kończy się dwie doby przed rejestracją. Terminy od rejestracji wynoszą 73, 113 i 235 dni dla odpowiednio SHORT-TERM, STANDARD i LONG-TERM. Minima zachowują dobór opóźnienia wyłącznie w treningu. Profil jest ustalony dla badania przed odczytem walidacji, bez automatycznego wyboru profilu po wyniku. Każde badanie przechodzące przesiew pobiera kolejny ordinal wspólnego rejestru dla wszystkich profili. Rezerwacja już wydana pozostaje rozliczona także przy luce, rewizji, odrzuceniu i archiwizacji.
 
 Niezależna próba przy nowym ziarnie obejmuje 256 replik na profil i scenariusz, silne efekty z dolną granicą Wilsona 80% przy 2049. indeksie, raport mocy umiarkowanej i słabej, wspólne cykle, dryf, niezależne AR(1) i grube ogony. Próba strumieniowa losuje odrębne walidacje dla 192 przebiegów po 2056 przesiewach. Wynik przesiewu, który w aplikacji nie tworzy badania, nie zwiększa ordinal w próbie. Mieszanina profili zostaje zadeklarowana przed losowaniem, a górny limit Wilsona dla FWER pozostaje 7,5%. Warunkowa poprawność p jest konieczna do formalnej gwarancji. EXPLORATORY nie wydaje p ani nie używa rejestru istotności.
+
+## Zdarzenia v3 i kalendarz NBP
+
+W zdarzeniach `daily-benchmark-joint-v3` wspólny model OLS estymuje
+zwrot aktywa względem z góry wybranego benchmarku. Trzy kontrasty
+skumulowanych zwrotów 1, 3 i 5 dni są zagnieżdżone. Ich przestrzeń
+rozpinają niezależne konstrukcyjnie przyrosty dni 1, 2–3 i 4–5.
+Macierz błędu prognozy zawiera część $C C^T$ oraz wkład niepewności
+parametrów $C X_{out}(X_{train}^T X_{train})^{-1}X_{out}^T C^T$.
+Rozkład $F_{3,58}$ ma zastosowanie przy niezależnych, gaussowskich
+i homoskedastycznych innowacjach względem egzogenicznego benchmarku.
+Pomocnicza ranga maksimum porównuje te same okna w maksymalnie 48
+rozłącznych blokach bez nakładających się wiarygodnie datowanych zdarzeń.
+Rozdzielczość jest technicznie wystarczająca wewnątrz jednego zdarzenia,
+jednak wymienność bloków i ważność p pozostają warunkowe.
+Oba wskazania służą wyłącznie diagnostyce. Przejście veto nie pozwala
+formalnie opublikować efektu ani przydzielić mu p z gwarancją dla
+strumienia. [Wyniki odbioru](v0312-final-completion-report.md)
+
+Dla tabeli NBP A `EffectiveDate` oznacza dzień publikacji. W bazie
+zapis ma precyzję `publication-date` i nie skraca czasu dostępności przed
+pobraniem i indeksacją. Kalendarz opisowy uwzględnia polskie święta w
+latach 2025–2027. Poza zakresem zwraca nieznany stan. Szeregi dopasowuje
+się po identycznych sesjach, bez interpolacji brakującego fixingu.
+Formalna procedura utrzymuje odrębny zakres ciągłych dób UTC.
+[Dokumentacja API NBP](https://api.nbp.pl/en.html)

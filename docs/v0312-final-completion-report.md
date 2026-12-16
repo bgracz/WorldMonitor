@@ -1,6 +1,72 @@
 # GlobalPulse v0.3.1.2 · domknięcie wydania 16.12.2026
 
-**CONDITIONAL GO dla podstawy i osobno dla dziennego STANDARD w trybie obserwacyjnym.** Pakiet `435b5fe95587eb6af63a235e20563a0bb68cfc07` na `feature/statistical-calibration-v0312`. Pakiet `e103494689e914cf8d06210319fedc57bdebfdcb` jest punktem awaryjnym. Produkcja pozostaje na `a22f1ba939b3d6c9af095da3085e78ecc09864d7`. Wdrożenie i aktywacja wymagają decyzji administratora po aktualnym preflighcie.
+## Final Blocker Resolution · 16.12.2026
+
+**CONDITIONAL GO dla podstawy, EXPLORATORY i osobno dla dziennego STANDARD/LONG-TERM w trybie obserwacyjnym.** Nowy pakiet `a2190927bc822ca4855a8187eac965e1dcc7ea71`. Punkt powrotu z poprzedniego odbioru `435b5fe95587eb6af63a235e20563a0bb68cfc07` pozostaje odtwarzalny. Produkcja nadal na `a22f1ba939b3d6c9af095da3085e78ecc09864d7`. Wdrożenie wymaga decyzji administratora. Poniżej zakres nowego odbioru, a dalej pomiary checkpointu z wcześniejszej sesji.
+
+| Moduł | Stan przed | Wykonane poprawki | Wyniki odbioru | Gotowość kodu | Gotowość aktywacji | Pozostały warunek |
+| --- | --- | --- | --- | --- | --- | --- |
+| Podstawa | CONDITIONAL GO | Zawężenie odczytów, korekta profili, diagnoza zdarzeń | 260 Node, 2 Python, TS i build | CONDITIONAL GO | CONDITIONAL GO | C |
+| EXPLORATORY | Bez właściwego kalendarza NBP | Święta, dni publikacji i jednorazowa aktualizacja 3 definicji | 3 dodatkowe pary, 252–253 wspólne zmiany | GO | CONDITIONAL GO | C |
+| SHORT-TERM | Wąska moc przy cyklach i grubych ogonach | Porównanie zamrożonej winsoryzacji z metodą bazową | Dwie sezonowości 72/96 w obu wariantach | Kod eksperymentalny | NO GO | A · niezaliczona moc i brak prawidłowej kalibracji transformacji |
+| STANDARD | Dzienny tryb obserwacyjny | Niezależny test rzeczywistego planera i jego kolejności rezerwacji | Brak fałszywych akceptacji w tym zbiorze. Brak mocy przy zmiennej sezonowości | CONDITIONAL GO | CONDITIONAL GO · tylko obserwacja | B · dowody z przyszłego okna, C |
+| LONG-TERM | Dzienny tryb obserwacyjny | Treningi losowane niezależnie, próby kolejnych badań | Zachowany profil i okna. Brak fałszywych akceptacji w nowym odbiorze | CONDITIONAL GO | CONDITIONAL GO · tylko obserwacja | B · dowody z przyszłego okna, C |
+| Odporna korelacja | Test t i veto | Rozpoznano główne powody odmów, przetestowano alternatywę z progami zamrożonymi na treningu | Grube ogony STANDARD 60/96 → 79/96. Wynik przesiewowy | Kod eksperymentalny | NO GO | A · brak potwierdzenia rozkładu statystyki po transformacji, zmienne cykle |
+| Tygodniowy formalny | 188/256 w poprzednim niezależnym odbiorze | Porównano długości 52/48 i z góry ustalone przesunięcie 0 | 76/96 w obu wariantach przy zachowanym progu | Eksperymentalny | NO GO | A · moc poniżej wymaganego minimum |
+| Kalendarze finansowe | NYSE działał opisowo, fixing NBP trafiał do niezweryfikowanego kalendarza | NBP A 2025–27. Dopasowanie tych samych sesji, różnic logarytmicznych i zweryfikowanych luk | Brak luk w 3 rzeczywistych seriach. Test świąt i brakującego fixingu | GO opisowo | CONDITIONAL GO opisowo | A · formalna kalibracja sesji, B · potwierdzone kalendarze pozostałych dostawców |
+| PIT | 100 historycznych prób odmówionych | NBP `EffectiveDate` z precyzją dnia, odrębny kursor i rzeczywista indeksacja | 761 zachowanych odczytów z nową, odtwarzalną datą, 0 nowych formalnych par | GO w zakresie NBP | CONDITIONAL GO | B · autentyczne wersje źródeł i capture sprzed historycznego cutoff, C |
+| Rejestr | Trwałe badania i ordinal | Odbiór przez docelowy katalog, profile i planowanie | 448 powtórnych badań w próbach mieszanych. Testy restartu, współbieżności i rollbacku | GO | CONDITIONAL GO | C |
+| Event Studies | Dyskretna podłoga 3/49 | Wspólne placebo 1/49, ciągły test F w diagnostyce, ograniczony odczyt dowodów | Szok wariancji nadal daje fałszywe akceptacje. Brak kwalifikowanych wydarzeń Coinbase | GO obserwacyjnie | INSUFFICIENT EVIDENCE obserwacyjnie, NO GO formalnie | A · zmienna wariancja i wielokrotność między zdarzeniami, B · kwalifikowany benchmark i dowody |
+| Knowledge Graph | Bramki i wygaszanie | Zachowano ścieżkę, odczyt dowodów obcięty do okien | Próby z zablokowaną publikacją, aktywną krawędzią i cofnięciem po rewizji | GO technicznie | NO GO na obecnym materiale | B · rzeczywista stabilna walidacja, C |
+| AI | Zabezpieczona integracja | Zachowano osobną flagę i kontrolę aktualności | Reasoning Packet i briefing na atrapach, rewizja natychmiast odcina dowód | GO technicznie | NO GO na obecnym materiale | B · publikacja i odbiór rzeczywistych dowodów, C |
+| Alerty | Brak alertów dla współzmienności | Discovery pokazuje wyłącznie bieżące zwalidowane publikacje. Deduplikacja pary, maks. jeden na dzień UTC, maks. trzy z siedmiu dni | Test widoczności, wygaszenia, wyłączenia flagi i cofnięcia po rewizji | GO technicznie | Zależnie od publikacji | B, C |
+| Zasoby | Wysoki przyrost `memory.high` | Zawężono zakres SQL i skan NBP do 16 pozycji na cykl | Cloud, benchmark i odczyty Mikrusa poniżej | CONDITIONAL GO | CONDITIONAL GO | C · odbiór rozgrzanej produkcji |
+| Migracje | Addytywny schemat rejestru | Celowana korekta istniejącej konfiguracji NBP, bez nowych tabel | Dwukrotna migracja, integralność, FK, zachowanie decyzji | GO na kopii | CONDITIONAL GO | C |
+| Rollback | Punkty powrotu przy aktualnej bazie | Dodatkowo próba do `435b5fe` | Archiwum pozostaje na miejscu, zachowano aktualną bazę testową | GO na kopii | CONDITIONAL GO | C |
+
+### Kalibracja i odczyty rzeczywiste
+
+- **Planner.** Katalog i rzeczywisty harmonogram SQLite wykonały 384 strumienie zerowe oraz 384 mieszane. 26 492 i 25 621 przesiewów doprowadziło odpowiednio do 9 i 901 rezerwacji. W obu grupach 0/384 strumieni miało fałszywą akceptację, z górną granicą Wilsona 0,99% dla każdej zrównoważonej mieszaniny. Po przesiewie maksymalny ordinal wyniósł **4**, więc wynik nie rozstrzyga zachowania po tysiącach rzeczywistych rezerwacji. Podstawienie późnych indeksów dotyczy wyłącznie analizy czułości obliczeń już zarezerwowanych. W strumieniach mieszanych 528/768 stabilnych efektów miało potwierdzenie. Przy zmiennych cyklach moc wyniosła 0/128, przy grubych ogonach 81/128, a dla danych gaussowskich 119/128. Po zmianie reżimu odbiór prawidłowo odmówił potwierdzenia. Zużycie w Cloud około 519 s CPU i 911 MiB szczytowej pamięci dla czterech równoległych wątków roboczych Node.
+- **Event Studies.** Maksimum reakcji obejmuje trzy horyzonty w tych samych blokach. Podłoga diagnostycznej rangi to 1/49 zamiast 3/49. Ciągły test F porównano ze SciPy również przy p rzędu 10⁻¹⁰⁷. Przy zmianie wariancji dał 270/384 nominalnych fałszywych akceptacji i 161/384 po veto. Przy progu pierwszego ordinalu pozostały 152/384, a przy ordinalu 2049 pozostało 15/384. Przy grubych ogonach i pierwszym ordinalu pozostały 23/384. Silny efekt IID po veto osiągnął 382/384 przy pierwszym ordinalu, 292/384 przy 2049 i 250/384 przy 10 001. Formalna aktywacja odpada. Bounded replay kwalifikacji za 60 dni wykazał zero dokładnych oficjalnych zdarzeń dla ETH, SOL, XRP i ADA zarówno w archiwum, jak i w bieżącym odczycie metryk. W archiwum także zero dla S&P 500, Brent i WTI. Nie dopasowywano benchmarków do wyniku. [Protokół](v0312-blocker-protocol.md)
+- **PIT.** Mikrus zwrócił 767 zachowanych surowych kursów NBP, wszystkie trzy bieżące serie miały 0 zapisanych dat publikacji. Ze zweryfikowanej wcześniejszej kopii `pre-v031-acceptance` wyprowadzono jedynie projekcję 761 oficjalnych kursów, 43 288 B. Porównanie po wznowieniach zachowało 761 poprzednich wersji i nadało wszystkim nowym wpisom datę publikacji z właściwą precyzją i ich oryginalny czas pobrania. Po odtworzeniu przyrost SQLite 7 720 960 B, szczytowe RSS 81,82 MiB, około 1,15 s CPU w Cloud. Kwalifikacja opisowa wykazała po 254 okresy dla EUR i USD oraz 253 dla CHF, bez luk w zweryfikowanym kalendarzu. Nie przybyło formalnie kwalifikowanych par. Pierwsze zobaczenie danych przy retrospektywnym cutoff nadal musi wynikać z zachowanego archiwum, a nie z pola daty publikacji. [Dokumentacja NBP](https://api.nbp.pl/en.html)
+- **Mikrus.** O 12:48 CET PID 3115103, zero restartów i OOM, cgroup 352,07 MiB, MemAvailable 454 MiB i brak swap. Limity 448/512 MiB i 70% CPU. `memory.high` wzrosło od 24 101 o 12:36 do 26 174. SQLite 952 627 200 B, WAL 1 582 112 B, SHM 65 536 B. Wolne 2 473 488 384 B. Przy odtworzeniu archiwum 847 523 840 B pozostałoby około 1550,64 MiB jeszcze przed zapisem. To za mało na margines 64 MiB ponad rezerwę 1500 MiB i dalsze operacje. Użyto projekcji małego zakresu i wcześniejszego pełnego odbioru. Na VPS nie utworzono dodatkowych artefaktów do usunięcia. Produkcja działała przez cały odbiór na poprzednim wydaniu.
+
+### Aktywacja i zamknięcie etapu
+
+Przy osobnej zgodzie najpierw podstawa i EXPLORATORY. Ustawienia `GP_ADVANCED_STATISTICS=0`, `GP_EVENT_STUDIES=0`, `GP_STATISTICAL_PUBLICATION=0`, `GP_AI_STATISTICAL_EVIDENCE=0`. Po pozytywnym odbiorze rozgrzanego workera można rozważyć `GP_ADVANCED_STATISTICS=1` i `GP_STATISTICAL_PROFILE=STANDARD`. Pozostałe rozszerzone flagi pozostają wyłączone. Bramki wyników wymagają kierunku utrzymanego poza treningiem, właściwego przydziału alfa i ponownej weryfikacji dokładnie tych samych dowodów. Puste wyniki nie uruchamiają dodatkowych analiz AI.
+
+Próba Chromium na rozpakowanym pakiecie objęła 1440 × 900 i 390 × 844,
+czterech klientów i po 40 wywołań trasy w każdym wymiarze. Sprawdzono
+autoryzację, eksplorację, wykres pary, widok Event Studies oraz alert
+z syntetycznej zwalidowanej publikacji. P95 Discovery wyniósł 2,38–3,81 ms,
+pary 21,94–25,40 ms, eksploracji 19,87–20,79 ms, a Event Studies 17,45–17,85 ms.
+RSS usługi na końcu wyniósł 158,79 MiB. To krótka próba Cloud na danych
+testowych. Nie wykonano testu rozgrzanej produkcji z nowym pakietem.
+
+Uruchomiono dwie migracje z kontrolą zachowania zakresu danych testowych,
+schematu, FK i integralności. Powrót do `a22f1ba`, `e103494` i `435b5fe`
+działał na tej samej bazie testowej z wyłączonymi rozszerzonymi flagami.
+Ledger testowy pozostał pusty, a badanie, publikacja i rekord zdarzenia
+zostały zachowane. Zachowanie 153 rzeczywistych wpisów nadal opiera się
+na wcześniejszym pełnym odbiorze archiwum. Najnowsza próba danych
+rzeczywistych ograniczyła się do projekcji NBP.
+
+Przed przełączeniem zweryfikować manifest, wersję, integralny backup, rezerwę co najmniej 1500 MiB z marginesem, RSS, przyrost `memory.high`, PSI, kolejki i API po rozgrzaniu. Gdy problem ogranicza się do Discovery, wyłączyć jego flagę. Przy przerwaniu rollout powrócić do manifestowanego katalogu i konfiguracji, pozostawić aktualną SQLite. Wyłączyć rozszerzone flagi na czas rollbacku. Przywracać stare dane wyłącznie po stwierdzeniu uszkodzenia. Przy powrocie do wcześniejszego wydania nie uruchamiać starszego planera równolegle. Kontrole po 24 h, 72 h i 7 dniach obejmują API, wykresy kwalifikacji, źródła, ledgera, liczniki Guard, bazę i poprawność rezerwacji.
+
+Można zamknąć zakres użytkowy v0.3.1 po odbiorze podstawy i obserwacji. Nie można uznać za zamknięty pełnego zakresu formalnego. Gotowość v0.3.2 zależy od rzeczywistych, wiarygodnych badań i osobnej kalibracji wnioskowania przyczynowego.
+
+### Manifest finalnego kandydata
+
+`globalpulse-a2190927bc822ca4855a8187eac965e1dcc7ea71.tgz` · 608 363 B.
+SHA-256 `966f56be3c9ce6264fe5e1a3259b63bbf22f6e6f17eebe195ded673f8fa35272`.
+Ścieżka robocza `/workspace/globalpulse-v0312-final-blockers`.
+Pakiet zbudowany z dokładnego commita, bez danych i poświadczeń.
+Wymaga zależności z lockfile i zatwierdzonego katalogu referencyjnego.
+Późniejszy commit na gałęzi zawiera dokumentację odbioru.
+
+## Wcześniejszy checkpoint Completion
+
+Wcześniejszy werdykt **CONDITIONAL GO dla podstawy i osobno dla dziennego STANDARD w trybie obserwacyjnym.** Pakiet `435b5fe95587eb6af63a235e20563a0bb68cfc07` na `feature/statistical-calibration-v0312`. Pakiet `e103494689e914cf8d06210319fedc57bdebfdcb` jest punktem awaryjnym. Produkcja pozostaje na `a22f1ba939b3d6c9af095da3085e78ecc09864d7`. Wdrożenie i aktywacja wymagają decyzji administratora po aktualnym preflighcie.
 
 ## Co się zmieniło
 
