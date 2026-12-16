@@ -1,3 +1,40 @@
+## Produkcja · v0.3.1.1 — Statistical Foundation
+
+Wdrożenie 16.12.2026 o 17:53:31 CET. Kod
+`9cd1cc8089d9a7d1f8c7d771fc5c8815dd851a92` na
+`feature/statistical-calibration-v0312`, poprzednie działające wydanie
+`a22f1ba`, punkt powrotu z odbioru `435b5fe`. HTTPS 200 i chronione
+endpointy 401, test ledgera i kopii SQLite przeszły. 262 Node, 2 Python,
+TypeScript i build. Brak płatnych prób. Limity 448/512 MiB i CPU 70%.
+
+Statystyki opisowe, EXPLORATORY, dynamiczny katalog i istniejące
+briefingi są aktywne. Advanced Statistics, Event Studies, publikacja
+statystyczna i nowe dowody AI mają wartość 0. LONG-TERM pozostaje
+wyłączony z uwagi na presję zasobów po starcie. Buenos Aires Herald
+i The Conversation Global pobrały odpowiednio 10 i 48 wpisów na
+produkcji. Usunięto 16 kanałów, głównie powielające wydania językowe
+i część pokrywających się kanałów ogólnych. Dane instytucjonalne bez zmian.
+
+Kopia, oryginalne ustawienia, manifest i przełącznik znajdują się w
+`/opt/globalpulse/pre-foundation-20261216`. Zwykły rollback wykonuje
+`bash switch.sh 9cd1cc8089d9a7d1f8c7d771fc5c8815dd851a92 rollback`
+w tym katalogu i zachowuje bieżącą SQLite. Starszy backup
+`pre-quality-v030` zachowano w formie gzip z identycznym SHA-256 po
+rozpakowaniu. Po wdrożeniu usunięto cztery odtwarzalne stare wydania
+oraz zbędne sidecary tego archiwum. Odzyskano około 532 MiB łącznie
+z kompresją. Po utworzeniu świeżego backupu i sprzątaniu było 1942 MiB
+wolnego miejsca. [Roadmapa](docs/knowledge.md#zatwierdzona-roadmapa).
+
+Szybki audyt o 17:46 CET wykazał 0 restartów i OOM, cgroup 409 MiB
+oraz memory.high 34 806. KG miał 188 323 encje, 247 087 relacji
+i 132 258 obserwacji, a kolejki KG i DX miały po 0. Ledger grudnia
+0,07945533 USD na 156 prób, bez niezamkniętych kosztów, zachowany
+po wdrożeniu. Ostatni wieczorny briefing był częściowy, a poranny
+deterministyczny. Otwarte problemy źródeł to m.in. Climate Home 403,
+FRED CSV, GDELT i ENTSO-E bez udanego pobrania. Po przełączeniu
+kolejka KG chwilowo wzrosła do 118, a o 17:55:37 wróciła do 0.
+Monitoring LONG-TERM wymaga oddzielnego okna stabilnych zasobów.
+
 ## v0.3.1.2 · Statistical Closure & Feature Freeze
 
 Sprawdzony kod `d079ac7c7d3654fcdab257b1c1f8d1b31389e661`,
