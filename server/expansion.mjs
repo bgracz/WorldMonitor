@@ -1,3 +1,4 @@
+import {freight,hubFallback} from './maritime-sources.mjs';
 import {portWatchPage} from './data/portwatch.mjs';
 import {nvdPage,nvdRequest} from './nvd.mjs';
 import { countries, features, weatherPoints } from './reference.mjs';
@@ -191,6 +192,7 @@ export function expansion({value,array,text,fred,nbp,coinbase}) {
     CPIAUCSL:'USA · CPI',PCOPPUSDM:'Miedź USD/t',PWHEAMTUSDM:'Pszenica USD/t',DCOILBRENTEU:'Ropa Brent · USD/bbl (EIA)',
     IPG2211A2N:'USA · Produkcja energii elektrycznej'
   })) if(code!=='DCOILBRENTEU') catalog.push(pair('f-'+code.toLowerCase(),'FRED · '+name,240,fred(code,name),'FRED','delayed'));
+  for(const {id,symbol} of freight)catalog.push(pair('f-'+id.toLowerCase(),'FRED · '+symbol,1440,fred(id,symbol,730),'FRED','delayed'));
   if (process.env.GP_FIRMS_KEY) catalog.push(pair('firms','NASA FIRMS · VIIRS',60,()=>firms(value),'NASA FIRMS'));
   return catalog;
 }
@@ -251,22 +253,32 @@ async function firms(value) {
   }))};
 }
 
-async function portWatch(value) {
+const chokeMeta=['portid','portname','lat','lon','ISO3','pageid'];
+const chokeData=['date','portid','n_total'];
+async function chokeRows(value) {
   const base='https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/';
   const query=(service,params)=>value(base+service+'/FeatureServer/0/query?'+new URLSearchParams({f:'json',returnGeometry:'false',...params}))().then(portWatchPage);
   const latest=await query('Daily_Chokepoints_Data',{where:'1=1',outFields:'date',orderByFields:'date DESC',resultRecordCount:'1'});
-  const chokes=await query('PortWatch_chokepoints_database',{where:'1=1',outFields:'portid,portname,lat,lon,ISO3,pageid'});
+  const chokes=await query('PortWatch_chokepoints_database',{where:'1=1',outFields:chokeMeta.join(',')});
   const date=latest.features?.[0]?.attributes?.date;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Brak daty tranzytów IMF PortWatch');
-  const flows=await query('Daily_Chokepoints_Data',{where:"date = DATE '"+date+"'",outFields:'date,portid,n_total',resultRecordCount:'500'});
+  const flows=await query('Daily_Chokepoints_Data',{where:"date = DATE '"+date+"'",outFields:chokeData.join(','),resultRecordCount:'500'});
   if(!chokes.features?.length||!flows.features?.length||chokes.exceededTransferLimit||flows.exceededTransferLimit)throw Error('Niekompletny zbiór IMF PortWatch');
-  const reports=Map.groupBy(flows.features.map(x=>x.attributes),x=>x.portid);
-  return {snapshots:chokes.features.flatMap(({attributes:x})=>{
+  return {refs:chokes.features.map(x=>x.attributes),rows:flows.features.map(x=>x.attributes),date};
+}
+async function portWatch(value) {
+  let exported=false;
+  const {refs,rows,date}=await chokeRows(value).catch(error=>{
+    exported=true;
+    return hubFallback(value,'PortWatch_chokepoints_database','Daily_Chokepoints_Data',chokeMeta,chokeData,error);
+  });
+  const reports=Map.groupBy(rows,x=>x.portid);
+  return {snapshots:refs.flatMap(x=>{
     const report=reports.get(x.portid)?.[0];
     if (!report||report.date!==date||reports.get(x.portid).length!==1||!Number.isFinite(report.n_total)||report.n_total<0) return [];
     return [{layer:'chokepoints',title:x.portname,lat:x.lat,lon:x.lon,country:iso3.get(x.ISO3),
       value:report.n_total,ts:Date.parse(report.date),
-      detail:report.date+' · '+report.n_total+' przejść wg IMF PortWatch',
+      detail:report.date+' · '+report.n_total+' przejść wg IMF PortWatch'+(exported?' · CSV Hub':''),
       url:'https://portwatch.imf.org/',expires:3*day}];
   })};
 }

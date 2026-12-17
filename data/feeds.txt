@@ -8,7 +8,6 @@ bbcasia|BBC Asia|GB|world|en|https://feeds.bbci.co.uk/news/world/asia/rss.xml
 bbcmideast|BBC Middle East|GB|geo|en|https://feeds.bbci.co.uk/news/world/middle_east/rss.xml
 bbclatam|BBC Latin America|GB|world|en|https://feeds.bbci.co.uk/news/world/latin_america/rss.xml
 bbcna|BBC US & Canada|GB|world|en|https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml
-bbcua|BBC Україна|GB|europe|uk|https://feeds.bbci.co.uk/ukrainian/rss.xml
 guardianworld|Guardian World|GB|world|en|https://www.theguardian.com/world/rss
 guardianeurope|Guardian Europe|GB|europe|en|https://www.theguardian.com/world/europe-news/rss
 guardianaus|Guardian Australia|GB|world|en|https://www.theguardian.com/australia-news/rss
@@ -19,31 +18,12 @@ guardianscience|Guardian Science|GB|science|en|https://www.theguardian.com/scien
 guardianenergy|Guardian Energy|GB|energy|en|https://www.theguardian.com/environment/energy/rss
 aljazeera|Al Jazeera|QA|world|en|https://www.aljazeera.com/xml/rss/all.xml
 france24en|France 24 English|FR|world|en|https://www.france24.com/en/rss
-rfi|RFI Afrique|FR|world|fr|https://www.rfi.fr/fr/afrique/rss
-rfiuk|RFI Українською|FR|europe|uk|https://www.rfi.fr/uk/rss
 dw|DW English|DE|world|en|https://rss.dw.com/rdf/rss-en-all
-tagesschau|Tagesschau|DE|europe|de|https://www.tagesschau.de/xml/rss2/
-lemonde|Le Monde|FR|europe|fr|https://www.lemonde.fr/rss/une.xml
-lemondemond|Le Monde International|FR|world|fr|https://www.lemonde.fr/international/rss_full.xml
-elpais|El País Internacional|ES|world|es|https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/internacional/portada
-ansa|ANSA Ultima Ora|IT|europe|it|https://www.ansa.it/sito/ansait_rss.xml
 euronews|Euronews|FR|europe|en|https://www.euronews.com/rss
 politico|Politico Europe|BE|politics|en|https://www.politico.eu/feed/
-ct24|ČT24|CZ|europe|cs|https://ct24.ceskatelevize.cz/rss/hlavni-zpravy
-dennik|Denník N|SK|europe|sk|https://dennikn.sk/feed/
-telex|Telex|HU|europe|hu|https://telex.hu/rss
 baltic|Baltic News Network|LV|europe|en|https://bnn-news.com/feed
 ukrpravda|Ukrainska Pravda|UA|geo|en|https://www.pravda.com.ua/eng/rss/
 err|ERR Estonia|EE|europe|en|https://news.err.ee/rss
-rmfworld|RMF24 Świat|PL|world|pl|https://www.rmf24.pl/fakty/swiat/feed
-rmfbiz|RMF24 Ekonomia|PL|economy|pl|https://www.rmf24.pl/ekonomia/feed
-gazeta|Gazeta.pl Wiadomości|PL|poland|pl|https://wiadomosci.gazeta.pl/pub/rss/wiadomosci.htm
-interia|Interia Wydarzenia|PL|poland|pl|https://wydarzenia.interia.pl/feed
-onet|Onet Wiadomości|PL|poland|pl|https://wiadomosci.onet.pl/.feed
-wp|WP Wiadomości|PL|poland|pl|https://wiadomosci.wp.pl/rss.xml
-bankier|Bankier|PL|finance|pl|https://www.bankier.pl/rss/wiadomosci.xml
-niebezpiecznik|Niebezpiecznik|PL|cyber|pl|https://feeds.feedburner.com/niebezpiecznik/
-defence24|Defence24|PL|security|pl|https://defence24.pl/rss
 npr|NPR World|US|world|en|https://feeds.npr.org/1004/rss.xml
 nprbiz|NPR Business|US|economy|en|https://feeds.npr.org/1006/rss.xml
 nprhealth|NPR Health|US|health|en|https://feeds.npr.org/1128/rss.xml
@@ -57,10 +37,6 @@ cbccanada|CBC Canada|CA|world|en|https://www.cbc.ca/webfeed/rss/rss-canada
 globalnews|Global News Canada|CA|world|en|https://globalnews.ca/feed/
 mexnews|Mexico News Daily|MX|world|en|https://mexiconewsdaily.com/feed/
 mercopress|MercoPress|UY|world|en|https://en.mercopress.com/rss/
-agbrasil|Agência Brasil|BR|world|pt|https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml
-lanacion|La Nación|AR|world|es|https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml
-latercera|La Tercera|CL|world|es|https://www.latercera.com/arc/outboundfeeds/rss/?outputType=xml
-elcomercio|El Comercio Perú|PE|world|es|https://elcomercio.pe/arcio/rss/
 jpost|Jerusalem Post|IL|geo|en|https://www.jpost.com/rss/rssfeedsheadlines.aspx
 arabnews|Arab News|SA|world|en|https://www.arabnews.com/rss.xml
 dailynews|Daily News Egypt|EG|world|en|https://dailynewsegypt.com/feed/

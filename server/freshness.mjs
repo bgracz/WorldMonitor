@@ -39,7 +39,7 @@ export function latestDay(rows){
 }
 
 export function marketPolicy(source,symbol){
-  if(/^f-(?:pcoppusd|pwheamt|cpiauc|unrate|ipg221)/i.test(source))return {cadence:30*day,policy:'publication'};
+  if(/^f-(?:pcoppusd|pwheamt|cpiauc|unrate|ipg221|pcu483|tsifrght)/i.test(source))return {cadence:30*day,policy:'publication'};
   const index=/S&P|Nasdaq|Dow Jones|VIX/i.test(symbol);
   return {cadence:day,policy:index?'market-close':/^coin|bitcoin/.test(source)?'daily-close':'publication'};
 }

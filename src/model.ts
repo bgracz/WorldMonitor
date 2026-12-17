@@ -29,9 +29,9 @@ export type Dashboard = {
 };
 export const layers:Category[]=['geo','conflict','earthquake','fire','flood','volcano','disaster','storm'];
 export const sections = {
-  news:['world','europe','poland','geo','economy','tech','security','science','ai','conflict','politics','finance','energy','climate','health','transport','aviation','maritime','trade','humanitarian','space','cyber','advisory'],
+  news:['world','europe','poland','geo','economy','tech','security','science','ai','conflict','politics','finance','energy','climate','health','transport','maritime','trade','humanitarian','space','cyber','advisory'],
   geo:['geo','conflict','security','advisory','politics','humanitarian'],
-  natural:['earthquake','fire','flood','volcano','disaster','storm','tsunami','warning','temperature','cyclone','drought','landslide','snow'],
+  natural:['aviation','earthquake','fire','flood','volcano','disaster','storm','tsunami','warning','temperature','cyclone','drought','landslide','snow'],
   tech:['tech','ai','science','security','cyber','space'],
   cyber:['cyber','security'],
   energy:['energy','economy','trade'],

@@ -107,3 +107,8 @@ Interfejs i analizy pozostają po polsku.
 - v0.3.3 — Adaptive Intelligence
 - v0.3.4 — Global Risk Intelligence
 - Kompleksowy audyt przed v0.4 — Autonomous Research Platform
+
+Panel Łańcuch dostaw zachowuje identyfikator `maritime`. Fallback Hub musi
+potwierdzić kompletność jednej doby. Surowe wiadomości AIS pozostają w RAM.
+Klasyfikacja języka i filtr widoków nie usuwają rekordów historycznych.
+Konfigurację i semantykę jednostek opisuje `docs/supply-chain.md`.

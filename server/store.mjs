@@ -1,3 +1,4 @@
+import {englishArticle} from './news-language.mjs';
 import {portLayers,latestDay} from './freshness.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
@@ -31,6 +32,7 @@ export function openStore(path) {
   const limit=setting('GP_EVENT_LIMIT',dataRetention.eventLimit,100,dataRetention.eventLimit);
   const minFree=thresholds.minFree;
   const db=new DatabaseSync(path);
+  db.function('english_article',{deterministic:true},(title,summary,language)=>Number(englishArticle(title,summary,language)));
   db.exec(`PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2500;
     PRAGMA cache_size=-${resourceLimits.mainCache*1024}; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=1048576;
     CREATE TABLE IF NOT EXISTS source_cursor(id TEXT PRIMARY KEY,state TEXT);
@@ -130,10 +132,10 @@ export function openStore(path) {
     UPDATE limits SET value=value-1 WHERE name='event_rows'; END;`);
   });
   const eventRows=db.prepare("SELECT value FROM limits WHERE name='event_rows'");
-  const record = (id,{events=[],quotes=[],snapshots=[],nvd},now=Date.now()) => {
+  const record = (id,{events=[],quotes=[],snapshots=[],nvd,completeNga=false},now=Date.now()) => {
     if (!canWrite()) throw new Error('Zapis wstrzymany · Storage Guard');
     const cutoff=Math.max(now-effective()*DAY,(db.prepare("SELECT value FROM limits WHERE name='event_floor'").get()?.value??0)+1);
-    if (!nvd&&!events.length&&!quotes.length&&!snapshots.length) return 0;
+    if (!nvd&&!completeNga&&!events.length&&!quotes.length&&!snapshots.length) return 0;
     return transaction(()=>{
       const eventRoom=events.length?Math.max(0,limit-eventRows.get().value):0;
       let count=0,added=0,duplicates=0;
@@ -188,6 +190,8 @@ export function openStore(path) {
         if (!q.symbol || !bounded(q.ts,now-aggregates*DAY,now) || !Number.isFinite(q.value)) continue;
         count+=Number(addQuote.run(trim(q.symbol,40),id,q.ts,q.value,now).changes);
       }
+      if(completeNga&&id==='nga-navigation')
+        db.prepare("DELETE FROM snapshots WHERE source=? AND layer='navigation-warnings'").run(id);
       for (const x of snapshots.slice(0,3000)) {
         if (!/^[a-z0-9-]{2,30}$/.test(x.layer)||!Number.isFinite(x.value)) continue;
         const timestamp=x.ts??now;
@@ -234,8 +238,14 @@ export function openStore(path) {
     db.prepare('INSERT OR REPLACE INTO source_control VALUES(?,?)').run(id,value?1:0);
     if (!value) db.prepare('UPDATE status SET next=0 WHERE id=?').run(id);
   });
-  const events = ({since,until,cat,search,mode,limit:pageLimit,offset,country,publisher,region,source,bbox,sort}) => {
+  const events = ({since,until,cat,search,mode,limit:pageLimit,offset,country,publisher,region,source,bbox,sort,section}) => {
     const clauses=['e.ts>=?'],args=[since];
+    if (section) clauses.push("(e.source<>'gdelt' OR e.verification='media')");
+    if (section==='news') {
+      clauses.push("e.cat<>'aviation' AND e.verification='media' AND (e.language='en' OR (e.language='' AND e.source IN ('bbc','bbceu','un','nasa'))) AND english_article(e.title,e.summary,'en')=1");
+    } else if (section) {
+      clauses.push("(e.verification<>'media' OR ((e.language='en' OR (e.language='' AND e.source IN ('bbc','bbceu','un','nasa'))) AND english_article(e.title,e.summary,'en')=1)"+(section==='natural'?" OR e.cat='aviation'":"")+")");
+    }
     if (until) {clauses.push('e.ts<=?');args.push(until);}
     if (mode==='map') clauses.push('e.lat IS NOT NULL');
     if (bbox) {

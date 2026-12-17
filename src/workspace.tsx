@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Grip, X } from 'lucide-reac
 import { saved } from './layers';
 
 export const panels = {
-  intelligence:'AI Intelligence Feed', monitor:'Strumień wydarzeń', markets:'Monitor gospodarczy', maritime:'Monitor morski',
+  intelligence:'AI Intelligence Feed', monitor:'Strumień wydarzeń', markets:'Monitor gospodarczy', maritime:'Łańcuch dostaw',
   activity:'Aktywność globalna', energy:'Monitor energii i surowców', timeline:'Oś czasu',
   trade:'Handel i łańcuchy dostaw', sanctions:'Monitor sankcji',sources:'Centrum źródeł', live:'Transmisje informacyjne'
 };

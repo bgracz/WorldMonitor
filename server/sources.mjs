@@ -1,3 +1,4 @@
+import {englishArticle} from './news-language.mjs';
 import {fetchSource} from './boundaries.mjs';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 
@@ -66,12 +67,15 @@ const rss = (url, fallback, meta={}) => async () => {
     validators.delete(url);
     throw new Error(data.html?'RSS · HTML zamiast kanału':'Nieprawidłowy RSS/Atom');
   }
-  return {events: array(channel.item||channel.entry).slice(0,120).map(item => {
+  const channelLanguage=text(channel.language||channel['@_xml:lang']);
+  return {events: array(channel.item||channel.entry).slice(0,120).flatMap(item => {
     const title = text(item.title);
     const link=array(item.link).find(x=>(!x?.['@_rel']||x['@_rel']==='alternate')&&x?.['@_href'])?.['@_href']||text(array(item.link)[0]);
     const published=Date.parse(text(item.pubDate||item.published||item.updated||item['dc:date']));
-    return {title, url:link, ts:published, published, summary:text(item.description||item.summary),
-      cat:classify(title,fallback), news:true, verification:'media', ...meta};
+    const summary=text(item.description||item.summary);
+    if(!englishArticle(title,summary,text(item['dc:language']||item['@_xml:lang'])||channelLanguage||meta.language||'en'))return [];
+    return [{title, url:link, ts:published, published, summary,
+      cat:classify(title,fallback), news:true, verification:'media', ...meta,language:'en'}];
   })};
 };
 const featureFeed = (url) => value(url);
@@ -110,10 +114,10 @@ const gdacs = async () => {
   })};
 };
 const gdelt = async () => {
-  const data=await value('https://api.gdeltproject.org/api/v2/doc/doc?query=%28sanctions%20OR%20geopolitics%20OR%20ceasefire%29&mode=artlist&format=json&maxrecords=75&timespan=24h')();
+  const data=await value('https://api.gdeltproject.org/api/v2/doc/doc?query=%28sanctions%20OR%20geopolitics%20OR%20ceasefire%29%20sourcelang%3Aenglish&mode=artlist&format=json&maxrecords=75&timespan=24h')();
   if (!Array.isArray(data.articles)) throw new Error('Brak listy artykułów');
-  return {events:data.articles.map(a=>({title:a.title,url:a.url,ts:Date.parse(a.seendate.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/,'$1-$2-$3T$4:$5:$6Z')),
-    cat:classify(a.title,'geo'),detail:a.domain}))};
+  return {events:data.articles.filter(a=>/^english$/i.test(a.language)&&englishArticle(a.title)).map(a=>({title:a.title,url:a.url,ts:Date.parse(String(a.seendate||'').replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/,'$1-$2-$3T$4:$5:$6Z')),
+    cat:classify(a.title,'geo'),detail:a.domain,news:true,verification:'media',language:'en'}))};
 };
 const nbp = (symbol) => async () => {
   const data=await value('https://api.nbp.pl/api/exchangerates/rates/a/'+symbol.toLowerCase()+'/last/252/?format=json')();
@@ -129,8 +133,8 @@ const coinbase = (asset) => async () => {
   const rows=await value('https://api.exchange.coinbase.com/products/'+asset+'-USD/candles?granularity=86400&start='+start.toISOString()+'&end='+end.toISOString())();
   return {quotes:rows.filter(r=>r[0]*1000+86400_000 <= Date.now()).map(r=>({symbol:asset+'/USD',ts:r[0]*1000,value:r[4]}))};
 };
-const fred = (series,symbol) => async () => {
-  const start=new Date(Date.now()-365*86400_000).toISOString().slice(0,10);
+const fred = (series,symbol,days=365) => async () => {
+  const start=new Date(Date.now()-days*86400_000).toISOString().slice(0,10);
   const body=await value('https://fred.stlouisfed.org/graph/fredgraph.csv?id='+series+'&cosd='+start,'text')();
   const [header,...lines]=body.trim().split(/\r?\n/);
   if (header.split(',')[1]!==series) throw new Error('Nieprawidłowy CSV FRED');
@@ -141,7 +145,7 @@ const fred = (series,symbol) => async () => {
 };
 const hn = async () => {
   const data=await value('https://hn.algolia.com/api/v1/search_by_date?tags=front_page&hitsPerPage=50')();
-  return {events:data.hits.map(item=>({id:item.objectID,title:item.title,url:item.url||('https://news.ycombinator.com/item?id='+item.objectID),ts:item.created_at_i*1000,
+  return {events:data.hits.filter(item=>englishArticle(item.title)).map(item=>({id:item.objectID,title:item.title,url:item.url||('https://news.ycombinator.com/item?id='+item.objectID),ts:item.created_at_i*1000,
     cat:classify(item.title,'tech'),detail:item.points+' pkt HN'}))};
 };
 const github = async () => {
@@ -169,7 +173,6 @@ const base = [
   ['usgs','USGS',5,earthquakes],['eonet','NASA EONET',20,eonet],['gdacs','GDACS',15,gdacs],
   ['bbc','BBC World',8,rss('https://feeds.bbci.co.uk/news/world/rss.xml','world')],
   ['bbceu','BBC Europe',10,rss('https://feeds.bbci.co.uk/news/world/europe/rss.xml','europe')],
-  ['rmf','RMF24',8,rss('https://www.rmf24.pl/fakty/polska/feed','poland')],
   ['un','UN News',12,rss('https://news.un.org/feed/subscribe/en/news/all/rss.xml','geo')],
   ['nasa','NASA News',30,rss('https://www.nasa.gov/news-release/feed/','science')],
   ['gdelt','GDELT',20,gdelt],['weather','Open-Meteo',60,openMeteo],
@@ -184,7 +187,7 @@ import { readFileSync } from 'node:fs';
 import { countries } from './reference.mjs';
 import { expansion } from './expansion.mjs';
 import { situational } from './situational.mjs';
-const seedFeeds=new Set(['bbc','bbceu','rmf','un','nasa']);
+const seedFeeds=new Set(['bbc','bbceu','un','nasa']);
 const regionalFeeds=readFileSync(new URL('../data/feeds.txt',import.meta.url),'utf8').trim().split('\n').filter(Boolean).map(line=>{
   const [id,name,country,cat,language,url]=line.split('|');
   const interval=(cat==='tech'||cat==='science'?15:12)*minute;

@@ -1,6 +1,7 @@
+import {freight} from './maritime-sources.mjs';
 import {liveMarkets} from './live-markets.mjs';
 import {freshness,marketPolicy,portLayers} from './freshness.mjs';
-import {snapshot as normalizeSnapshot} from './knowledge/normalization.mjs';
+import {instrument, snapshot as normalizeSnapshot} from './knowledge/normalization.mjs';
 import {expirySQL} from './intelligence/alerts.mjs';
 import {admission} from './boundaries.mjs';
 import {relevance} from './intelligence/relevance.mjs';
@@ -18,7 +19,7 @@ import { createAgent } from './intelligence/agent.mjs';
 import { startKnowledge } from './knowledge/controller.mjs';
 import { knowledgeApi } from './knowledge/api.mjs';
 import { migrate,registerInputs,transaction } from './knowledge/storage.mjs';
-import { intelligenceFlags } from './statistics/policy.mjs';
+import { intelligenceFlags,seriesId } from './statistics/policy.mjs';
 import { migrateEventStudies } from './statistics/event-jobs.mjs';
 import { migrateDiscovery } from './statistics/discovery.mjs';
 import { migrateProspective } from './statistics/prospective.mjs';
@@ -139,6 +140,7 @@ function filters(query) {
     since:Number.isFinite(from)?Math.max(Date.now()-90*DAY,from):Date.now()-hours*DAY/24,
     until:Number.isFinite(to)?to+DAY-1:undefined,cat:string(query.cat,500).split(',').filter(x=>/^[a-z]{2,20}$/.test(x)).slice(0,40),
     search:string(query.q),mode:query.mode==='map'?'map':'list',bbox:bbox(query.bbox),country:iso(query.country),publisher:iso(query.publisher),
+    section:['news','geo','natural','tech','cyber','energy'].includes(query.section)?query.section:'',
     region:string(query.region,40),source:string(query.source,60),sort:string(query.sort,12),
     offset:Math.min(350_000,Math.max(0,Math.floor(Number(query.offset)||0)))
   };
@@ -188,8 +190,34 @@ app.get('/api/layers/:name',(req,res)=>{
   if (reference.layers.some(x=>x.id===id)) return res.json({features:layerFeatures(id,area,zoom)});
   res.json({snapshots:store.snapshots(id).filter(x=>x.lat!==null&&within([x.lon,x.lat,x.lon,x.lat],area)).slice(0,id==='port-activity'?1600:zoom<4?700:1500)});
 });
+function maritimeSignal(def,source,period){
+  if(!knowledgeEnabled||!flags.statistics||!def||!Number.isFinite(period))return null;
+  const id=seriesId({...def,target:def.entity.id,source});
+  return store.db.prepare(`SELECT method FROM si_signals WHERE series=? AND period=? AND status='active'
+    AND expires>? ORDER BY observed DESC LIMIT 1`).get(id,period)?.method??null;
+}
 app.get('/api/maritime/:layer',(req,res)=>{
   const layer=req.params.layer;
+  if(layer==='freight')return res.json({indices:freight.map(index=>{
+    const history=store.market(index.symbol).slice(-24);
+    const latest=history.at(-1),previous=history.at(-2);
+    const source='f-'+index.id.toLowerCase(),status=store.status(source);
+    const adjacent=latest&&previous&&new Date(latest.ts).getUTCFullYear()*12+new Date(latest.ts).getUTCMonth()
+      ===new Date(previous.ts).getUTCFullYear()*12+new Date(previous.ts).getUTCMonth()+1;
+    return {...index,history,at:latest?.ts??null,value:latest?.value,
+      change:adjacent?latest.value-previous.value:null,signal:maritimeSignal(instrument(source,index.symbol),source,latest?.ts),
+      freshness:freshness({at:latest?.ts,fetched:status?.last,error:status?.error,cadence:30*DAY,policy:'publication'})};
+  })});
+  if(layer==='navigation-warnings'||layer==='disruptions'){
+    const status=store.status(layer==='disruptions'?'port-disruptions':'nga-navigation');
+    const warnings=layer==='navigation-warnings';
+    const rows=warnings?store.snapshots(layer):store.events({since:Date.now()-90*DAY,cat:['maritime'],
+      source:'port-disruptions',limit:80,offset:0}).map(x=>({...x,value:0,detail:[x.detail,x.summary].filter(Boolean).join(' · ')}));
+    const query=string(req.query.q,80).toLowerCase();
+    const at=warnings?status?.last||null:rows[0]?.ts||null;
+    return res.json({rows:rows.filter(x=>!query||(x.title+' '+x.detail).toLowerCase().includes(query)).slice(0,80),at,
+      freshness:freshness({at,fetched:status?.last,error:status?.error,cadence:warnings?3*3_600_000:90*DAY,policy:'publication'})});
+  }
   if(layer==='ais'){
     const rows=aisData(),status=store.status('aisstream');
     return res.json({rows,at:rows.length?Math.max(...rows.map(x=>x.ts)):null,freshness:freshness({
@@ -203,14 +231,15 @@ app.get('/api/maritime/:layer',(req,res)=>{
   const match=rows.filter(row=>!q||row.title.toLowerCase().includes(q));
   const key=string(req.query.key,80);
   const selected=key&&rows.find(row=>row.key===key);
-  let history=[];
+  let history=[],signal=null;
   if(selected&&knowledgeEnabled){
     const definition=normalizeSnapshot(selected)[0];
+    signal=maritimeSignal(definition,selected.source,at);
     if(definition)history=store.db.prepare(`SELECT period_start ts,value FROM kg_observations
       WHERE target=? AND metric=? AND source=? AND current=1 AND period_start<=? ORDER BY period_start DESC LIMIT 60`)
       .all(definition.entity.id,definition.metric,selected.source,at).reverse();
   }
-  res.json({at,rows:match.slice(0,80),total:match.length,history,freshness:freshness({
+  res.json({at,rows:match.slice(0,80),total:rows.length,aggregate:rows.length?rows.reduce((sum,row)=>sum+row.value,0):null,history,signal,freshness:freshness({
     at,fetched:status?.last,cadence:86400000,policy:'port',error:status?.error
   })});
 });

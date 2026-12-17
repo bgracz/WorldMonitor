@@ -90,3 +90,10 @@
   .terminal .work-panel-controls button{min-width:27px;min-height:30px}.terminal .panel-actions .muted.small{font-size:10px}}
 .panels-grid.masonry{position:relative;gap:8px;margin-top:8px}.masonry>.work-panel{position:absolute;min-width:0;max-width:100%}
 .masonry .work-panel>.source-center{max-height:clamp(420px,55vh,600px);overflow:auto}.masonry .source-center>.panel-title{position:sticky;top:0;background:#111e26;z-index:2}
+.supply-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:7px 8px}
+.supply-tabs button{min-height:32px;padding:3px 4px;border:1px solid var(--line);border-radius:3px;font-size:11px}
+.supply-tabs button.active{border-color:var(--teal);color:var(--teal)}
+.supply-total,.supply-freight{padding:5px 9px;font-size:11px}.supply-total b,.supply-freight b{color:var(--teal);font-family:var(--mono)}
+.supply-freight details{padding:7px 0;border-top:1px solid var(--line)}.supply-freight summary{cursor:pointer;line-height:1.55}.supply-freight small a{color:var(--teal)}
+.supply-row-body{flex:1;min-width:0}.port-row button.supply-map-button{flex:none;padding:4px 5px;text-align:center;min-height:28px}
+@media(pointer:coarse){.supply-tabs button,.port-row button.supply-map-button{min-height:40px}}

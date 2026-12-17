@@ -1,3 +1,4 @@
+import {hubFallback,ngaUrl,ngaWarnings} from './maritime-sources.mjs';
 import {portWatchPage} from './data/portwatch.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -72,25 +73,34 @@ async function pages(value,name,params,size=1_000,max=4) {
   throw new Error('Niekompletny zbiór IMF PortWatch');
 }
 let portsCache;
-async function ports(value) {
+const referenceFields=['portid','portname','ISO3','lat','lon','pageid'];
+const portFields=['date','portid','portcalls','portcalls_container','portcalls_tanker','portcalls_dry_bulk','portcalls_general_cargo','portcalls_roro'];
+async function portRows(value) {
   const latest=await portQuery(value,'Daily_Ports_Data',{where:'1=1',outFields:'date',orderByFields:'date DESC',resultRecordCount:'1'});
   const date=latest.features?.[0]?.attributes?.date;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Brak daty zbioru IMF PortWatch');
   if (!portsCache || Date.now()-portsCache.ts>7*day) {
-    portsCache={ts:Date.now(),rows:await pages(value,'PortWatch_ports_database',{where:'1=1',outFields:'portid,portname,ISO3,lat,lon,pageid',orderByFields:'ObjectId ASC'})};
+    portsCache={ts:Date.now(),rows:await pages(value,'PortWatch_ports_database',{where:'1=1',outFields:referenceFields.join(','),orderByFields:'ObjectId ASC'})};
   }
-  const fields=['date','portid','portcalls','portcalls_container','portcalls_tanker','portcalls_dry_bulk','portcalls_general_cargo','portcalls_roro'];
   const joined=await pages(value,'Daily_Ports_Data',{where:"date = DATE '"+date+"'",
-    outFields:fields.join(','),orderByFields:'ObjectId ASC'});
+    outFields:portFields.join(','),orderByFields:'ObjectId ASC'});
+  return {refs:portsCache.rows,rows:joined,date};
+}
+async function ports(value) {
+  let exported=false;
+  const {refs,rows:joined,date}=await portRows(value).catch(error=>{
+    exported=true;
+    return hubFallback(value,'PortWatch_ports_database','Daily_Ports_Data',referenceFields,portFields,error);
+  });
   const calls=new Map(joined.map(row=>[row.portid,row]));
   if(joined.some(row=>row.date!==date)||calls.size!==joined.length)throw Error('Niespójna doba IMF PortWatch');
-  const snapshots=portsCache.rows.flatMap(p=>{
+  const snapshots=refs.flatMap(p=>{
     const row=calls.get(p.portid);
     if (!row||!Number.isFinite(row.portcalls)||row.portcalls<0||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)) return [];
     const detail=[['Kontenerowce',row.portcalls_container],['Tankowce',row.portcalls_tanker],['Masowce',row.portcalls_dry_bulk],
       ['Drobnica',row.portcalls_general_cargo],['Ro-Ro',row.portcalls_roro]].filter(([,n])=>Number.isFinite(n)).map(([label,n])=>label+' '+n).join(' · ');
     return [{layer:'port-activity',lat:p.lat,lon:p.lon,title:p.portname+' · '+p.ISO3,ts:Date.parse(date),country:iso3.get(p.ISO3),
-      value:row.portcalls,detail:'Zawinięcia w ciągu doby · '+detail,url:'https://portwatch.imf.org/pages/'+encodeURIComponent(p.pageid),expires:3*day}];
+      value:row.portcalls,detail:'Zawinięcia w ciągu doby · '+detail+(exported?' · CSV Hub':''),url:'https://portwatch.imf.org/pages/'+encodeURIComponent(p.pageid),expires:3*day}];
   });
   if (!snapshots.length) throw new Error('Brak opublikowanych zawinięć w dacie '+date);
   return {snapshots};
@@ -134,11 +144,32 @@ async function displacement(value) {
 // Optional AIS in civilian zones. Positions are bounded, short-lived, and kept in RAM only.
 const regions=[[[50.9,1.3],[52.1,4.7]],[[37.3,-123.0],[38.1,-121.9]],[[33.1,130.3],[34.6,132.5]]];
 const aisBuffer=new Map();
-export const aisEnabled=Boolean(process.env.GP_AISSTREAM_KEY);
+function aisCredential() {
+  const directory=process.env.CREDENTIALS_DIRECTORY;
+  if(directory) {
+    try{return readFileSync(join(directory,'GP_AISSTREAM_KEY'),'utf8').trim();}
+    catch(error){if(error.code!=='ENOENT')throw error;}
+  }
+  return process.env.GP_AISSTREAM_KEY?.trim()||'';
+}
+const aisKey=aisCredential();
+export const aisEnabled=Boolean(aisKey);
 export function aisData(view) {
   const now=Date.now();
   for (const [key,x] of aisBuffer) if (now-x.ts>8*60_000) aisBuffer.delete(key);
-  return [...aisBuffer.values()].filter(x=>within([x.lon,x.lat,x.lon,x.lat],view));
+  const groups=new Map();
+  for(const position of aisBuffer.values()) {
+    const lat=(Math.floor(position.lat*20)+.5)/20,lon=(Math.floor(position.lon*20)+.5)/20;
+    if(!within([lon,lat,lon,lat],view))continue;
+    const key=lat+':'+lon;
+    const group=groups.get(key)||{key,lat,lon,ts:0,value:0,title:'Siatka AIS · '+lat.toFixed(3)+'° / '+lon.toFixed(3)+'°',
+      url:'https://aisstream.io/'};
+    group.value++;
+    group.ts=Math.max(group.ts,position.ts);
+    group.detail=group.value+' statków cywilnych · próbka 0,05°';
+    groups.set(key,group);
+  }
+  return [...groups.values()].sort((a,b)=>b.value-a.value);
 }
 function collectAis() {
   const bounds=regions[Math.floor(Date.now()/240_000)%regions.length];
@@ -155,20 +186,22 @@ function collectAis() {
       for (const [key,x] of readings) {
         const type=types.get(key);
         if (!type) continue;
-        aisBuffer.set(key,{...x,detail:type+' · '+x.detail});
+        aisBuffer.set(key,x);
       }
       aisData();
+      while(aisBuffer.size>1500)aisBuffer.delete(aisBuffer.keys().next().value);
       resolve({events:[]});
     };
     const timer=setTimeout(()=>finish(opened?null:'Brak sesji AIS'),24_000);
     ws.addEventListener('open',()=>{
       opened=true;
-      ws.send(JSON.stringify({APIKey:process.env.GP_AISSTREAM_KEY,BoundingBoxes:[bounds],
+      ws.send(JSON.stringify({APIKey:aisKey,BoundingBoxes:[bounds],
         FilterMessageTypes:['PositionReport','ShipStaticData']}));
     });
     ws.addEventListener('error',()=>finish('Błąd połączenia AIS'));
     ws.addEventListener('close',()=>finish('Dostawca zamknął sesję AIS'));
     ws.addEventListener('message',e=>{
+      if(typeof e.data!=='string'||e.data.length>24_000)return;
       let x;try{x=JSON.parse(e.data);}catch{return;}
       if (x.error) return finish('Odrzucona subskrypcja AIS');
       const meta=x.MetaData,p=x.Message?.PositionReport,s=x.Message?.ShipStaticData;
@@ -179,8 +212,7 @@ function collectAis() {
       const utc=meta.time_utc?.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})/);
       const ts=utc?Date.parse(utc[1]+'T'+utc[2]+'Z'):NaN;
       if (!Number.isFinite(ts)||Math.abs(Date.now()-ts)>6*60_000) return;
-      readings.set(key,{title:meta.ShipName?.trim().slice(0,80)||'Statek cywilny',lat:p.Latitude,lon:p.Longitude,
-        ts,value:p.Sog,bearing:p.Cog,detail:p.Sog+' w. · '+p.Cog+'°',url:'https://aisstream.io/'});
+      readings.set(key,{lat:p.Latitude,lon:p.Longitude,ts});
     });
   });
 }
@@ -188,6 +220,7 @@ export function situational({value,text}) {
   const sources=[
     {id:'port-activity',name:'IMF PortWatch · Zawinięcia',interval:180,kind:'delayed',provider:'IMF PortWatch',load:()=>ports(value)},
     {id:'port-disruptions',name:'IMF PortWatch · Zakłócenia',interval:240,kind:'delayed',provider:'IMF PortWatch',load:()=>disruptions(value,text)},
+    {id:'nga-navigation',name:'NGA · Ostrzeżenia nawigacyjne',interval:180,kind:'delayed',provider:'NGA',url:ngaUrl,load:async()=>ngaWarnings(await value(ngaUrl)(),text)},
     {id:'unhcr',name:'UNHCR · Przesiedlenia',interval:1440,kind:'delayed',provider:'UNHCR',load:()=>displacement(value)}
   ];
   if (aisEnabled) sources.push({id:'aisstream',name:'AISStream · Cywilne strefy portowe',interval:4,kind:'periodic',provider:'AISStream',load:collectAis});

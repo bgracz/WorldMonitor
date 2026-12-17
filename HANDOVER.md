@@ -1,3 +1,11 @@
+## Supply Chain Monitor · v0.3.1.1
+
+Panel Łańcuch dostaw wykorzystuje dotychczasowy slot Masonry, IMF PortWatch
+i statystyki. Dodano ograniczony eksport ArcGIS Hub, źródło NGA, miesięczne
+indeksy FRED i agregację AIS w RAM. Wiadomości pokazują angielskie treści
+redakcyjne, a lotnictwo ma widok Zjawiska. Zachowano historię i flagi
+statystyczne. Instrukcja poświadczenia AIS w `docs/supply-chain.md`.
+
 ## Produkcja · Resource Guard i tryby obserwacyjne v0.3.1.1
 
 Wdrożenie 16.12.2026 CET etapami. Kod `0a4627b260a52e7f52a648e751f674b2211827b8`.

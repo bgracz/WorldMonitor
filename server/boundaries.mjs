@@ -26,6 +26,8 @@ export function publicError(e){
  if(e instanceof SyntaxError)return 'Nieprawidłowa odpowiedź';
  if(/^HTTP [1-5]\d\d$/.test(e.message)||['Przekierowanie poza dozwolony zakres','Limit przekierowań','Nieprawidłowy RSS/Atom',
   'RSS · HTML zamiast kanału','Zapis wstrzymany · Storage Guard','Limit wydarzeń · wymagane zwiększenie pojemności',
+  'NGA · niepełny wykaz aktywnych ostrzeżeń','NGA · nieprawidłowy identyfikator lub data ostrzeżenia','NGA · duplikat identyfikatora ostrzeżenia',
+  'PortWatch · nieprawidłowy CSV Hub','PortWatch · niekompletny CSV Hub','PortWatch · oczekiwanie na eksport CSV Hub',
   'Przekroczony limit odpowiedzi','PortWatch · błąd ArcGIS','PortWatch · nieprawidłowe rekordy','NVD · niespójna strona','NVD · brak ID lub daty'].includes(e.message))return e.message;
  if(e.code==='ERR_SQLITE_ERROR')return 'SQLite · zapis '+Number(e.errcode||0);
  return 'Sieć lub schemat dostawcy';

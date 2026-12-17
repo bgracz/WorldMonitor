@@ -92,6 +92,8 @@ const instruments={
   DGS10:['USA · Obligacje 10Y','yield','percent','daily'],DFF:['USA · Fed Funds','rate','percent','daily'],
   UNRATE:['USA · Bezrobocie','unemployment-rate','percent','monthly'],CPIAUCSL:['USA · CPI','price-index','index-point','monthly'],
   PCOPPUSDM:['Miedź USD/t','reference-price','USD/t','monthly'],PWHEAMTUSDM:['Pszenica USD/t','reference-price','USD/t','monthly'],
+  PCU483111483111:['USA · Ceny producentów frachtu oceanicznego','producer-price-index','index-point','monthly',themes.shipping],
+  TSIFRGHT:['USA · Indeks usług transportu towarowego','freight-services-index','index-point','monthly',themes.shipping],
   IPG2211A2N:['USA · Produkcja energii elektrycznej','production-index','index-point','monthly',themes.energy]
 };
 const first={ 'fred-sp':'SP500','fred-nasdaq':'NASDAQCOM','fred-brent':'DCOILBRENTEU' };

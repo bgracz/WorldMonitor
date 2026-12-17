@@ -43,13 +43,13 @@ function Login({onLogin}:{onLogin:()=>void}) {
     <button className="primary" disabled={busy}><LockKeyhole size={15}/>{busy?'Logowanie…':'Otwórz dashboard'}</button>
   </form></main>;
 }
-function useEvents(hours:number,cats:readonly string[],query:string,mode:'list'|'map',offset:number,revision:number,bbox='',publisher='',zoom=2,enabled=true,sort='new') {
+function useEvents(hours:number,cats:readonly string[],query:string,mode:'list'|'map',offset:number,revision:number,bbox='',publisher='',zoom=2,enabled=true,sort='new',section='') {
   const [result,setResult]=useState<{items:EventItem[];more:boolean}>({items:[],more:false});
   const [status,setStatus]=useState('loading');
   const filter=cats.join(',');
   useEffect(()=>{
     const controller=new AbortController();
-    const params=new URLSearchParams({hours:String(hours),cat:filter,q:query,mode,offset:String(offset),bbox,publisher,zoom:String(zoom),sort});
+    const params=new URLSearchParams({hours:String(hours),cat:filter,q:query,mode,offset:String(offset),bbox,publisher,zoom:String(zoom),sort,section});
     if (!enabled||(mode==='map'&&!filter)) {setResult({items:[],more:false});setStatus('');return;}
     const task=setTimeout(()=>{
       api<typeof result>('/api/events?'+params,controller.signal).then(data=>{
@@ -57,7 +57,7 @@ function useEvents(hours:number,cats:readonly string[],query:string,mode:'list'|
       }).catch(e=>{if(e.name!=='AbortError')setStatus(e.message);});
     },query?250:0);
     return ()=>{clearTimeout(task);controller.abort();};
-  },[hours,filter,query,mode,offset,revision,bbox,publisher,zoom,enabled,sort]);
+  },[hours,filter,query,mode,offset,revision,bbox,publisher,zoom,enabled,sort,section]);
   return {...result,status};
 }
 function PanelTitle({icon,title,children}:{icon:ReactNode;title:string;children?:ReactNode}) {
@@ -166,7 +166,14 @@ function Markets({data,live=[],names,revision,energy=false,pins=defaultMarkets,o
     </div>}
   </section>;
 }
-type Maritime={rows:NonNullable<LayerData['snapshots']>;at:number|null;total?:number;freshness:Freshness;history?:Market['history']};
+type Maritime={rows?:Array<Omit<NonNullable<LayerData['snapshots']>[number],'lat'|'lon'>&{lat:number|null;lon:number|null}>;
+  at:number|null;total?:number;aggregate?:number|null;signal?:string|null;freshness:Freshness;history?:Market['history'];
+  indices?:Array<{id:string;symbol:string;unit:string;at:number|null;value?:number;change:number|null;signal?:string|null;history:Market['history'];freshness:Freshness}>};
+const supplyViews=[
+  ['port-activity','Porty','IMF PortWatch'],['chokepoints','Cieśniny i kanały','IMF PortWatch'],
+  ['disruptions','Zakłócenia','IMF PortWatch'],['navigation-warnings','Ostrzeżenia','NGA'],
+  ['freight','Fracht','FRED'],['ais','Ruch AIS','AISStream']
+];
 function MaritimePanel({revision,show}:{revision:number;show:(point:[number,number],name:string,layer:string)=>void}) {
   const [layer,setLayer]=useState('port-activity');
   const [data,setData]=useState<Maritime>();
@@ -181,23 +188,39 @@ function MaritimePanel({revision,show}:{revision:number;show:(point:[number,numb
     return ()=>{clearTimeout(timer);controller.abort();};
   },[layer,revision,query,selected]);
   const list=(data?.rows||[]).filter(x=>layer!=='ais'||x.title.toLowerCase().includes(query.toLowerCase()));
+  const traffic=['port-activity','chokepoints'].includes(layer);
+  const unit=layer==='port-activity'?'zawinięć':'przejść';
   const max=list.reduce((n,x)=>Math.max(n,x.value),1);
   const picked=list.find(x=>x.key===selected);
   const points=data?.history||[];
   const dayChange=(days:number)=>{const prior=points.find(p=>p.ts===(data?.at??0)-days*86400000);
-    return picked&&prior?picked.value-prior.value:null;};
-  return <section className="panel maritime-panel"><PanelTitle icon={<Anchor size={15}/>} title="Monitor morski"><span className="small muted">{layer==='ais'?'AISStream':'IMF PortWatch'}</span></PanelTitle>
-    <div className="filter"><select aria-label="Rodzaj odczytu morskiego" value={layer} onChange={e=>{setData(undefined);select('');setLayer(e.target.value);}}><option value="port-activity">Zawinięcia</option><option value="chokepoints">Cieśniny i kanały</option><option value="ais">Odczyty AIS</option></select>
-      <label className="search"><Search size={14}/><input aria-label="Szukaj portu" placeholder="Szukaj portu lub cieśniny…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
-    <div className="maritime-meta"><span>{layer==='ais'?'Pozycje cywilne · wybrane strefy':'Doba raportowa UTC'} {data?.at?(layer==='ais'?stamp.format(data.at):new Date(data.at).toISOString().slice(0,10)):'—'}</span><Fresh value={data?.freshness} period={layer!=='ais'}/></div>
+    return picked&&prior?number.format(picked.value-prior.value):'—';};
+  return <section className="panel maritime-panel"><PanelTitle icon={<Anchor size={15}/>} title="Łańcuch dostaw"><span className="small muted">{supplyViews.find(x=>x[0]===layer)?.[2]}</span></PanelTitle>
+    <div className="supply-tabs" aria-label="Zakres łańcucha dostaw">{supplyViews.map(([id,label])=><button key={id}
+      className={layer===id?'active':''} aria-pressed={layer===id} onClick={()=>{if(layer===id)return;setData(undefined);setError('');select('');setQuery('');setLayer(id);}}>{label}</button>)}</div>
+    {layer!=='freight'&&<><div className="filter"><label className="search"><Search size={14}/><input aria-label="Filtr danych morskich" placeholder="Filtruj bieżącą listę…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
+      <div className="maritime-meta"><span>{layer==='ais'?'Próbka siatki cywilnej':traffic?'Doba raportowa UTC':'Aktualizacja'} {data?.at?
+        (traffic?new Date(data.at).toISOString().slice(0,10):stamp.format(data.at)):'—'}</span><Fresh value={data?.freshness} period={traffic}/></div></>}
     {error&&<p className="empty error" role="status">{error}</p>}
-    {picked&&layer!=='ais'&&<div className="maritime-detail"><strong>{picked.title}</strong><TraceChart rows={points} unit={layer==='port-activity'?'zawinięcia':'przejścia'} label={picked.title}/>
-      <small>Δ 1 dzień {dayChange(1)??'—'} · Δ 7 dni {dayChange(7)??'—'}</small></div>}
-    <div className="maritime-scroll">{list.map(x=><div className="port-row" key={x.key||x.title}>
-      <button onClick={()=>{select(x.key||'');show([x.lat,x.lon],x.title,layer);}}><strong>{x.title}</strong><small>{x.detail}</small>
-      {layer!=='ais'&&<meter min={0} max={max} value={x.value} aria-label="Ruch względem lidera listy"/>}</button>
-      {layer!=='ais'&&<b>{number.format(x.value)}</b>}<a aria-label="Źródło odczytu" href={x.url} target="_blank" rel="noopener noreferrer"><ArrowUpRight size={13}/></a>
-    </div>)}{!list.length&&<p className="empty">{data?'Brak odczytów dla tego filtra.':'Pobieranie odczytów…'}</p>}</div>
+    {traffic&&data?.aggregate!=null&&<div className="supply-total"><b>{number.format(data.aggregate)}</b> {unit} · {data.total} {layer==='port-activity'?'portów w zbiorze':'punktów tranzytu'}</div>}
+    {picked&&traffic&&<div className="maritime-detail"><strong>{picked.title}</strong><TraceChart rows={points} unit={unit} label={picked.title}/>
+      <small>Δ 1 dzień {dayChange(1)} · Δ 7 dni {dayChange(7)}{data?.signal&&' · Aktywna anomalia statystyczna'}</small></div>}
+    {layer==='freight'?<div className="supply-freight"><p className="small muted">Miesięczne indeksy USA. Stawki kontenerowe dla konkretnych tras nie są tu raportowane.</p>
+      {data?.indices?.map(x=><details key={x.id}><summary><strong>{x.symbol}</strong> <b>{x.value==null?'—':number.format(x.value)}</b></summary>
+        <div className="maritime-meta"><span>{x.at?new Date(x.at).toISOString().slice(0,7):'—'} · {x.unit}</span><Fresh value={x.freshness} period/></div>
+        <TraceChart rows={x.history} unit="pkt" label={x.symbol}/><small>Δ miesiąc {x.change==null?'—':number.format(x.change)+' pkt'}{x.signal&&' · Aktywna anomalia statystyczna'} · <a href={'https://fred.stlouisfed.org/series/'+x.id} target="_blank" rel="noopener noreferrer">Seria FRED</a></small>
+      </details>)}
+      {!data&&!error&&<p className="empty">Pobieranie odczytów…</p>}
+    </div>:<div className="maritime-scroll">{list.map(x=><div className="port-row" key={x.key||x.title}>
+      <div className="supply-row-body"><strong>{x.title}</strong><small title={x.detail}>{x.detail}</small>
+      {traffic&&<meter min={0} max={max} value={x.value} aria-label="Ruch względem lidera listy"/>}</div>
+      {(traffic||layer==='ais')&&<b>{number.format(x.value)}</b>}
+      {x.lat!=null&&x.lon!=null&&<button className="outline supply-map-button" aria-label={'Pokaż na mapie · '+x.title}
+        onClick={()=>{select(x.key||'');show([x.lat!,x.lon!],x.title,layer==='disruptions'?'maritime':layer);}}>Mapa</button>}
+      <a aria-label="Źródło odczytu" href={x.url} target="_blank" rel="noopener noreferrer"><ArrowUpRight size={13}/></a>
+    </div>)}{!list.length&&<p className="empty">{error?'Odczyt chwilowo niedostępny.':
+      data?.freshness.state==='błąd źródła'?'Błąd źródła. Brak zachowanego odczytu.':data?.freshness.state==='brak dostępu'?'Wymaga klucza AISStream.':
+      data?'Brak odczytów dla tego filtra.':'Pobieranie odczytów…'}</p>}</div>}
   </section>;
 }
 function ActivityPanel({data}:{data:Dashboard|null}) {
@@ -308,7 +331,7 @@ function DashboardView({onLogout}:{onLogout:()=>void}) {
   const overlayLayers=useMemo(()=>layerList.filter(x=>enabled.includes(x.id)&&x.kind!=='event'),[enabled,layerList]);
   const spatial=enabled.filter(id=>dynamicLayers.some(x=>x.id===id&&x.kind==='event'));
   const map=useEvents(hours,spatial,'','map',0,revision,view?.bbox,'',view?.zoom);
-  const stream=useEvents(hours,feedCat?[feedCat]:sections[feed],feedQuery,'list',feedPage*50,revision,'',publisher,2,visible('monitor'),streamSort);
+  const stream=useEvents(hours,feedCat?[feedCat]:sections[feed],feedQuery,'list',feedPage*50,revision,'',publisher,2,visible('monitor'),streamSort,feed);
   const timeline=useEvents(hours,timelineCat?[timelineCat]:[] ,timelineQuery,'list',page*50,revision,'','',2,visible('timeline'));
   const names=Object.fromEntries((data?.status||[]).map(s=>[s.id,s.name]));
   const good=data?.status.filter(s=>s.state==='ok').length;
