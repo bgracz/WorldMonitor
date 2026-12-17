@@ -22,7 +22,7 @@ const areas={
 const strategic=['channel','skagerrak','suez','hormuz','malacca','panama','shanghai']; // <100 square degrees.
 export const aisProviders=[
   {id:'ais-openwaters',label:'Open Waters',interval:4,areas:strategic,url:openUrl,
-    credit:'Open Waters · dane otwarte i agregaty AISHub contributors',license:'https://openwaters.io/ais/faq/license/'},
+    credit:'Open Waters AIS volunteer database (ODbL 1.0), otwarte dane i agregaty AISHub contributors',license:'https://openwaters.io/ais/faq/license/'},
   {id:'ais-kystverket',label:'Kystverket',interval:5,areas:['norway'],url:norwayUrl,
     credit:'Norwegian Coastal Administration · NLOD 2.0',license:'https://data.norge.no/nlod/en/2.0/'},
   {id:'ais-digitraffic',label:'Digitraffic',interval:4,areas:['baltic'],url:finlandUrl,
@@ -45,10 +45,12 @@ function position(mmsi,lat,lon,ts,now) {
 }
 
 export function openWatersPosition(event,now=Date.now()) {
-  // AISHub allows derived products. Unknown sources and AISStream are
-  // excluded. Volunteer database data has separate share-alike terms.
-  if(event?.type!=='event'||!['kystverket','digitraffic','aishub'].includes(event.source)||
-    !['PositionReport','StandardClassBPositionReport','ExtendedClassBPositionReport'].includes(event.msg_type))return null;
+  if(event?.type!=='event'||!['PositionReport','StandardClassBPositionReport','ExtendedClassBPositionReport'].includes(event.msg_type))
+    return null;
+  // Accept individually licensed volunteer receptions. Do not use
+  // reconstructed volunteer database entries or undocumented upstream feeds.
+  const volunteer=event.license==='CC0-1.0'&&event.synthesized===false&&/^(station|udp):/.test(event.source);
+  if(!volunteer&&!['kystverket','digitraffic','aishub'].includes(event.source))return null;
   return position(event.mmsi,event.lat,event.lon,Date.parse(event.time),now);
 }
 

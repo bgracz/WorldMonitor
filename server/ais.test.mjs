@@ -11,6 +11,9 @@ const open=(source='aishub',time=start)=>({type:'event',source,msg_type:'Positio
 test('Open Waters validates licensed positional events and freshness',()=>{
   assert.equal(openWatersPosition(open(),start)?.mmsi,'257123456');
   for(const source of ['aisstream','unknown','udp:test'])assert.equal(openWatersPosition(open(source),start),null);
+  const volunteer={...open('udp:test'),license:'CC0-1.0',synthesized:false};
+  assert.ok(openWatersPosition(volunteer,start));
+  assert.equal(openWatersPosition({...volunteer,synthesized:true},start),null);
   assert.equal(openWatersPosition(open('kystverket',start-480001),start),null);
   assert.equal(openWatersPosition({...open(),msg_type:'ShipStaticData'},start),null);
   assert.equal(openWatersPosition({...open(),lon:181},start),null);
