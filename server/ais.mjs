@@ -87,24 +87,61 @@ export function nmeaPosition(line,now=Date.now()) {
   return position(read(8,30),read(offset+28,27,true)/600000,read(offset,28,true)/600000,now,now);
 }
 
-function collectOpen(key,consume) {
-  const url=new URL('wss://ais.openwaters.io/v1/stream');
-  if(key)url.searchParams.set('key',key);
+const openPositionTypes=['PositionReport','StandardClassBPositionReport','ExtendedClassBPositionReport'];
+export function openWatersSubscription(mode,key,boxes) {
+  if(mode==='v0')return {APIKey:key,BoundingBoxes:boxes.map(([south,west,north,east])=>[[south,west],[north,east]]),
+    FilterMessageTypes:openPositionTypes};
+  return {type:'subscribe',bbox:boxes};
+}
+
+export function openWatersCompatFrame(frame,now=Date.now()) {
+  const type=frame?.MessageType;
+  if(type==='SubscriptionConfirmation')return {ready:true};
+  if(frame?.error)return {error:true};
+  if(!openPositionTypes.includes(type))return {};
+  const data=frame.Message?.[type],meta=frame.MetaData;
+  const time=/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?) \+0000 UTC$/.exec(meta?.time_utc||'');
+  if(!data||data.Valid!==true||!time||String(data.UserID)!==String(meta.MMSI))return {};
+  const timestamp=time[1]+'T'+time[2]+'Z';
+  if(!position(meta.MMSI,data.Latitude,data.Longitude,Date.parse(timestamp),now))return {};
+  // Documented v0 frames have no per-record attribution. Honor it only
+  // if the provider supplies the same provenance fields as the native feed.
+  const source=meta.source;
+  const point=openWatersPosition({type:'event',source,license:meta.license,synthesized:meta.synthesized,
+    msg_type:type,mmsi:meta.MMSI,lat:data.Latitude,lon:data.Longitude,time:timestamp},now);
+  return point?{point,source}:{unattributed:true};
+}
+
+export function collectOpen(key,consume,{mode='v1',Socket=WebSocket,duration=sampleMs}={}) {
+  if(mode==='v0'&&!key)return Promise.reject(Error('AIS · Open Waters v0 wymaga tokenu'));
+  const url=new URL('wss://ais.openwaters.io/'+mode+'/stream');
+  if(key&&mode==='v1')url.searchParams.set('key',key);
   return new Promise((resolve,reject)=>{
-    const ws=new WebSocket(url);
-    let done=false,ready=false,frames=0;
+    const ws=new Socket(url);
+    let done=false,ready=false,frames=0,unattributed=false,credited=false;
     const finish=(error=null,truncated=false)=>{
       if(done)return;
       done=true;clearTimeout(timer);
       if(ws.readyState<2)ws.close();
       if(error)reject(Error(error));else resolve(truncated);
     };
-    const timer=setTimeout(()=>finish(ready?null:'AIS · Timeout Open Waters'),sampleMs);
-    ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'subscribe',bbox:strategic.map(id=>areas[id][1])})));
+    const timer=setTimeout(()=>finish(!ready?'AIS · Timeout Open Waters':
+      unattributed&&!credited?'AIS · Open Waters v0 bez atrybucji rekordu':null),duration);
+    ws.addEventListener('open',()=>ws.send(JSON.stringify(openWatersSubscription(mode,key,strategic.map(id=>areas[id][1])))));
     ws.addEventListener('message',e=>{
-      if(++frames>1300)return finish(null,true);
+      if(done)return;
+      if(++frames>1300)return finish(unattributed&&!credited?'AIS · Open Waters v0 bez atrybucji rekordu':null,true);
       if(typeof e.data!=='string'||e.data.length>16000)return;
       let event;try{event=JSON.parse(e.data);}catch{return;}
+      if(mode==='v0'){
+        const result=openWatersCompatFrame(event);
+        if(result.error)return finish('AIS · Open Waters odrzucił subskrypcję');
+        if(result.ready)ready=true;
+        if(!ready)return;
+        if(result.unattributed)unattributed=true;
+        if(result.point){credited=true;consume(result.point,result.source);}
+        return;
+      }
       if(event?.type==='welcome')ready=true;
       if(event?.type==='error')return finish('AIS · Open Waters odrzucił subskrypcję');
       const p=openWatersPosition(event);
@@ -217,11 +254,19 @@ export function createAisCache(now=Date.now) {
 const cache=createAisCache();
 export const aisData=cache.grid;
 export const aisCoverage=cache.providers;
+export function openWatersMode(){
+  const mode=process.env.GP_OPENWATERS_MODE;
+  return mode==='v0'||mode==='off'?mode:'v1';
+}
+export function openWatersStatus(){
+  const mode=openWatersMode();
+  return {mode,available:mode!=='off'&&(mode!=='v0'||!!credential())};
+}
 
 export function aisSources() {
-  const key=credential();
-  const collectors=[consume=>collectOpen(key,consume),collectKyst,collectDigitraffic];
-  return aisProviders.map((p,index)=>({...p,name:p.label+' · AIS',kind:'periodic',provider:p.label,ais:true,
+  const key=credential(),mode=openWatersMode();
+  const collectors=[consume=>collectOpen(key,consume,{mode}),collectKyst,collectDigitraffic];
+  return aisProviders.flatMap((p,index)=>index===0&&(mode==='off'||mode==='v0'&&!key)?[]:[{...p,name:p.label+' · AIS',kind:'periodic',provider:p.label,ais:true,
     async load(){
       const unique=new Map();
       let full=false;
@@ -239,9 +284,9 @@ export function aisSources() {
       const snapshots=truncated||full?[]:p.areas.flatMap(id=>{
         const count=positions.filter(x=>x.area===id).length;
         return count>=3?[{layer:'ais-area-sample',title:areas[id][0],ts,value:count,url:p.url,
-          detail:'Unikatowe MMSI w próbce dostawcy · '+p.credit,expires:24*hour}]:[];
+          detail:'Unikatowe MMSI w próbce dostawcy · '+p.credit,expires:100*365*24*hour}]:[];
       });
       return {snapshots};
     }
-  }));
+  }]);
 }

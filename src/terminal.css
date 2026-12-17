@@ -97,3 +97,7 @@
 .supply-freight details{padding:7px 0;border-top:1px solid var(--line)}.supply-freight summary{cursor:pointer;line-height:1.55}.supply-freight small a{color:var(--teal)}
 .supply-row-body{flex:1;min-width:0}.port-row button.supply-map-button{flex:none;padding:4px 5px;text-align:center;min-height:28px}
 @media(pointer:coarse){.supply-tabs button,.port-row button.supply-map-button{min-height:40px}}
+.supply-bottleneck-row{gap:8px;padding:7px 3px}
+.supply-bottleneck-row .supply-row-body{display:grid;gap:3px;overflow-wrap:anywhere}
+.supply-nga{display:flex;flex-direction:column;gap:2px}.supply-nga a,.supply-warning-credit a{color:var(--teal)}
+.supply-warning-credit{padding:0 10px 6px}

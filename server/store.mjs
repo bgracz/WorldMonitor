@@ -68,6 +68,8 @@ export function openStore(path) {
     CREATE INDEX IF NOT EXISTS news_signature ON news_keys(signature);
     CREATE TABLE IF NOT EXISTS source_control(id TEXT PRIMARY KEY, disabled INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS source_hour(hour INTEGER,source TEXT,received INTEGER,added INTEGER,duplicates INTEGER,PRIMARY KEY(hour,source));
+    CREATE TABLE IF NOT EXISTS supply_transits(date TEXT NOT NULL,route TEXT NOT NULL,value INTEGER NOT NULL,
+      transport TEXT NOT NULL,PRIMARY KEY(date,route)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS snapshots(layer TEXT,source TEXT,key TEXT,title TEXT,country TEXT,ts INTEGER,lat REAL,lon REAL,value REAL,detail TEXT,url TEXT,expires INTEGER,PRIMARY KEY(layer,source,key));
     CREATE INDEX IF NOT EXISTS snapshots_expiry ON snapshots(expires);
     CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(title,summary,location,detail,content='events',content_rowid='rowid',tokenize='unicode61 remove_diacritics 2');
@@ -114,6 +116,10 @@ export function openStore(path) {
   const putOrigin=db.prepare('INSERT OR IGNORE INTO event_sources VALUES(?,?,?,?,?,?)');
   const putSignature=db.prepare('INSERT OR IGNORE INTO news_keys VALUES(?,?)');
   const aisSampleTime=db.prepare("SELECT ts FROM snapshots WHERE layer='ais-area-sample' AND source=? AND key=?");
+  const transitWrite=db.prepare(`INSERT INTO supply_transits VALUES(?,?,?,?)
+    ON CONFLICT(date,route) DO UPDATE SET value=excluded.value,transport=excluded.transport`);
+  const transitRows=db.prepare('SELECT date,route,value,transport FROM supply_transits ORDER BY date DESC,route LIMIT 4000');
+  const latestTransit=db.prepare('SELECT max(date) date FROM supply_transits');
   const putSnapshot=db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
   // Touch only expiry for identical PortWatch snapshots. The INSERT trigger
   // queues new and corrected measurements, while a touch keeps the rowid.
@@ -133,10 +139,10 @@ export function openStore(path) {
     UPDATE limits SET value=value-1 WHERE name='event_rows'; END;`);
   });
   const eventRows=db.prepare("SELECT value FROM limits WHERE name='event_rows'");
-  const record = (id,{events=[],quotes=[],snapshots=[],nvd,completeNga=false},now=Date.now()) => {
+  const record = (id,{events=[],quotes=[],snapshots=[],transits=[],transitTransport,nvd,ngaBatch,completeNga=false},now=Date.now()) => {
     if (!canWrite()) throw new Error('Zapis wstrzymany · Storage Guard');
     const cutoff=Math.max(now-effective()*DAY,(db.prepare("SELECT value FROM limits WHERE name='event_floor'").get()?.value??0)+1);
-    if (!nvd&&!completeNga&&!events.length&&!quotes.length&&!snapshots.length) return 0;
+    if (!nvd&&!completeNga&&!events.length&&!quotes.length&&!snapshots.length&&!transits.length) return 0;
     return transaction(()=>{
       const eventRoom=events.length?Math.max(0,limit-eventRows.get().value):0;
       let count=0,added=0,duplicates=0;
@@ -191,8 +197,11 @@ export function openStore(path) {
         if (!q.symbol || !bounded(q.ts,now-aggregates*DAY,now) || !Number.isFinite(q.value)) continue;
         count+=Number(addQuote.run(trim(q.symbol,40),id,q.ts,q.value,now).changes);
       }
-      if(completeNga&&id==='nga-navigation')
-        db.prepare("DELETE FROM snapshots WHERE source=? AND layer='navigation-warnings'").run(id);
+      for(const row of transits)count+=Number(transitWrite.run(row.date,row.route,row.value,transitTransport).changes);
+      if(completeNga&&id==='nga-navigation'){
+        db.prepare("DELETE FROM snapshots WHERE source=? AND layer IN ('navigation-warnings','nga-warning-archive')").run(id);
+        if(ngaBatch)db.prepare("INSERT OR REPLACE INTO source_cursor VALUES(?,?)").run(id,JSON.stringify(ngaBatch));
+      }
       for (const x of snapshots.slice(0,3000)) {
         if (!/^[a-z0-9-]{2,30}$/.test(x.layer)||!Number.isFinite(x.value)) continue;
         const timestamp=x.ts??now;
@@ -218,6 +227,7 @@ export function openStore(path) {
       db.prepare(`DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE ts<? ORDER BY ts LIMIT 2000)`).run(cutoff);
       db.prepare('DELETE FROM daily WHERE day<? OR total<=0').run(Math.floor(now/DAY)-aggregates+1);
       db.prepare('DELETE FROM quotes WHERE ts<?').run(now-aggregates*DAY);
+      db.prepare('DELETE FROM supply_transits WHERE date<?').run(new Date(now-730*DAY).toISOString().slice(0,10));
       db.prepare('DELETE FROM snapshots WHERE expires<?').run(now);
       db.prepare('DELETE FROM source_hour WHERE hour<?').run(Math.floor((now-aggregates*DAY)/3_600_000));
     });
@@ -284,9 +294,14 @@ export function openStore(path) {
   const currentSnapshots=db.prepare('SELECT * FROM snapshots WHERE layer=? AND expires>? ORDER BY ts DESC,value DESC LIMIT 1600');
   const portSnapshots=db.prepare('SELECT * FROM snapshots WHERE layer=? ORDER BY ts DESC,value DESC LIMIT 3000');
   const maritime=layer=>latestDay(portSnapshots.all(layer));
-  const snapshots=layer=>portLayers.includes(layer)
-    ?maritime(layer).rows.filter(row=>row.expires>Date.now()).slice(0,1600)
-    :currentSnapshots.all(layer,Date.now());
+  const snapshots=layer=>{
+    const now=Date.now();
+    if(layer==='navigation-warnings'){
+      const archive=currentSnapshots.all('nga-warning-archive',now);
+      if(archive.length)return archive.map(row=>({...row,layer}));
+    }
+    return portLayers.includes(layer)?maritime(layer).rows.filter(row=>row.expires>now).slice(0,1600):currentSnapshots.all(layer,now);
+  };
   const coverage=(now)=> {
     const bounds=db.prepare("SELECT count(*) total,coalesce(sum(lat IS NOT NULL),0) located,count(DISTINCT nullif(country,'')) countries FROM events").get();
     const hour=Math.floor(now/3_600_000);
@@ -298,7 +313,7 @@ export function openStore(path) {
   };
   const layerStats=(since)=>{
     const eventCounts=db.prepare('SELECT cat id,count(*) n,max(fetched) updated FROM events WHERE lat IS NOT NULL AND ts>=? GROUP BY cat').all(since);
-    const current=db.prepare('SELECT layer id,count(*) n,max(ts) updated FROM snapshots WHERE expires>? AND lat IS NOT NULL GROUP BY layer').all(Date.now());
+    const current=db.prepare("SELECT CASE WHEN layer='nga-warning-archive' THEN 'navigation-warnings' ELSE layer END id,count(*) n,max(ts) updated FROM snapshots WHERE expires>? AND lat IS NOT NULL GROUP BY id").all(Date.now());
     return [...eventCounts,...current];
   };
   const countryStats=(code,now)=>({
@@ -325,5 +340,6 @@ export function openStore(path) {
     });
     return {counts,previous,categories,regions,hourly,daily,markets,retention:effective(),diskLow:free()<thresholds.shorten||!canWrite()||eventRows.get().value>=limit};
   };
-  return {db,canWrite,record,maintain,status,report,events,dashboard,market,disabled,toggle,snapshots,maritime,coverage,layerStats,countryStats,close:()=>db.close()};
+  return {db,canWrite,record,maintain,status,report,events,transitRows:()=>transitRows.all(),latestTransitDate:()=>latestTransit.get()?.date,ngaBatch:()=>JSON.parse(
+    db.prepare("SELECT state FROM source_cursor WHERE id='nga-navigation'").get()?.state??'null'),dashboard,market,disabled,toggle,snapshots,maritime,coverage,layerStats,countryStats,close:()=>db.close()};
 }

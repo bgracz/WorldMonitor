@@ -1,3 +1,4 @@
+import {freightSource} from './freight-csv.mjs';
 import {freight,hubFallback} from './maritime-sources.mjs';
 import {portWatchPage} from './data/portwatch.mjs';
 import {nvdPage,nvdRequest} from './nvd.mjs';
@@ -192,7 +193,8 @@ export function expansion({value,array,text,fred,nbp,coinbase}) {
     CPIAUCSL:'USA · CPI',PCOPPUSDM:'Miedź USD/t',PWHEAMTUSDM:'Pszenica USD/t',DCOILBRENTEU:'Ropa Brent · USD/bbl (EIA)',
     IPG2211A2N:'USA · Produkcja energii elektrycznej'
   })) if(code!=='DCOILBRENTEU') catalog.push(pair('f-'+code.toLowerCase(),'FRED · '+name,240,fred(code,name),'FRED','delayed'));
-  for(const {id,symbol} of freight)catalog.push(pair('f-'+id.toLowerCase(),'FRED · '+symbol,1440,fred(id,symbol,730),'FRED','delayed'));
+  for(const index of freight)catalog.push({...pair('f-'+index.id.toLowerCase(),'FRED · '+index.symbol,1440,
+    freightSource(value,index),'FRED','delayed'),daily:true});
   if (process.env.GP_FIRMS_KEY) catalog.push(pair('firms','NASA FIRMS · VIIRS',60,()=>firms(value),'NASA FIRMS'));
   return catalog;
 }

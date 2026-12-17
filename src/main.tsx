@@ -166,26 +166,39 @@ function Markets({data,live=[],names,revision,energy=false,pins=defaultMarkets,o
     </div>}
   </section>;
 }
+type NgaCoverage={asOf:number|null;stale:boolean;known:boolean;credit:string;transport:string|null;undated:number;error:string|null;
+  radiusKm:number;routes:Record<string,{title:string;ts:number;url:string}[]|null>};
+type BottleneckReport={latest:string|null;previous:string|null;source:string;url:string;received:number|null;error:string|null;stale:boolean;
+  nga?:NgaCoverage;ais?:Array<{label:string;status:string;at:number|null;mode:string|null}>;freight?:Array<{id:string;at:number|null;freshness:Freshness;error:string|null}>;
+  items:Array<{id:string;title:string;lat:number;lon:number;value:number|null;average:number|null;previousAverage:number|null;change:number|null;transport:string|null}>};
 type Maritime={rows?:Array<Omit<NonNullable<LayerData['snapshots']>[number],'lat'|'lon'>&{lat:number|null;lon:number|null}>;
   at:number|null;total?:number;aggregate?:number|null;signal?:string|null;freshness:Freshness;history?:Market['history'];
-  providers?:Array<{id:string;label:string;at:number|null;fetched:number|null;status:string;url:string;credit:string;license:string;coverage:{name:string;count:number}[]}>;
-  indices?:Array<{id:string;symbol:string;unit:string;at:number|null;value?:number;change:number|null;signal?:string|null;history:Market['history'];freshness:Freshness}>};
+  nga?:NgaCoverage;providers?:Array<{id:string;label:string;at:number|null;fetched:number|null;status:string;url:string;credit:string;license:string;mode:string|null;coverage:{name:string;count:number}[];samples:{title:string;ts:number;value:number;stale:boolean}[]}>;
+  indices?:Array<{id:string;symbol:string;unit:string;credit:string;adjustment:string;at:number|null;value:number|null;change:number|null;signal?:string|null;history:Market['history'];freshness:Freshness;error:string|null}>};
+const freightNumber=new Intl.NumberFormat('pl-PL',{maximumFractionDigits:3});
 const supplyViews=[
+  ['bottlenecks','Wąskie gardła','IMF PortWatch'],['bottleneck-status','Status źródeł','IMF PortWatch'],
   ['port-activity','Porty','IMF PortWatch'],['chokepoints','Cieśniny i kanały','IMF PortWatch'],
   ['disruptions','Zakłócenia','IMF PortWatch'],['navigation-warnings','Ostrzeżenia','NGA'],
   ['freight','Fracht','FRED'],['ais','Ruch AIS','Próbkowanie AIS']
 ];
 function MaritimePanel({revision,show}:{revision:number;show:(point:[number,number],name:string,layer:string)=>void}) {
-  const [layer,setLayer]=useState('port-activity');
+  const [layer,setLayer]=useState('bottlenecks');
   const [data,setData]=useState<Maritime>();
+  const [bottlenecks,setBottlenecks]=useState<BottleneckReport>();
   const [query,setQuery]=useState('');
   const [selected,select]=useState('');
   const [error,setError]=useState('');
   useEffect(()=>{
     const controller=new AbortController();
     const params=new URLSearchParams({q:query,key:selected});
-    const timer=setTimeout(()=>api<Maritime>('/api/maritime/'+layer+'?'+params,controller.signal)
-      .then(x=>{setData(x);setError('');}).catch(e=>{if(e.name!=='AbortError')setError(e.message);}),query?230:0);
+    const isBottleneck=layer==='bottlenecks'||layer==='bottleneck-status';
+    const url='/api/maritime/'+layer+'?'+params;
+    const timer=setTimeout(()=>{
+      const reading=isBottleneck?api<BottleneckReport>(url,controller.signal).then(setBottlenecks)
+        :api<Maritime>(url,controller.signal).then(setData);
+      reading.then(()=>setError('')).catch(e=>{if(e.name!=='AbortError')setError(e.message);});
+    },query?230:0);
     return ()=>{clearTimeout(timer);controller.abort();};
   },[layer,revision,query,selected]);
   const list=(data?.rows||[]).filter(x=>layer!=='ais'||x.title.toLowerCase().includes(query.toLowerCase()));
@@ -196,27 +209,74 @@ function MaritimePanel({revision,show}:{revision:number;show:(point:[number,numb
   const points=data?.history||[];
   const dayChange=(days:number)=>{const prior=points.find(p=>p.ts===(data?.at??0)-days*86400000);
     return picked&&prior?number.format(picked.value-prior.value):'—';};
+  const isBottleneck=layer==='bottlenecks'||layer==='bottleneck-status';
+  const display=(value:number|null)=>value===null?'brak danych':number.format(value);
+  const nga=isBottleneck?bottlenecks?.nga:data?.nga;
+  const ngaStatus=nga?.asOf?'Stan na '+stamp.format(nga.asOf)+(nga.stale?' · nieaktualne':''):'brak danych';
+  const warningLink='https://msi.nga.mil/NavWarnings';
+
   return <section className="panel maritime-panel"><PanelTitle icon={<Anchor size={15}/>} title="Łańcuch dostaw"><span className="small muted">{supplyViews.find(x=>x[0]===layer)?.[2]}</span></PanelTitle>
     <div className="supply-tabs" aria-label="Zakres łańcucha dostaw">{supplyViews.map(([id,label])=><button key={id}
       className={layer===id?'active':''} aria-pressed={layer===id} onClick={()=>{if(layer===id)return;setData(undefined);setError('');select('');setQuery('');setLayer(id);}}>{label}</button>)}</div>
-    {layer!=='freight'&&<><div className="filter"><label className="search"><Search size={14}/><input aria-label="Filtr danych morskich" placeholder="Filtruj bieżącą listę…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
+    {isBottleneck&&<div className="supply-freight" aria-label="Dane PortWatch">
+      <div className="maritime-meta">
+        <a href={bottlenecks?.url||'https://portwatch.imf.org/'} target="_blank" rel="noopener noreferrer">{bottlenecks?.source||'IMF PortWatch'}</a>
+        <span>{bottlenecks?.stale?'Nieaktualne':bottlenecks?.latest?'Dane do '+bottlenecks.latest:'brak danych'}</span>
+      </div>
+      {bottlenecks?.error&&<p role="status">{bottlenecks.error} · ostatni zapis {bottlenecks.latest||'brak danych'}</p>}
+      <p className="small muted"><a href={warningLink} target="_blank" rel="noopener noreferrer">NGA</a> · {ngaStatus}
+        {nga?.transport?' · '+nga.transport:''}{nga?.error?' · '+nga.error:''}
+        {nga?.known&&layer==='bottlenecks'?' · punkty w promieniu '+nga.radiusKm+' km od punktu PortWatch':''}</p>
+      {layer==='bottleneck-status'&&!!nga?.undated&&<p className="small muted">{nga.undated} ostrzeżeń bez daty wydania w biuletynach. Pominięto je.</p>}
+
+      {layer==='bottleneck-status'?<><p>PortWatch REST · {bottlenecks?.received?'ostatni odczyt '+stamp.format(bottlenecks.received):'brak danych'}.
+        Eksport dobowy ArcGIS Hub · dostępność niepotwierdzona.</p>
+        {bottlenecks?.ais?.map(x=><p key={x.label}>AIS {x.label}{x.mode?' '+x.mode:''} · {x.status}
+          {x.at?' · '+stamp.format(x.at):''}</p>)}
+        {bottlenecks?.freight?.map(x=><p key={x.id}>FRED {x.id} · {x.freshness.state}
+          {x.at?' · okres '+new Date(x.at).toISOString().slice(0,7):' · brak danych'}
+          {x.freshness.fetched?' · pobrano '+stamp.format(x.freshness.fetched):''}{x.error?' · '+x.error:''}</p>)}</>:bottlenecks?.items.map(row=><div key={row.id} className="port-row supply-bottleneck-row">
+        <div className="supply-row-body">
+          <strong>{row.title}</strong>
+          <div>{display(row.value)} {row.value!==null?'tranzytów':''} · {bottlenecks.latest||'brak daty'}</div>
+          <div>Śr. 7 dni {display(row.average)} · rok do roku {row.change===null?'brak danych':display(row.change)+'%'}</div>
+          <div className="muted">Okres odniesienia do {bottlenecks.previous||'brak daty'} · {row.transport||'IMF PortWatch'}</div>
+          <div className="supply-nga">
+            {nga?.routes[row.id]?.length?nga.routes[row.id]?.map(warning=><a key={warning.title} href={warning.url} target="_blank" rel="noopener noreferrer">
+              {warning.title} · {stamp.format(warning.ts)}{nga.stale?' · nieaktualne':''}
+            </a>):<span className="muted">{nga?.known?'NGA · brak przypisanych punktów':'NGA · brak danych'}</span>}
+          </div>
+        </div>
+        <button className="outline supply-map-button" aria-label={'Pokaż na mapie · '+row.title}
+          onClick={()=>show([row.lat,row.lon],row.title,'chokepoints')}>Mapa</button>
+      </div>)}
+      {!bottlenecks&&!error&&<p className="empty">Pobieranie odczytów…</p>}
+    </div>}
+    {!isBottleneck&&layer!=='freight'&&<><div className="filter"><label className="search"><Search size={14}/><input aria-label="Filtr danych morskich" placeholder="Filtruj bieżącą listę…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
       <div className="maritime-meta"><span>{layer==='ais'?'Próbka siatki 0,1°':traffic?'Doba raportowa UTC':'Aktualizacja'} {data?.at?
         (traffic?new Date(data.at).toISOString().slice(0,10):stamp.format(data.at)):'—'}</span><Fresh value={data?.freshness} period={traffic}/></div></>}
+    {layer==='navigation-warnings'&&<p className="small muted supply-warning-credit"><a href={warningLink} target="_blank" rel="noopener noreferrer">
+      {nga?.credit||'National Geospatial-Intelligence Agency'}</a> · {ngaStatus}{nga?.error?' · '+nga.error:''}</p>}
     {error&&<p className="empty error" role="status">{error}</p>}
     {layer==='ais'&&data?.providers&&<details className="supply-freight" open><summary>Źródła i pokrycie próbki</summary>
       {data.providers.map(p=><div className="maritime-meta" key={p.id}><div>
-        <a href={p.url} target="_blank" rel="noopener noreferrer">{p.label}</a>
+        <a href={p.url} target="_blank" rel="noopener noreferrer">{p.label}{p.mode?' '+p.mode:''}</a>
         <div>{p.coverage.map(area=>area.name+(area.count?' · '+area.count:'')).join(', ')}</div>
         <small><a href={p.license} target="_blank" rel="noopener noreferrer">{p.credit}</a> · agregacja GlobalPulse</small>
+        {p.samples.length>0&&<div className="supply-ais-history">{p.samples.map(sample=><div key={sample.title}>
+          {sample.title} · {number.format(sample.value)} · {stamp.format(sample.ts)}{sample.stale?' · nieaktualne':''}
+        </div>)}</div>}
       </div><span>{p.status}{p.at?' · '+stamp.format(p.at):p.fetched?' · pobrano '+stamp.format(p.fetched):''}</span></div>)}
     </details>}
     {traffic&&data?.aggregate!=null&&<div className="supply-total"><b>{number.format(data.aggregate)}</b> {unit} · {data.total} {layer==='port-activity'?'portów w zbiorze':'punktów tranzytu'}</div>}
     {picked&&traffic&&<div className="maritime-detail"><strong>{picked.title}</strong><TraceChart rows={points} unit={unit} label={picked.title}/>
       <small>Δ 1 dzień {dayChange(1)} · Δ 7 dni {dayChange(7)}{data?.signal&&' · Aktywna anomalia statystyczna'}</small></div>}
-    {layer==='freight'?<div className="supply-freight"><p className="small muted">Miesięczne indeksy USA. Stawki kontenerowe dla konkretnych tras nie są tu raportowane.</p>
-      {data?.indices?.map(x=><details key={x.id}><summary><strong>{x.symbol}</strong> <b>{x.value==null?'—':number.format(x.value)}</b></summary>
-        <div className="maritime-meta"><span>{x.at?new Date(x.at).toISOString().slice(0,7):'—'} · {x.unit}</span><Fresh value={x.freshness} period/></div>
-        <TraceChart rows={x.history} unit="pkt" label={x.symbol}/><small>Δ miesiąc {x.change==null?'—':number.format(x.change)+' pkt'}{x.signal&&' · Aktywna anomalia statystyczna'} · <a href={'https://fred.stlouisfed.org/series/'+x.id} target="_blank" rel="noopener noreferrer">Seria FRED</a></small>
+    {!isBottleneck&&(layer==='freight'?<div className="supply-freight"><p className="small muted">Miesięczne indeksy USA. Stawki kontenerowe dla konkretnych tras nie są tu raportowane.</p>
+      {data?.indices?.map(x=><details key={x.id} open><summary><strong>{x.symbol}</strong> <b>{x.value===null?'brak danych':freightNumber.format(x.value)}</b></summary>
+        <div className="maritime-meta"><span>{x.at?new Date(x.at).toISOString().slice(0,7):'brak danych'} · {x.unit} · {x.adjustment}</span><Fresh value={x.freshness} period/></div>
+        {x.error&&<p role="status">{x.error}{x.at?' · ostatni zapis':''}</p>}
+        {x.history.length>0&&<TraceChart rows={x.history} unit="pkt" label={x.symbol}/>}
+        <small>Δ miesiąc {x.change==null?'brak danych':freightNumber.format(x.change)+' pkt'}{x.signal&&' · Aktywna anomalia statystyczna'} · <a href={'https://fred.stlouisfed.org/series/'+x.id} target="_blank" rel="noopener noreferrer">{x.credit}</a></small>
       </details>)}
       {!data&&!error&&<p className="empty">Pobieranie odczytów…</p>}
     </div>:<div className="maritime-scroll">{list.map(x=><div className="port-row" key={x.key||x.title}>
@@ -228,7 +288,7 @@ function MaritimePanel({revision,show}:{revision:number;show:(point:[number,numb
       <a aria-label="Źródło odczytu" href={x.url} target="_blank" rel="noopener noreferrer"><ArrowUpRight size={13}/></a>
     </div>)}{!list.length&&<p className="empty">{error?'Odczyt chwilowo niedostępny.':
       data?.freshness.state==='błąd źródła'?'Błąd źródła. Brak zachowanego odczytu.':
-      data?'Brak odczytów dla tego filtra.':'Pobieranie odczytów…'}</p>}</div>}
+      data?'Brak odczytów dla tego filtra.':'Pobieranie odczytów…'}</p>}</div>)}
   </section>;
 }
 function ActivityPanel({data}:{data:Dashboard|null}) {

@@ -1,4 +1,7 @@
-import {aisData,aisCoverage} from './ais.mjs';
+import {warningCoverage,ngaSource} from './navigation-warnings.mjs';
+import {freightReading} from './freight-csv.mjs';
+import {bottleneckReport,transitRoutes,transitSource} from './supply-bottlenecks.mjs';
+import {aisData,aisCoverage,openWatersStatus} from './ais.mjs';
 import {freight} from './maritime-sources.mjs';
 import {liveMarkets} from './live-markets.mjs';
 import {freshness,marketPolicy,portLayers} from './freshness.mjs';
@@ -197,6 +200,11 @@ app.get('/api/layers/:name',(req,res)=>{
   if (polygons) return res.json({features:polygons});
   if (id==='ais') return res.json({snapshots:aisData(area)});
   if (reference.layers.some(x=>x.id===id)) return res.json({features:layerFeatures(id,area,zoom)});
+  if(id==='navigation-warnings'){
+    const rows=store.snapshots(id),{stale}=warningCoverage([],rows,store.status(ngaSource),store.ngaBatch());
+    return res.json({snapshots:rows.filter(x=>x.lat!==null&&within([x.lon,x.lat,x.lon,x.lat],area))
+      .map(row=>stale?{...row,title:row.title+' · nieaktualne'}:row)});
+  }
   res.json({snapshots:store.snapshots(id).filter(x=>x.lat!==null&&within([x.lon,x.lat,x.lon,x.lat],area)).slice(0,id==='port-activity'?1600:zoom<4?700:1500)});
 });
 function maritimeSignal(def,source,period){
@@ -205,40 +213,54 @@ function maritimeSignal(def,source,period){
   return store.db.prepare(`SELECT method FROM si_signals WHERE series=? AND period=? AND status='active'
     AND expires>? ORDER BY observed DESC LIMIT 1`).get(id,period)?.method??null;
 }
+function freightIndices() {
+  return freight.map(index=>{
+    const source='f-'+index.id.toLowerCase();
+    const history=store.market(index.symbol.slice(0,40)).slice(-24);
+    const reading=freightReading(index,history,store.status(source));
+    return {...reading,signal:maritimeSignal(instrument(source,index.symbol),source,reading.at)};
+  });
+}
+const openWatersConfig=openWatersStatus();
+function aisReport(now=Date.now()){
+  const disabled=store.disabled();
+  const snapshots=store.snapshots('ais-area-sample');
+  const providers=aisCoverage().map(p=>{
+    const status=store.status(p.id);
+    const open=p.id==='ais-openwaters'?openWatersConfig:null;
+    const state=disabled.has(p.id)||open?.mode==='off'?'wyłączone':open&&!open.available?'wymaga tokenu':
+      status?.error||(p.at?'aktualna próbka':status?.last?'brak świeżej próbki':'oczekiwanie');
+    const samples=snapshots.filter(s=>s.source===p.id).map(({title,ts,value})=>({title,ts,value,
+      stale:!!status?.error||now-ts>8*60_000}));
+    return {...p,status:state,mode:open?.mode??null,fetched:status?.last??null,samples};
+  });
+  const at=Math.max(0,...providers.map(p=>p.at||0))||null;
+  const fetched=Math.max(0,...providers.map(p=>p.fetched||0))||null;
+  return {at,providers,freshness:freshness({at,fetched,now,cadence:240_000,policy:'trade'})};
+}
 app.get('/api/maritime/:layer',(req,res)=>{
   const layer=req.params.layer;
-  if(layer==='freight')return res.json({indices:freight.map(index=>{
-    const history=store.market(index.symbol.slice(0,40)).slice(-24);
-    const latest=history.at(-1),previous=history.at(-2);
-    const source='f-'+index.id.toLowerCase(),status=store.status(source);
-    const adjacent=latest&&previous&&new Date(latest.ts).getUTCFullYear()*12+new Date(latest.ts).getUTCMonth()
-      ===new Date(previous.ts).getUTCFullYear()*12+new Date(previous.ts).getUTCMonth()+1;
-    return {...index,history,at:latest?.ts??null,value:latest?.value,
-      change:adjacent?latest.value-previous.value:null,signal:maritimeSignal(instrument(source,index.symbol),source,latest?.ts),
-      freshness:freshness({at:latest?.ts,fetched:status?.last,error:status?.error,cadence:30*DAY,policy:'publication'})};
-  })});
+  if(layer==='bottlenecks'||layer==='bottleneck-status'){
+    const report={...bottleneckReport(store.transitRows(),store.status(transitSource)),
+      nga:warningCoverage(transitRoutes,store.snapshots('navigation-warnings'),store.status(ngaSource),store.ngaBatch())};
+    if(layer==='bottleneck-status')return res.json({...report,ais:aisReport().providers.map(({label,status,at,mode})=>({label,status,at,mode})),
+      freight:freightIndices().map(({id,at,freshness,error})=>({id,at,freshness,error}))});
+    return res.json(report);
+  }
+  if(layer==='freight')return res.json({indices:freightIndices()});
   if(layer==='navigation-warnings'||layer==='disruptions'){
     const status=store.status(layer==='disruptions'?'port-disruptions':'nga-navigation');
     const warnings=layer==='navigation-warnings';
     const rows=warnings?store.snapshots(layer):store.events({since:Date.now()-90*DAY,cat:['maritime'],
       source:'port-disruptions',limit:80,offset:0}).map(x=>({...x,value:0,detail:[x.detail,x.summary].filter(Boolean).join(' · ')}));
     const query=string(req.query.q,80).toLowerCase();
-    const at=warnings?status?.last||null:rows[0]?.ts||null;
+    const nga=warnings?warningCoverage([],rows,status,store.ngaBatch()):null;
+    const at=warnings?nga.asOf:rows[0]?.ts||null;
+    const current=freshness({at,fetched:status?.last,error:status?.error,cadence:warnings?3*3_600_000:90*DAY,policy:'publication'});
     return res.json({rows:rows.filter(x=>!query||(x.title+' '+x.detail).toLowerCase().includes(query)).slice(0,80),at,
-      freshness:freshness({at,fetched:status?.last,error:status?.error,cadence:warnings?3*3_600_000:90*DAY,policy:'publication'})});
+      nga,freshness:nga?.stale?{...current,state:'nieaktualne'}:current});
   }
-  if(layer==='ais'){
-    const now=Date.now(),rows=aisData().slice(0,120),disabled=store.disabled();
-    const providers=aisCoverage().map(p=>{
-      const status=store.status(p.id);
-      return {...p,status:disabled.has(p.id)?'wyłączone':status?.error||(p.at?'aktualna próbka':status?.last?'brak świeżej próbki':'oczekiwanie'),
-        fetched:status?.last??null};
-    });
-    const at=Math.max(0,...providers.map(p=>p.at||0))||null;
-    const fetched=Math.max(0,...providers.map(p=>p.fetched||0))||null;
-    res.json({rows,at,providers,freshness:freshness({at,fetched,now,cadence:240_000,policy:'trade'})});
-    return;
-  }
+  if(layer==='ais')return res.json({rows:aisData().slice(0,120),...aisReport()});
   if(!portLayers.includes(layer))return res.sendStatus(404);
   const {at,rows}=store.maritime(layer);
   const status=rows[0]?store.status(rows[0].source):store.status(layer==='chokepoints'?'portwatch':layer);

@@ -1,5 +1,7 @@
+import {loadNavigationWarnings,ngaSource} from './navigation-warnings.mjs';
+import {loadBottlenecks,transitSource} from './supply-bottlenecks.mjs';
 import {aisSources} from './ais.mjs';
-import {hubFallback,ngaUrl,ngaWarnings} from './maritime-sources.mjs';
+import {hubFallback,ngaUrl} from './maritime-sources.mjs';
 import {portWatchPage} from './data/portwatch.mjs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -145,8 +147,10 @@ async function displacement(value) {
 export function situational({value,text}) {
   const sources=[
     {id:'port-activity',name:'IMF PortWatch · Zawinięcia',interval:180,kind:'delayed',provider:'IMF PortWatch',load:()=>ports(value)},
+    {id:transitSource,name:'IMF PortWatch · Wąskie gardła',interval:1440,kind:'delayed',provider:'IMF PortWatch',
+      daily:true,load:lastDate=>loadBottlenecks(value,lastDate)},
     {id:'port-disruptions',name:'IMF PortWatch · Zakłócenia',interval:240,kind:'delayed',provider:'IMF PortWatch',load:()=>disruptions(value,text)},
-    {id:'nga-navigation',name:'NGA · Ostrzeżenia nawigacyjne',interval:180,kind:'delayed',provider:'NGA',url:ngaUrl,load:async()=>ngaWarnings(await value(ngaUrl)(),text)},
+    {id:ngaSource,name:'NGA · Ostrzeżenia nawigacyjne',interval:180,kind:'delayed',provider:'NGA',url:ngaUrl,load:()=>loadNavigationWarnings(value,text)},
     {id:'unhcr',name:'UNHCR · Przesiedlenia',interval:1440,kind:'delayed',provider:'UNHCR',load:()=>displacement(value)}
   ];
   return [...sources,...aisSources()];

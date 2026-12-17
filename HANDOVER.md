@@ -1,3 +1,18 @@
+## Łańcuch dostaw · odbiór czterech etapów
+
+Pakiet lokalnie zaliczył PortWatch, FRED, NGA i opcjonalny Open Waters v0.
+PortWatch pobiera większe okna REST ze stronicowaniem do 1000 i oblicza
+średnie siedmiodniowe oraz porównanie roczne. Eksport Hub weryfikowany
+17.12.2026 nadal zwraca `202 ConvertingData`; wariant dobowy zwraca
+`404`. FRED zapisuje oba szeregi miesięczne bez klucza. NGA JSON zwraca
+`503`; używane są oficjalne biuletyny awaryjne. Archiwum NGA ma oddzielną
+warstwę SQLite, dzięki czemu po rollbacku starsza wersja nie rysuje
+zachowanych ostrzeżeń jako aktualnych.
+
+Open Waters pozostaje w trybie v1 przy braku ustawienia trybu. Opcjonalny
+v0 wymaga `GP_OPENWATERS_KEY`; pozycje bez zweryfikowanego pochodzenia
+są pomijane. Integracje Kystverket i Digitraffic zachowano.
+
 ## AIS · Open Waters, Kystverket i Digitraffic
 
 Źródło główne Open Waters korzysta z natywnego WebSocket v1 oraz

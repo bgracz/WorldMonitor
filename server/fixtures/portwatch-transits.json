@@ -1,0 +1,25 @@
+{
+  "features": [
+    {
+      "attributes": {
+        "date": "2026-12-07",
+        "portid": "chokepoint1",
+        "n_total": 40
+      }
+    },
+    {
+      "attributes": {
+        "date": "2026-12-07",
+        "portid": "chokepoint2",
+        "n_total": 29
+      }
+    },
+    {
+      "attributes": {
+        "date": "2026-12-07",
+        "portid": "chokepoint4",
+        "n_total": 29
+      }
+    }
+  ]
+}

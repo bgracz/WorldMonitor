@@ -1,0 +1,17 @@
+{
+  "MessageType": "PositionReport",
+  "Message": {
+    "PositionReport": {
+      "Latitude": 49.47557666666667,
+      "Longitude": 0.13138,
+      "UserID": 227006760,
+      "Valid": true
+    }
+  },
+  "MetaData": {
+    "MMSI": 227006760,
+    "latitude": 49.47557666666667,
+    "longitude": 0.13138,
+    "time_utc": "2026-08-20 15:21:32.794168 +0000 UTC"
+  }
+}

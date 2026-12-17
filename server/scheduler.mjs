@@ -1,3 +1,4 @@
+import {transitSource} from './supply-bottlenecks.mjs';
 import {publicError} from './boundaries.mjs';
 import {makeResourceGuard,systemSample} from './knowledge/resources.mjs';
 import { sources } from './sources.mjs';
@@ -22,7 +23,7 @@ export function schedule(store,data,database) {
         if (disabled.has(source.id)) return false;
         const state=store.status(source.id);
         const next=deadlines.get(source.id)??state?.next??0;
-        return next<=now || (!source.ais && force && !state?.error && now-(state?.attempt??0)>=120_000);
+        return next<=now || (!source.daily && !source.ais && force && !state?.error && now-(state?.attempt??0)>=120_000);
       });
       const important=s=>/^(?:fred-|f-|nbp-|ecb$|bitcoin$|coin-|port-activity$|portwatch$)/.test(s.id);
       pending.sort((a,b)=>Number(important(b))-Number(important(a)));
@@ -56,7 +57,7 @@ export function schedule(store,data,database) {
           hosts.add(host);
           let error=null,count=0,delay=source.interval;
           try {
-            const cursor=source.id==='nvd'?JSON.parse(store.db.prepare("SELECT state FROM source_cursor WHERE id='nvd'").get()?.state||'null'):undefined;
+            const cursor=source.id===transitSource?store.latestTransitDate():source.id==='nvd'?JSON.parse(store.db.prepare("SELECT state FROM source_cursor WHERE id='nvd'").get()?.state||'null'):undefined;
             const result=await source.load(cursor);
             if(result.more)delay=65000;
             count=result.unchanged?0:store.record(source.id,result);

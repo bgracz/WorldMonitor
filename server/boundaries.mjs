@@ -27,7 +27,11 @@ export function publicError(e){
  if(/^HTTP [1-5]\d\d$/.test(e.message)||['Przekierowanie poza dozwolony zakres','Limit przekierowań','Nieprawidłowy RSS/Atom',
   'RSS · HTML zamiast kanału','Zapis wstrzymany · Storage Guard','Limit wydarzeń · wymagane zwiększenie pojemności',
   'NGA · niepełny wykaz aktywnych ostrzeżeń','NGA · nieprawidłowy identyfikator lub data ostrzeżenia','NGA · duplikat identyfikatora ostrzeżenia',
+  'FRED · nieprawidłowy CSV frachtu','FRED · brak odczytów frachtu',
+  'PortWatch · niespójny tranzyt','PortWatch · powtórzona strona tranzytów','PortWatch · niekompletna strona tranzytów',
+  'PortWatch · brak daty tranzytów','PortWatch · brak danych najnowszej doby',
   'PortWatch · nieprawidłowy CSV Hub','PortWatch · niekompletny CSV Hub','PortWatch · oczekiwanie na eksport CSV Hub',
+  'AIS · Open Waters v0 wymaga tokenu','AIS · Open Waters v0 bez atrybucji rekordu',
   'AIS · Timeout Open Waters','AIS · Open Waters odrzucił subskrypcję','AIS · Błąd połączenia Open Waters','AIS · Open Waters zamknął sesję',
   'AIS · Timeout Kystverket','AIS · Błąd połączenia Kystverket','AIS · Pusta sesja Kystverket','AIS · Nieprawidłowy format Kystverket',
   'AIS · Nieprawidłowy zbiór Digitraffic','Przekroczony limit odpowiedzi','PortWatch · błąd ArcGIS','PortWatch · nieprawidłowe rekordy','NVD · niespójna strona','NVD · brak ID lub daty'].includes(e.message))return e.message;

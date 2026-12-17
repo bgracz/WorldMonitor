@@ -113,6 +113,6 @@ export function ngaWarnings(body,text,now=Date.now()) {
   return {events,snapshots,completeNga:true};
 }
 export const freight=[
-  {id:'PCU483111483111',symbol:'USA · Ceny producentów frachtu oceanicznego',unit:'pkt indeksu (VI 1988=100)'},
-  {id:'TSIFRGHT',symbol:'USA · Indeks usług transportu towarowego',unit:'pkt indeksu (2000=100)'}
+  {id:'PCU483111483111',symbol:'USA · Ceny producentów frachtu oceanicznego',unit:'pkt indeksu (VI 1988=100)',adjustment:'bez korekty sezonowej',credit:'U.S. Bureau of Labor Statistics · FRED'},
+  {id:'TSIFRGHT',symbol:'USA · Indeks usług transportu towarowego',unit:'pkt indeksu (2000=100)',adjustment:'z korektą sezonową',credit:'U.S. Bureau of Transportation Statistics · FRED'}
 ];
