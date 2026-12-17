@@ -67,7 +67,7 @@ test('FRED freight observations retain their monthly index dimensions',()=>{
   for(const [code,symbol] of [['PCU483111483111','USA · Ceny producentów frachtu oceanicznego'],['TSIFRGHT','USA · Indeks usług transportu towarowego']]){
     const source='f-'+code.toLowerCase(),ts=Date.UTC(2026,8,1);
     assert.ok(sources.some(x=>x.id===source));
-    const observation=quote({source,symbol,ts,value:100,fetched:ts+60*86400000});
+    const observation=quote({source,symbol:symbol.slice(0,40),ts,value:100,fetched:ts+60*86400000});
     assert.equal(observation.frequency,'monthly');
     assert.equal(observation.unit,'index-point');
   }

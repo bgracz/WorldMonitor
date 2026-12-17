@@ -22,3 +22,9 @@ Wykonaj `systemctl daemon-reload` i kontrolowany restart usługi. Po konfiguracj
 ## Strumień wydarzeń
 
 Źródła redakcyjne korzystają z angielskiego kanału i lokalnej klasyfikacji języka tytułu oraz dłuższego opisu. Krótkie lub niejednoznaczne tytuły mogą zostać pominięte. W Wiadomościach stosuje się filtr przed stronicowaniem. Pozycje lotnicze znajdują się w Zjawiskach. Rekordy telemetryczne i instytucjonalne bez klasyfikacji redakcyjnej pozostają w widokach tematycznych. Ukrycie treści historycznych nie usuwa zapisów, dowodów ani powiązań.
+
+W próbie z Mikrusa oba eksporty referencyjne Hub odpowiedziały danymi.
+Filtrowane eksporty dobowe odpowiedziały HTTP 404, więc przełączenie na
+rzeczywisty dobowy plik pozostaje niepotwierdzone. Odczyty REST PortWatch
+były dostępne. NGA zwróciła HTTP 503. Moduł pokazuje niedostępność źródła
+i nie tworzy zastępczych ostrzeżeń.

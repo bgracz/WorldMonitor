@@ -48,6 +48,14 @@ const flags=intelligenceFlags();
 if(knowledgeEnabled)transaction(store.db,()=>{
   migrate(store.db);
   registerInputs(store.db);
+  // Replay observations already saved by the initial supply-chain build.
+  // The key used by quotes is capped at 40 characters. Preserve capture times.
+  const freightPpi=freight[0],ppiSource='f-'+freightPpi.id.toLowerCase();
+  store.db.prepare(`INSERT OR IGNORE INTO kg_inbox(kind,source_row,queued)
+    SELECT 'quote',q.rowid,q.fetched FROM quotes q WHERE q.symbol=? AND q.source=?
+      AND NOT EXISTS (SELECT 1 FROM kg_observations o WHERE o.target=? AND o.source=q.source
+        AND o.metric='producer-price-index' AND o.period_start=q.ts AND o.current=1)`)
+    .run(freightPpi.symbol.slice(0,40),ppiSource,'fred:'+freightPpi.id);
   if(flags.statistics)migrateStatistics(store.db);
   if(flags.dynamicCatalog)migrateCatalog(store.db);
   else store.db.exec('DROP TRIGGER IF EXISTS si_observation_insert; DROP TRIGGER IF EXISTS si_observation_delete');
@@ -199,7 +207,7 @@ function maritimeSignal(def,source,period){
 app.get('/api/maritime/:layer',(req,res)=>{
   const layer=req.params.layer;
   if(layer==='freight')return res.json({indices:freight.map(index=>{
-    const history=store.market(index.symbol).slice(-24);
+    const history=store.market(index.symbol.slice(0,40)).slice(-24);
     const latest=history.at(-1),previous=history.at(-2);
     const source='f-'+index.id.toLowerCase(),status=store.status(source);
     const adjacent=latest&&previous&&new Date(latest.ts).getUTCFullYear()*12+new Date(latest.ts).getUTCMonth()

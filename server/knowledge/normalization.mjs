@@ -100,7 +100,7 @@ const first={ 'fred-sp':'SP500','fred-nasdaq':'NASDAQCOM','fred-brent':'DCOILBRE
 export function instrument(source,symbol) {
   const series=first[source]||(/^f-[a-z0-9]+$/.test(source)?source.slice(2).toUpperCase():null);
   const x=instruments[series];
-  if(x&&x[0]===symbol){
+  if(x&&(x[0]===symbol||x[0].slice(0,40)===symbol)){
     const url='https://fred.stlouisfed.org/series/'+series;
     const entity=node(x[3]==='monthly'&&!x[1].endsWith('price')?'ECONOMIC_INDICATOR':'MARKET_INSTRUMENT',
       'fred:'+series,symbol,{namespace:'FRED',external:series,url,aliases:series==='DCOILBRENTEU'?['Brent spot','Brent']:series==='DCOILWTICO'?['WTI spot','WTI']:[]});
