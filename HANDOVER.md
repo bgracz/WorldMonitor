@@ -12,6 +12,24 @@ liczebności i oddzielne agregaty dostawców. Resource Guard wstrzymuje
 pobrania podczas presji. PortWatch jest niezależny. Zakres, warunki
 użycia i polecenia konfiguracji opisuje `docs/supply-chain.md`.
 
+Produkcja v0.3.1.1 od 17.12.2026 06:55:53 CET:
+`f0fcb3ba6d44845bb53e1ceb8e3e164e6e4b6c1e`. Testy: 272/272 Node,
+TypeScript/Vite, Chromium 1440 × 900 i 390 × 844, manifest, HTTPS 200
+i chronione API 401. Próba adaptera na Mikrusie wykazała 141 unikatowych
+MMSI w pięciu spośród siedmiu obszarów Open Waters i 14 komórek mapy.
+Digitraffic zapisał próbkę 593 statków w Bałtyku z dowodem w grafie.
+Kystverket nadal zgłasza timeout TCP. PortWatch zachował ostatnie
+udane pomiary 2071 portów oraz 28 cieśnin i kanałów.
+W naturalnym cyklu o 06:58:24 Open Waters zapisał dwa agregaty i dwa
+dowody: 80 statków w próbce Kanału La Manche/Rotterdamu oraz 50 w próbce
+Malakki/Singapuru. O 06:58:36 usługa aktywna, bez restartów awaryjnych,
+cgroup 177,6 MiB, wolne 1870 MiB. Limity 448/512 MiB i CPU 70%.
+
+Rollback: przywrócić symlink i ustawienia z `supply.previous` oraz
+`supply.settings` w `/opt/globalpulse/pre-ais-cc0-20261217` i
+zrestartować usługę z bieżącą SQLite. Pakiet sprzed wymiany AIS jest
+zapisany jako poprzednie wydanie w `/opt/globalpulse/pre-ais-20261217`.
+
 ## Supply Chain Monitor · v0.3.1.1
 
 Panel Łańcuch dostaw wykorzystuje dotychczasowy slot Masonry, IMF PortWatch
