@@ -13,6 +13,26 @@ Open Waters pozostaje w trybie v1 przy braku ustawienia trybu. Opcjonalny
 v0 wymaga `GP_OPENWATERS_KEY`; pozycje bez zweryfikowanego pochodzenia
 są pomijane. Integracje Kystverket i Digitraffic zachowano.
 
+Produkcja od 17.12.2026 08:30:23 CET:
+`dbab794b74898a5df467d1a10783bfe81975c464` (v0.3.1.1).
+285/285 testów Node, build TypeScript/Vite, testy Chromium etapów
+oraz 18 testów pakietu na Mikrusie. Manifest i rollout z zachowaniem
+ledgera zaliczone. Po rozgrzaniu HTTPS 200 i chroniony endpoint 401.
+O 08:31:45 zero restartów awaryjnych i OOM, cgroup 244 MiB, wolne
+1861 MiB. Limity CPU i RAM bez zmian.
+
+PortWatch pobrał 70 odczytów dla pięciu tras z tygodni do 13.12.2025
+i 13.12.2026. NGA zachowała 415 ostrzeżeń z biuletynów z 16.12.2026,
+19:05 UTC; 6 punktów w promieniu Ormuzu i 3 w promieniu Panamy. FRED
+zachowuje niżej opisane najnowsze wartości obu serii. Open Waters v1
+i Digitraffic zaliczyły odczyt po starcie; Kystverket nadal zgłasza
+timeout. W produkcji nie ustawiono tokenu Open Waters v0.
+
+Rollback: przywrócić symlink i ustawienia z plików `supply.previous`
+oraz `supply.settings` w `/opt/globalpulse/pre-supply-final-20261217`
+i zrestartować usługę z bieżącą SQLite. Pakiet i manifest są w tym
+samym katalogu. Zabezpieczony poprzedni commit to `f0fcb3b`.
+
 ## AIS · Open Waters, Kystverket i Digitraffic
 
 Źródło główne Open Waters korzysta z natywnego WebSocket v1 oraz
