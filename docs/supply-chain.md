@@ -8,16 +8,22 @@ NGA dostarcza aktywny wykaz `broadcast-warn` z parametrem `status=A`. Lista odna
 
 FRED udostępnia miesięczne `PCU483111483111` (PPI transportu oceanicznego, VI 1988=100, bez korekty sezonowej) i `TSIFRGHT` (aktywność usług transportu towarowego, 2000=100, z korektą sezonową). Panel wyświetla historię do 730 dni oraz zmianę w punktach między sąsiednimi miesiącami. To indeksy USA. Stawki kontenerowe dla poszczególnych tras nie są publikowane. Normalizacja miesięczna trafia do grafu i dynamicznego katalogu przez istniejący worker. Nadal obowiązują kwalifikacja metod i bramki publikacji.
 
-## Włączenie AISStream
+## Źródła AIS
 
-Utwórz darmowy klucz na [AISStream](https://aisstream.io/). Zapisz go w `/etc/globalpulse/GP_AISSTREAM_KEY`, właściciel `root:root`, tryb `0600`. Dodaj w drop-in jednostki `globalpulse.service`:
+- [Open Waters](https://openwaters.io/api/ais/) dostarcza bieżące próbki przez `wss://ais.openwaters.io/v1/stream`. Dostęp anonimowy jest bezpłatny dla użytku niekomercyjnego, z dwoma równoległymi połączeniami, dziesięcioma otwarciami na minutę i limitem 100 stopni kwadratowych na subskrypcję. Jeden strumień GlobalPulse obejmuje mniejsze pola strategiczne: Kanał La Manche, Skagerrak, Suez, Ormuz, Malakkę, Panamę i Szanghaj. Pole subskrypcji określa zakres próbki, a rzeczywisty zasięg zależy od odbiorników. Tryb zgodny z AISStream korzysta z osobnego `/v0/stream` i wymaga tokenu Open Waters. GlobalPulse używa natywnego protokołu, także po skonfigurowaniu tokenu.
+- [Kystverket](https://www.kystverket.no/en/sea-transport-and-ports/ais/access-to-ais-data/) publikuje otwarty strumień NMEA na `153.44.253.27:5631`, na [NLOD 2.0](https://data.norge.no/nlod/en/2.0/). Obejmuje norweską strefę ekonomiczną i obszary ochronne Svalbardu oraz Jan Mayen, z wyjątkami dla małych jednostek rybackich i rekreacyjnych. Próbka z Mikrusa przekroczyła limit czasu na połączeniu TCP. Adapter używa krótkich sesji i backoffu.
+- [Digitraffic](https://www.digitraffic.fi/en/marine-traffic/) dostarcza pozycje w regionie Bałtyku. Dane Fintraffic są udostępniane na [CC BY 4.0](https://www.digitraffic.fi/en/terms-of-service). GlobalPulse pobiera skompresowany GeoJSON REST co około cztery minuty z identyfikatorem `Digitraffic-User`. Mikrus potwierdził też sesję MQTT przez WebSocket, ale aplikacja korzysta z jednego odczytu REST na cykl.
+
+Open Waters przekazuje jedynie użyteczne pozycje z otwartych strumieni Kystverket i Digitraffic oraz próbki AISHub przeznaczone do statystyk pochodnych. W GUI są odnośniki do źródeł i zasad przypisania autorstwa. Zbiorcza mapa deduplikuje MMSI, używa siatki 0,1° i pomija komórki z mniej niż trzema statkami. Pamięć obejmuje do 1500 identyfikatorów łącznie, po 500 na dostawcę, ze świeżością do 8 minut. SQLite i graf otrzymują najwyżej jedną zagregowaną próbkę na dostawcę i obszar w godzinie. Liczebność próbki opisuje obserwowany ruch i nie służy do estymacji całkowitego ruchu. Próbki niepełne nie trafiają do historii. Resource Guard wstrzymuje pobrania podczas presji zasobowej.
+
+Opcjonalny token Open Waters można umieścić w `/etc/globalpulse/GP_OPENWATERS_KEY` (root, tryb 0600) i załadować przez drop-in systemd:
 
 ```ini
 [Service]
-LoadCredential=GP_AISSTREAM_KEY:/etc/globalpulse/GP_AISSTREAM_KEY
+LoadCredential=GP_OPENWATERS_KEY:/etc/globalpulse/GP_OPENWATERS_KEY
 ```
 
-Wykonaj `systemctl daemon-reload` i kontrolowany restart usługi. Po konfiguracji sprawdź status AISStream w Źródłach oraz widok „Ruch AIS”. Istniejące prywatne ustawienie środowiskowe `GP_AISSTREAM_KEY` jest także obsługiwane. Klucza nie należy umieszczać w Gicie ani na froncie. Próbki z rotacyjnych stref cywilnych mają limit 1500 statków i 8 minut retencji w pamięci. Przeglądarka otrzymuje zagęszczenie w siatce 0,05° bez identyfikatorów statków. Surowe pozycje nie trafiają do SQLite, grafu ani AI.
+Po zmianie konfiguracji wykonaj kontrolowany restart. Aplikacja przyjmuje również prywatną zmienną środowiskową `GP_OPENWATERS_KEY`. PortWatch pozostaje osobnym źródłem dobowych zawinięć i tranzytów.
 
 ## Strumień wydarzeń
 

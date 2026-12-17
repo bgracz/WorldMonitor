@@ -168,11 +168,12 @@ function Markets({data,live=[],names,revision,energy=false,pins=defaultMarkets,o
 }
 type Maritime={rows?:Array<Omit<NonNullable<LayerData['snapshots']>[number],'lat'|'lon'>&{lat:number|null;lon:number|null}>;
   at:number|null;total?:number;aggregate?:number|null;signal?:string|null;freshness:Freshness;history?:Market['history'];
+  providers?:Array<{id:string;label:string;at:number|null;fetched:number|null;status:string;url:string;credit:string;license:string;coverage:{name:string;count:number}[]}>;
   indices?:Array<{id:string;symbol:string;unit:string;at:number|null;value?:number;change:number|null;signal?:string|null;history:Market['history'];freshness:Freshness}>};
 const supplyViews=[
   ['port-activity','Porty','IMF PortWatch'],['chokepoints','Cieśniny i kanały','IMF PortWatch'],
   ['disruptions','Zakłócenia','IMF PortWatch'],['navigation-warnings','Ostrzeżenia','NGA'],
-  ['freight','Fracht','FRED'],['ais','Ruch AIS','AISStream']
+  ['freight','Fracht','FRED'],['ais','Ruch AIS','Próbkowanie AIS']
 ];
 function MaritimePanel({revision,show}:{revision:number;show:(point:[number,number],name:string,layer:string)=>void}) {
   const [layer,setLayer]=useState('port-activity');
@@ -199,9 +200,16 @@ function MaritimePanel({revision,show}:{revision:number;show:(point:[number,numb
     <div className="supply-tabs" aria-label="Zakres łańcucha dostaw">{supplyViews.map(([id,label])=><button key={id}
       className={layer===id?'active':''} aria-pressed={layer===id} onClick={()=>{if(layer===id)return;setData(undefined);setError('');select('');setQuery('');setLayer(id);}}>{label}</button>)}</div>
     {layer!=='freight'&&<><div className="filter"><label className="search"><Search size={14}/><input aria-label="Filtr danych morskich" placeholder="Filtruj bieżącą listę…" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
-      <div className="maritime-meta"><span>{layer==='ais'?'Próbka siatki cywilnej':traffic?'Doba raportowa UTC':'Aktualizacja'} {data?.at?
+      <div className="maritime-meta"><span>{layer==='ais'?'Próbka siatki 0,1°':traffic?'Doba raportowa UTC':'Aktualizacja'} {data?.at?
         (traffic?new Date(data.at).toISOString().slice(0,10):stamp.format(data.at)):'—'}</span><Fresh value={data?.freshness} period={traffic}/></div></>}
     {error&&<p className="empty error" role="status">{error}</p>}
+    {layer==='ais'&&data?.providers&&<details className="supply-freight" open><summary>Źródła i pokrycie próbki</summary>
+      {data.providers.map(p=><div className="maritime-meta" key={p.id}><div>
+        <a href={p.url} target="_blank" rel="noopener noreferrer">{p.label}</a>
+        <div>{p.coverage.map(area=>area.name+(area.count?' · '+area.count:'')).join(', ')}</div>
+        <small><a href={p.license} target="_blank" rel="noopener noreferrer">{p.credit}</a> · agregacja GlobalPulse</small>
+      </div><span>{p.status}{p.at?' · '+stamp.format(p.at):p.fetched?' · pobrano '+stamp.format(p.fetched):''}</span></div>)}
+    </details>}
     {traffic&&data?.aggregate!=null&&<div className="supply-total"><b>{number.format(data.aggregate)}</b> {unit} · {data.total} {layer==='port-activity'?'portów w zbiorze':'punktów tranzytu'}</div>}
     {picked&&traffic&&<div className="maritime-detail"><strong>{picked.title}</strong><TraceChart rows={points} unit={unit} label={picked.title}/>
       <small>Δ 1 dzień {dayChange(1)} · Δ 7 dni {dayChange(7)}{data?.signal&&' · Aktywna anomalia statystyczna'}</small></div>}
@@ -219,7 +227,7 @@ function MaritimePanel({revision,show}:{revision:number;show:(point:[number,numb
         onClick={()=>{select(x.key||'');show([x.lat!,x.lon!],x.title,layer==='disruptions'?'maritime':layer);}}>Mapa</button>}
       <a aria-label="Źródło odczytu" href={x.url} target="_blank" rel="noopener noreferrer"><ArrowUpRight size={13}/></a>
     </div>)}{!list.length&&<p className="empty">{error?'Odczyt chwilowo niedostępny.':
-      data?.freshness.state==='błąd źródła'?'Błąd źródła. Brak zachowanego odczytu.':data?.freshness.state==='brak dostępu'?'Wymaga klucza AISStream.':
+      data?.freshness.state==='błąd źródła'?'Błąd źródła. Brak zachowanego odczytu.':
       data?'Brak odczytów dla tego filtra.':'Pobieranie odczytów…'}</p>}</div>}
   </section>;
 }

@@ -127,6 +127,10 @@ export function registerInputs(db) {
       WHEN new.layer IN ('port-activity','chokepoints','flightdensity','population','pm25','temp') BEGIN
       INSERT INTO kg_inbox VALUES('snapshot',new.rowid,CAST(unixepoch('subsec')*1000 AS INTEGER)) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;
+    CREATE TRIGGER IF NOT EXISTS kg_ais_sample_insert AFTER INSERT ON snapshots
+      WHEN new.layer='ais-area-sample' BEGIN
+      INSERT INTO kg_inbox VALUES('snapshot',new.rowid,CAST(unixepoch('subsec')*1000 AS INTEGER)) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
+    END;
     CREATE TRIGGER IF NOT EXISTS kg_pair_insert AFTER INSERT ON intel_connections BEGIN
       INSERT INTO kg_inbox VALUES('pair',new.rowid,new.created) ON CONFLICT(kind,source_row) DO UPDATE SET queued=excluded.queued;
     END;

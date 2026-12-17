@@ -1,7 +1,9 @@
 import {publicError} from './boundaries.mjs';
+import {makeResourceGuard,systemSample} from './knowledge/resources.mjs';
 import { sources } from './sources.mjs';
 
-export function schedule(store,data) {
+export function schedule(store,data,database) {
+  const aisGuard=makeResourceGuard();
   const deadlines=new Map();
   let portWatchUntil=0;
   let active=false,stopped=false,lastManual=0,lastRetention=0;
@@ -20,9 +22,9 @@ export function schedule(store,data) {
         if (disabled.has(source.id)) return false;
         const state=store.status(source.id);
         const next=deadlines.get(source.id)??state?.next??0;
-        return next<=now || (force && !state?.error && now-(state?.attempt??0)>=120_000);
+        return next<=now || (!source.ais && force && !state?.error && now-(state?.attempt??0)>=120_000);
       });
-      const important=s=>/^(?:fred-|f-|nbp-|ecb$|bitcoin$|coin-|port-activity$|portwatch$|aisstream$)/.test(s.id);
+      const important=s=>/^(?:fred-|f-|nbp-|ecb$|bitcoin$|coin-|port-activity$|portwatch$)/.test(s.id);
       pending.sort((a,b)=>Number(important(b))-Number(important(a)));
       if(data)try{
         const offered=data.offer(now);
@@ -30,7 +32,7 @@ export function schedule(store,data) {
         pending.push(...offered.filter(x=>x.history));
       }catch{console.error("Data Expansion · odczyt kolejki niedostępny");}
       const hosts=new Set();
-      const hostOf=source=>source.provider==='IMF PortWatch'?'IMF PortWatch':source.url?new URL(source.url).hostname:source.provider||source.id;
+      const hostOf=source=>source.ais?'AIS':source.provider==='IMF PortWatch'?'IMF PortWatch':source.url?new URL(source.url).hostname:source.provider||source.id;
       const work=async()=>{
         while (!stopped && pending.length) {
           const index=pending.findIndex(x=>!hosts.has(hostOf(x))&&(!x.history||!pending.some(next=>!next.history)));
@@ -38,6 +40,10 @@ export function schedule(store,data) {
           const [source]=pending.splice(index,1);
           const host=hostOf(source);
           if(host==='IMF PortWatch'&&Date.now()<portWatchUntil)continue;
+          if(source.ais&&database&&aisGuard(systemSample(database)).pause){
+            deadlines.set(source.id,Date.now()+60_000);
+            continue;
+          }
           if(source.runData){
             hosts.add(host);
             try{

@@ -1,3 +1,17 @@
+## AIS · Open Waters, Kystverket i Digitraffic
+
+Źródło główne Open Waters korzysta z natywnego WebSocket v1 oraz
+opcjonalnego `GP_OPENWATERS_KEY`. Digitraffic działa przez REST gzip.
+Kystverket używa publicznego TCP/NMEA. Próby z Mikrusa potwierdziły
+anonimowy Open Waters, REST i MQTT Digitraffic. Próba Kystverket
+przekroczyła limit czasu na połączeniu. Tryb zgodny z AISStream v0
+wymaga tokenu i został pominięty w integracji produkcyjnej.
+
+Wspólna deduplikacja MMSI, krótkotrwała pamięć, siatka z progami
+liczebności i oddzielne agregaty dostawców. Resource Guard wstrzymuje
+pobrania podczas presji. PortWatch jest niezależny. Zakres, warunki
+użycia i polecenia konfiguracji opisuje `docs/supply-chain.md`.
+
 ## Supply Chain Monitor · v0.3.1.1
 
 Panel Łańcuch dostaw wykorzystuje dotychczasowy slot Masonry, IMF PortWatch

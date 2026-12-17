@@ -29,7 +29,7 @@ export const dynamicLayers:Layer[]=[
   snapshot('port-activity','Ruch portowy · zawinięcia','maritime','IMF PortWatch','#68e5d7','Opublikowane dobowe zawinięcia statków. Kliknij port, aby zobaczyć podział floty.'),
   snapshot('chokepoints','Cieśniny · dobowe przepływy','maritime','IMF PortWatch','#75b8ff','Zagregowane przejścia statków z datą opublikowanego odczytu.'),
   snapshot('navigation-warnings','Ostrzeżenia nawigacyjne','maritime','NGA','#f3ce79','Aktywne ostrzeżenia z jednym jednoznacznym punktem geograficznym.'),
-  snapshot('ais','Zagęszczenie statków cywilnych','maritime','AISStream','#8de5e0','Próbka wybranych stref cywilnych w siatce 0,05°.',5),
+  snapshot('ais','Zagęszczenie statków cywilnych','maritime','Open Waters / Kystverket / Digitraffic','#8de5e0','Próbka wybranych stref w siatce 0,1°.',5),
   snapshot('temp','Temperatura · °C','climate','Open-Meteo','#ffab79','Próbki modelu dla wybranych miast.'),
   snapshot('rain','Opady · mm','climate','Open-Meteo','#62c1e7','Próbki modelu dla wybranych miast.'),
   snapshot('windfield','Wiatr · km/h','climate','Open-Meteo','#70dadd','Próbki modelu dla wybranych miast.'),

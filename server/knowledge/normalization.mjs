@@ -137,6 +137,7 @@ export function quote(row) {
 const measurements={
   'port-activity':['PORT','calls','port-call','daily',themes.shipping],
   chokepoints:['TRANSPORT_ROUTE','transits','vessel-transit','daily',themes.shipping],
+  'ais-area-sample':['LOCATION','sampled-ais-vessels','vessel','snapshot',themes.shipping],
   flightdensity:['LOCATION','aircraft-in-cell','aircraft','snapshot',themes.aviation],
   pm25:['CITY','pm2.5','µg/m³','snapshot',themes.climate],
   temp:['CITY','temperature','°C','snapshot',themes.climate],

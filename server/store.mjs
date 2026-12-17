@@ -113,6 +113,7 @@ export function openStore(path) {
   const groupMatch=db.prepare('SELECT e.key,e.title FROM news_keys n JOIN events e ON e.key=n.key WHERE n.signature=? AND e.ts>=? ORDER BY e.ts DESC LIMIT 20');
   const putOrigin=db.prepare('INSERT OR IGNORE INTO event_sources VALUES(?,?,?,?,?,?)');
   const putSignature=db.prepare('INSERT OR IGNORE INTO news_keys VALUES(?,?)');
+  const aisSampleTime=db.prepare("SELECT ts FROM snapshots WHERE layer='ais-area-sample' AND source=? AND key=?");
   const putSnapshot=db.prepare('INSERT OR REPLACE INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
   // Touch only expiry for identical PortWatch snapshots. The INSERT trigger
   // queues new and corrected measurements, while a touch keeps the rowid.
@@ -197,6 +198,7 @@ export function openStore(path) {
         const timestamp=x.ts??now;
         const latitude=bounded(x.lat,-90,90)?x.lat:null,longitude=bounded(x.lon,-180,180)?x.lon:null;
         const key=digest(x.title+':'+(x.merge?[latitude,longitude].join(','):x.country||''));
+        if(x.layer==='ais-area-sample'&&Math.floor(timestamp/3_600_000)===Math.floor((aisSampleTime.get(id,key)?.ts??-1)/3_600_000))continue;
         const row=[x.layer,id,key,trim(x.title,160),trim(x.country,2),timestamp,latitude,longitude,x.value,
           trim(x.detail,200),safeUrl(x.url)||''];
         const expires=now+(x.expires??(x.layer==='population'?7*DAY:6*60*60_000));

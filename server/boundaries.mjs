@@ -28,7 +28,9 @@ export function publicError(e){
   'RSS · HTML zamiast kanału','Zapis wstrzymany · Storage Guard','Limit wydarzeń · wymagane zwiększenie pojemności',
   'NGA · niepełny wykaz aktywnych ostrzeżeń','NGA · nieprawidłowy identyfikator lub data ostrzeżenia','NGA · duplikat identyfikatora ostrzeżenia',
   'PortWatch · nieprawidłowy CSV Hub','PortWatch · niekompletny CSV Hub','PortWatch · oczekiwanie na eksport CSV Hub',
-  'Przekroczony limit odpowiedzi','PortWatch · błąd ArcGIS','PortWatch · nieprawidłowe rekordy','NVD · niespójna strona','NVD · brak ID lub daty'].includes(e.message))return e.message;
+  'AIS · Timeout Open Waters','AIS · Open Waters odrzucił subskrypcję','AIS · Błąd połączenia Open Waters','AIS · Open Waters zamknął sesję',
+  'AIS · Timeout Kystverket','AIS · Błąd połączenia Kystverket','AIS · Pusta sesja Kystverket','AIS · Nieprawidłowy format Kystverket',
+  'AIS · Nieprawidłowy zbiór Digitraffic','Przekroczony limit odpowiedzi','PortWatch · błąd ArcGIS','PortWatch · nieprawidłowe rekordy','NVD · niespójna strona','NVD · brak ID lub daty'].includes(e.message))return e.message;
  if(e.code==='ERR_SQLITE_ERROR')return 'SQLite · zapis '+Number(e.errcode||0);
  return 'Sieć lub schemat dostawcy';
 }

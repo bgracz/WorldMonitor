@@ -1,3 +1,4 @@
+import {aisData,aisCoverage} from './ais.mjs';
 import {freight} from './maritime-sources.mjs';
 import {liveMarkets} from './live-markets.mjs';
 import {freshness,marketPolicy,portLayers} from './freshness.mjs';
@@ -30,7 +31,7 @@ import { intelligenceApi,intelligenceLayer } from './intelligence/api.mjs';
 import { sources,value } from './sources.mjs';
 import { countries, countryInfrastructure, findPlaces, reference, world, layerFeatures, within } from './reference.mjs';
 import { countryEconomy } from './expansion.mjs';
-import { areaCounts, areaLayer, countryArea, aisData, aisEnabled } from './situational.mjs';
+import { areaCounts, areaLayer, countryArea } from './situational.mjs';
 
 const origin=new URL(process.env.GP_ORIGIN||'http://127.0.0.1:8793');
 if (origin.protocol!=='https:' && origin.hostname!=='127.0.0.1') throw Error('GP_ORIGIN requires HTTPS');
@@ -66,7 +67,7 @@ if(knowledgeEnabled)transaction(store.db,()=>{
 if(knowledgeEnabled)ready(store);
 const expansion=knowledgeEnabled?dataEngine(store,database):null;
 const knowledge=startKnowledge(store,database,{enabled:knowledgeEnabled,statistics:flags.statistics});
-const scheduler=process.env.GP_PAUSE_SOURCES==='1'?null:schedule(store,expansion);
+const scheduler=process.env.GP_PAUSE_SOURCES==='1'?null:schedule(store,expansion,database);
 const app=express();
 app.disable('x-powered-by');
 const cookie=secure?'__Host-gp':'gp';
@@ -185,7 +186,7 @@ app.get('/api/layer-counts',(req,res)=>res.json([
   ...store.layerStats(filters(req.query).since),
   ...['intel-events','intel-alerts'].map(id=>{const x=intelligenceLayer(agent,id,null,Number(req.query.hours));return {id,n:x.length,updated:Math.max(0,...x.map(p=>p.ts))};}),
   ...areaCounts(store),
-  {id:'ais',n:aisData().length,updated:Math.max(0,...aisData().map(x=>x.ts)),reason:aisEnabled?'Brak świeżego odczytu cywilnego':'Wymaga klucza AISStream'}
+  {id:'ais',n:aisData().length,updated:Math.max(0,...aisData().map(x=>x.ts)),reason:'Brak aktualnej próbki AIS o wystarczającej liczebności'}
 ]));
 app.get('/api/layers/:name',(req,res)=>{
   const id=string(req.params.name,40),area=bbox(req.query.bbox);
@@ -227,10 +228,16 @@ app.get('/api/maritime/:layer',(req,res)=>{
       freshness:freshness({at,fetched:status?.last,error:status?.error,cadence:warnings?3*3_600_000:90*DAY,policy:'publication'})});
   }
   if(layer==='ais'){
-    const rows=aisData(),status=store.status('aisstream');
-    return res.json({rows,at:rows.length?Math.max(...rows.map(x=>x.ts)):null,freshness:freshness({
-      at:rows.length?Math.max(...rows.map(x=>x.ts)):null,fetched:status?.last,error:status?.error,access:aisEnabled,cadence:240_000,policy:'trade'
-    })});
+    const now=Date.now(),rows=aisData().slice(0,120),disabled=store.disabled();
+    const providers=aisCoverage().map(p=>{
+      const status=store.status(p.id);
+      return {...p,status:disabled.has(p.id)?'wyłączone':status?.error||(p.at?'aktualna próbka':status?.last?'brak świeżej próbki':'oczekiwanie'),
+        fetched:status?.last??null};
+    });
+    const at=Math.max(0,...providers.map(p=>p.at||0))||null;
+    const fetched=Math.max(0,...providers.map(p=>p.fetched||0))||null;
+    res.json({rows,at,providers,freshness:freshness({at,fetched,now,cadence:240_000,policy:'trade'})});
+    return;
   }
   if(!portLayers.includes(layer))return res.sendStatus(404);
   const {at,rows}=store.maritime(layer);
