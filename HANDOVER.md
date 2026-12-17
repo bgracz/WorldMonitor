@@ -28,10 +28,21 @@ zachowuje niżej opisane najnowsze wartości obu serii. Open Waters v1
 i Digitraffic zaliczyły odczyt po starcie; Kystverket nadal zgłasza
 timeout. W produkcji nie ustawiono tokenu Open Waters v0.
 
-Rollback: przywrócić symlink i ustawienia z plików `supply.previous`
-oraz `supply.settings` w `/opt/globalpulse/pre-supply-final-20261217`
-i zrestartować usługę z bieżącą SQLite. Pakiet i manifest są w tym
-samym katalogu. Zabezpieczony poprzedni commit to `f0fcb3b`.
+Kontrola 17.12.2026 o 11:18 CET: produkcja nadal działa na
+`dbab794`, HTTPS 200 i chroniony endpoint 401, bez awaryjnych restartów.
+Starsze wydanie `f0fcb3b` jest dostępne w `/opt/globalpulse/releases`.
+Katalogu `/opt/globalpulse/pre-supply-final-20261217` i awaryjnej kopii
+`pre-foundation-20261216/backup.sqlite` nie było już pod zapisanymi
+ścieżkami. Przy ewentualnym rollbacku kodu najpierw zabezpieczyć aktualne
+ustawienia, zmienić tylko `GP_RELEASE` na pełny commit poprzedniego
+wydania, przywrócić odpowiadający mu symlink `current` i zrestartować
+usługę z bieżącą SQLite. Odtworzenie bazy wymaga osobnej zweryfikowanej
+kopii.
+
+Scalono linię wdrożeniową do `main`. Zweryfikowany Git bundle wszystkich
+20 gałęzi sprzed porządkowania znajduje się w prywatnym katalogu
+`/workspace/worldmonitor-github-Ue1z9096` wraz z jego SHA-256 i listą
+referencji. Na GitHubie pozostała gałąź `main`. Tagów nie zmieniano.
 
 ## AIS · Open Waters, Kystverket i Digitraffic
 
