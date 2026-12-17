@@ -6,6 +6,29 @@ indeksy FRED i agregację AIS w RAM. Wiadomości pokazują angielskie treści
 redakcyjne, a lotnictwo ma widok Zjawiska. Zachowano historię i flagi
 statystyczne. Instrukcja poświadczenia AIS w `docs/supply-chain.md`.
 
+Produkcja od 17.12.2026 06:24:28 CET: `56f3f32a1d8ee6172ab7aa9e0f5e5710d9143c87`.
+Odbiór: 267 testów Node, TypeScript, build, Chromium 1440 × 900 i
+390 × 844, manifesty, HTTPS 200 i chroniony endpoint 401. Po korekcie
+klucza FRED porównano rzeczywiste dane: 23 odczyty PPI (XI 2026:
+587,672) i 21 odczytów TSI (IX 2026: 135,8), 44 dowody, dwie
+tożsamości w katalogu. PortWatch REST: 2071 portów, 28 cieśnin, 0
+rekordów w ostatnim odczycie zakłóceń. NGA zwraca HTTP 503. Dwie
+próby ograniczonych eksportów dobowych Hub zwróciły HTTP 404.
+Filtr wyłączył 25 nieangielskich kanałów. AIS czeka na poświadczenie.
+
+O 06:25:29 cgroup 180,5 MiB (przed etapami 350,6 MiB, różny wiek
+procesów), wolne 1879 MiB (przed 1886), SQLite 1 031 073 792 B,
+KG/DX 0/0, zero awaryjnych restartów, memory.high/max i OOM
+w okresie pomiaru ostatniego uruchomienia. Ledger zachował 157
+wierszy. Flagi LONG-TERM i Event Studies 1, publikacja oraz nowe
+dowody dla AI 0. Limity 448/512 MiB i CPU 70%.
+
+Manifesty i rollback w `/opt/globalpulse/pre-supply-fix-20261217`
+oraz `/opt/globalpulse/pre-supply-20261216`. Przywracać zapisane
+`supply.settings` i symlink z `supply.previous` oraz restartować
+usługę z bieżącą SQLite. Zweryfikowana awaryjna kopia bazy jest w
+`/opt/globalpulse/pre-foundation-20261216`.
+
 ## Produkcja · Resource Guard i tryby obserwacyjne v0.3.1.1
 
 Wdrożenie 16.12.2026 CET etapami. Kod `0a4627b260a52e7f52a648e751f674b2211827b8`.
